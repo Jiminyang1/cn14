@@ -5,6 +5,7 @@ import { hash } from './pixel/pix';
 import { H, SCENES, W, type SceneCtx, type SceneId } from './pixel/scenes';
 import { drawWorld, viewOf, type View } from './pixel/world';
 import { dissolve, type Pix } from './pixel/pix';
+import { Buf, HD_H, HD_W, drawHD, hasHD, type Daytime } from './pixel/hd';
 
 export const TICK_MS = 250;
 
@@ -88,10 +89,33 @@ export function describeView(v: View) {
 }
 const MOVE_TICKS = 10;   // 搬家转场：约 2.5 秒溶解到新家
 const BOX_MONTHS = 3;    // 搬家后门口的纸箱留几个月
+/** 高清的家（城里、农村）：自己按动画帧走（约 15 帧/秒），页面看不见时停；系统要求减少动效时停在一帧 */
+const HD_FRAME_MS = 66;
+export function HDCanvas({ v, mode, label }: { v: View; mode?: Daytime; label: string }) {
+  const ref = useRef<HTMLCanvasElement>(null), cur = useRef(v);
+  cur.current = v;
+  useEffect(() => {
+    const cv = ref.current;
+    if (!cv) return;
+    const b = new Buf(), t0 = performance.now(), still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    let raf = 0, last = -1e9;
+    const loop = (now: number) => {
+      raf = requestAnimationFrame(loop);
+      if (document.hidden || now - last < HD_FRAME_MS) return;
+      last = now;
+      const t = (now - t0) / 1000;
+      drawHD(b, cur.current, t, Math.floor(t * 1000 / TICK_MS), mode).paint(cv);
+    };
+    if (still) drawHD(b, cur.current, 30, 0, mode).paint(cv); else raf = requestAnimationFrame(loop);
+    return () => cancelAnimationFrame(raf);
+  }, [mode]);
+  return <canvas ref={ref} width={HD_W} height={HD_H} role="img" aria-label={label} />;
+}
 export function LiveScene() {
   const ref = useRef<HTMLCanvasElement>(null);
   const t = useTick();
   const v = viewOf(S);
+  const hd = hasHD(v.home);
   // 搬家（住处的类型或城市变了）：从上一张画面像素溶解过来，门口堆几个月纸箱
   const mv = useRef<{ key: string; last: Pix | null; from: Pix | null; at: number; month: number }>({ key: '', last: null, from: null, at: 0, month: -99 });
   const key = `${v.home}|${S.loc.city}`, nowM = S.age * 12 + (S.month || 0), m = mv.current;
@@ -99,7 +123,7 @@ export function LiveScene() {
   m.key = key;
   if (nowM - m.month < BOX_MONTHS) v.props.boxes = true;
   useEffect(() => {
-    if (!ref.current) return;
+    if (!ref.current || hd) return;
     let pic = drawWorld(v, t);
     m.last = pic;
     const still = matchMedia('(prefers-reduced-motion: reduce)').matches; // 不动的时候直接换，不做转场
@@ -107,8 +131,8 @@ export function LiveScene() {
     pic.draw(ref.current);
   });
   return (
-    <figure className="pix-photo pix-live">
-      <canvas ref={ref} width={W} height={H} role="img" aria-label={describeView(v)} />
+    <figure className={'pix-photo pix-live' + (hd ? ' hd' : '')}>
+      {hd ? <HDCanvas v={v} label={describeView(v)} /> : <canvas ref={ref} width={W} height={H} role="img" aria-label={describeView(v)} />}
       <figcaption>{v.month}月 · {SEASON_N[v.season]}{v.festival === 'spring' ? ' · 过年' : v.festival === 'midautumn' ? ' · 中秋' : ''}</figcaption>
     </figure>
   );
