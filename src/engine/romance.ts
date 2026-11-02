@@ -446,9 +446,11 @@ function meetParents(d) {
   if (d.par < 0 || d.tpar < 0) { soon('parents'); return; }
   // 谈过不止一个的：第二回上门起换个说法
   const again = nth('meetParents') > 1;
-  log(S.sex === 'M' ? (again ? vary('meetAgain', [`又一次上门见家长。这回你知道该提什么了：两瓶酒、一箱水果。${d.name}的爸妈${d.q >= 4 ? '客客气气，问了问你的工作和房子' : '张罗了一桌菜'}。`,
+  // 还在读书的，人家问的是学什么、以后去哪儿，还问不到工作和房子
+  const asks = S.school ? '问了问你学的什么、毕业以后打算去哪儿' : '问了问你的工作和房子';
+  log(S.sex === 'M' ? (again ? vary('meetAgain', [`又一次上门见家长。这回你知道该提什么了：两瓶酒、一箱水果。${d.name}的爸妈${d.q >= 4 ? '客客气气，' + asks : '张罗了一桌菜'}。`,
       `跟着${d.name}回家见父母。你在楼下转了两圈才敢上去，进门以后才发现，他们比你还紧张。`, `去${d.name}家吃饭。${d.name}的妈妈一直给你夹菜，${d.name}的爸爸一直在问你家里的情况。`])
-    : `第一次去${d.name}家见家长，提了两大袋礼物。${d.q >= 4 ? '对方爸妈话不多，问了问你的工作和房子。' : '对方爸妈留你吃了顿饭，一直往你碗里夹菜。'}`) : meetMyParents(d, again), 'ev');
+    : `第一次去${d.name}家见家长，提了两大袋礼物。${d.q >= 4 ? `对方爸妈话不多，${asks}。` : '对方爸妈留你吃了顿饭，一直往你碗里夹菜。'}`) : meetMyParents(d, again), 'ev');
 }
 // 女方带男朋友回家见父母：父母不在了的，带他去看看父母；还有一方在世的，见那一位
 function meetMyParents(d, again = false) {

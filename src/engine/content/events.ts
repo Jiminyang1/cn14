@@ -7,12 +7,12 @@
 // · 状态事件（有 pm）：不参与抽取，每个月按 pm() 的概率判定（离婚这类按风险算的、军训这类按学校日历的），不占上面的位置。mo、条件、年龄照样检查
 
 import { divorceDoc } from '../docs';
-import { JOBS, RAISE, hireInCity, isWorking, quitJob, raise } from '../career';
+import { JOBS, RAISE, hireInCity, inDorm, isWorking, quitJob, raise } from '../career';
 import { severance } from '../turns';
 import { MAJORS } from '../education';
 import { PBY } from '../data';
 import { S } from '../state';
-import { evTimes, nth, vary } from '../journal';
+import { evTimes, nth, vary, varyLeft, varyOk } from '../journal';
 import { crisisLine, loveOf, soon } from '../romance';
 import { awayFromHome, farFromParents, placeInc } from '../place';
 import { anyParent, bothParents, carer, childSupport, divorceSplit, parentsWord } from '../parents';
@@ -49,6 +49,13 @@ const blue = () => !!JOBS[S.job]?.blue;
 const SELF_JOB = new Set(['farmer', 'shop', 'boss', 'rider', 'driver']);
 
 export const dz = t => PBY[S.loc.p].dz.includes(t);
+/** 童年抉择选了什么（content/kid.ts 记在 S.flags.kid） */
+const kp = (id: string) => S.flags.kid?.[id];
+// 周末的班（事件 classes）：和小时候「兴趣班」「奥数班」选的对得上
+const classLines = (): (string | [unknown, string])[] => {
+  const cl = kp('kidClass'), oly = kp('kidOly');
+  return ['周末被报了好几个班：书法和编程，比上学还累。', [oly !== 'no' && oly !== 'one', '周六一整天在英语班和奥数班之间来回跑，午饭在车上吃。'], [!cl || cl === 'piano', '钢琴每天要练一个小时。你一边弹一边看钟，楼下的小孩在喊你出去玩。'], [cl !== 'draw', '画画和跆拳道换着上，一个学期下来，带回家一张奖状和一身淤青。'], [cl === 'draw', '画画班换了老师，一节课只让画鸡蛋。你画了一学期的鸡蛋。']];
+};
 
 // 住一次院自付多少：2024 年全国医院次均住院费用 9,870 元（卫健委统计公报），按医保的实际报销比例（health.ts 的 reimburse，在本地看）扣掉报销。
 // 原来是当地人均可支配收入的 0.2 倍（中位约 1 万元）、不看医保，比现实高两三倍
@@ -182,7 +189,7 @@ export const EVENTS = [
   // 打电话、过年回来：留守的那几年一年一两回，每回写的不一样（第一回是「每周打来一次电话」这种常态，后面是具体的某一回）
   { id: 'lbCall', a: [1, 15], gap: 3, max: 4, w: 4, c: () => !!lbWord(), run: () => {
     const w = lbWord(), t = ta(w), small = S.age < 6; eff({ h: -2, so: -1 });
-    const first = S.flags.lb === 'both' ? `每个星期天晚上，和在外打工的${w}视频。信号不好，画面总是卡住。${S.age < 5 ? '你不太认得屏幕里的人。' : '说着说着就不知道该说什么了。'}` : `在外打工的${w}每周打来一次电话，问的总是“听不听话”“考了多少分”。`;
+    const first = S.flags.lb === 'both' ? `每个星期天晚上，和在外打工的${w}视频。信号不好，画面总是卡住。${S.age < 5 ? '你不太认得屏幕里的人。' : '说着说着就不知道该说什么了。'}` : `在外打工的${w}每周打来一次电话，问的总是“听不听话”${S.school ? '“考了多少分”' : '“饭吃得多不多”'}。`;
     return { t: evTimes('lbCall') === 1 ? first : vary('lbCall', [
       small ? `${w}在视频里叫你的名字，你躲到${carer()}身后，偷偷从胳膊底下往外看。` : `${w}视频的时候，你把奖状举到镜头前面。${t}在那头一直笑，说了好几遍“真棒”。`,
       `${w}寄回来一个包裹：两件新衣服，一盒巧克力。衣服大了一号，${carer()}说明年正好穿。`,
@@ -213,25 +220,35 @@ export const EVENTS = [
   { id: 'redscarf', a: [7, 8], once: 1, w: 2, c: () => !!S.school, run: () => { eff({ h: 1, so: 1 }); return '戴上了红领巾，入了少先队。'; } },
   { id: 'homework', a: [6, 14], gap: 2, max: 4, w:() => rural() ? 1 : 3, c: () => !!S.school, run: () => { eff({ kn: 2, h: -2 }); const w = withWho(); return vary('homework', [`家长群里，老师又@了你${w}。那天的作业写到晚上十点。`, `数学卷子要家长签字。${w}看了一眼分数，没说话，签了。`, '一张手抄报画到半夜，第二天交上去，发现别人的都是打印的。', `${w}在旁边盯着你写作业，橡皮擦破了两块。`]); } },
   { id: 'myopia', a: [7, 16], once: 1, w: 2, run: () => { eff({ hl: -1 }); return { t: '看黑板越来越模糊，配了人生第一副眼镜。', f: '2025年全国儿童青少年总体近视率为49.9%（国家疾控局）' }; } },
-  { id: 'classes', a: [7, 15], gap: 2, max: 4, w: () => !rural() && S.q >= 3 ? 2.5 : 0, run: () => { eff({ kn: 3, h: -3, money: 0 }); return vary('classes', ['周末被报了好几个班：书法和编程，比上学还累。', '周六一整天在英语班和奥数班之间来回跑，午饭在车上吃。', '钢琴每天要练一个小时。你一边弹一边看钟，楼下的小孩在喊你出去玩。', '画画和跆拳道换着上，一个学期下来，带回家一张奖状和一身淤青。']); } },
+  // 周末的班：城里家里过得去的孩子；跟着爸妈打工的随迁孩子没有（content/kid.ts 抽题时也一样）。
+  // 小时候「兴趣班」说了什么都不学的不再有（回响里说「一个班都没上过」）；没学钢琴的不写练琴，说过不去奥数班的不写奥数
+  // 说得通的几句用完了就不再有（varyLeft），不重复
+  { id: 'classes', a: [7, 15], gap: 2, max: 4, w: () => !rural() && !S.flags.mig && S.q >= 3 && kp('kidClass') !== 'none' && varyLeft('classes', classLines()) ? 2.5 : 0, run: () => {
+    eff({ kn: 3, h: -3, money: 0 }); return varyOk('classes', classLines());
+  } },
   { id: 'olympiad', a: [9, 14], once: 1, w: () => S.st.kn > 62 ? 2 : 0, run: () => { eff({ kn: 2, h: 4 }); return { t: '数学竞赛拿了奖。奖状被贴在家里最显眼的那面墙上。', k: 'good' }; } },
   { id: 'bestie', a: [6, 14], once: 1, w: 2, run: () => { eff({ so: 6, h: 3 }); const p = meetPal(); return `交到了一个最好的朋友，叫${p.name}。你们约好以后考同一所高中。`; } },
   // 被欺负：活到 16 岁的人里约三成遇到过（原来约 85%）。人际差的、留守的风险高一些。依据见 DATA.md「校园欺凌」
-  { id: 'bully', big: 1, a: [7, 15], once: 1, w: () => (S.st.so < 45 ? 0.3 : 0.1) * (S.flags.lb ? 1.5 : 1), c: () => !!S.school, run: () => { eff({ h: -6, so: -3 }); shape({ n: 0.1, e: -0.05 }); return { t: '在学校被几个同学欺负，你没敢告诉家里。', k: 'bad' }; } },
+  { id: 'bully', big: 1, a: [7, 15], once: 1, w: () => (S.st.so < 45 ? 0.3 : 0.1) * (S.flags.lb ? 1.5 : 1), c: () => !!S.school, run: () => {
+    eff({ h: -6, so: -3 }); shape({ n: 0.1, e: -0.05 });
+    // 人生大事，写清楚是怎么回事：住校的在宿舍里，留守的没人可说
+    const w = lbWord(), board = S.school === '初中' && !!S.flags.board;
+    const how = board ? '宿舍里几个人抢你的饭票，把你的被子扔到水房里' : S.age < 11 ? '几个高年级的堵在厕所门口，抢你的零花钱' : '几个同学给你起外号，往你书包里倒水，把你的作业本撕了';
+    return { t: `在学校被欺负了。${how}。你没敢告诉家里，${w ? `${w}打电话来问，你只说「挺好的」` : '每天早上都说肚子疼，不想去上学'}。`, k: 'bad' };
+  } },
   { id: 'cadre', a: [7, 14], once: 1, w: () => S.st.kn > 55 ? 2 : 0.8, run: () => { eff({ so: 2, h: 2 }); return `当上了${pick(['班长', '学习委员', '数学课代表', '体育委员'])}。`; } },
   { id: 'phone', a: [10, 14], once: 1, w: 2, run: () => { eff({ h: 2, kn: -1 }); return `有了自己的第一部手机，是${lbWord() || famWord() || '家里人'}换下来的旧手机。`; } },
   { id: 'game', a: [10, 17], once: 1, w: 2, run: () => { eff({ h: 3, kn: -2 }); return { t: `迷上了一款手游。可是防沉迷规定，你只能在周五到周日晚上八点到九点玩。`, f: '2021年起，网络游戏企业只能在周五、周六、周日和法定节假日20时至21时向未成年人提供1小时服务' }; } },
   { id: 'migSchool', a: [6, 7], once: 1, w: () => S.flags.mig ? 10 : 0, c: anyParent, run: () => { eff({ h: -2 }); return { t: `因为没有${S.loc.city}户口，${famWord()}准备了居住证、社保记录、租房合同一大摞材料，才让你在这里上了小学。`, f: '随迁子女在流入地入学，通常需要提供居住证、社保缴纳等证明材料' }; } },
   { id: 'river', a: [6, 13], once: 1, mo: [6, 7, 8], w: () => rural() ? 2 : 0.4, run: () => { eff({ h: 2 }); return { t: '夏天和伙伴偷偷去河里游泳，被大人揪回来狠狠骂了一顿。', f: '溺水是中国中小学生意外死亡的主要原因之一' }; } },
-  // 农忙：春天摘茶叶、插秧，五六月收麦子，夏秋摘辣椒，秋天掰玉米
-  { id: 'farmHelp', a: [8, 15], gap: 2, max: 3, mo: [3, 4, 5, 6, 8, 9, 10], w: () => rural() ? 2.5 : 0, run: () => { eff({ hl: 1, so: 1 }); const w = pick(FARM_WORK[calMonth()]);
+  // 农忙：按老家在哪、几月份（FARM_WORK）：北方收麦子、掰玉米，南方插秧、收稻子，产茶的省份春天摘茶叶，青藏高原收青稞、挖土豆
+  { id: 'farmHelp', a: [8, 15], gap: 2, max: 3, mo: [3, 4, 5, 6, 8, 9, 10], w: () => rural() ? 2.5 : 0, c: () => !!farmWork().length, run: () => { eff({ hl: 1, so: 1 }); const w = pick(farmWork());
     return vary('farmHelp', [`农忙时请假回家帮忙${w}，晒得黢黑。`, `${evTimes('farmHelp') > 1 ? '又' : ''}到了${w}的时候，天不亮就被叫起来下地，中午在田埂上吃饭。`, `跟着大人${w}，干了一整天，腰都直不起来，晚上躺下就睡着了。`]); } },
   { id: 'snack', a: [6, 11], once: 1, w: 1, run: () => { eff({ h: 2 }); return '放学路过小卖部，用攒下的零花钱买了辣条，和同学分着吃。'; } },
   // 父母吵架：两人都在世、没有离婚，也不是都在外打工（一方在外的少一些，过年回来时吵）。离婚另有状态事件 parentsDiv
   { id: 'parentFight', a: [4, 16], gap: 3, max: 4, w:() => S.flags.lb === 'both' ? 0 : S.flags.lb ? 0.5 : 1, c: () => bothParents() && !S.flags.parDiv, run: () => { eff({ h: -4 }); return vary('parentFight', ['爸妈又吵架了，你躲在房间里假装写作业。', '吃饭的时候爸妈谁也不理谁，你扒完饭就回了房间。', '半夜听到客厅里摔东西的声音。第二天早上，桌上照样摆着早饭。', '爸妈吵完架，妈妈拉着你说了很久的话，你一句也没听进去。']); } },
   { id: 'parentsDiv', big: 1, a: [1, 17], pm: () => parDivRisk() / 12, c: () => parDivRisk() > 0, run: parentsDivorce },
-  // 住校：农村孩子上初中那年的 9 月（按学校日历，状态事件）
-  { id: 'boarding', a: [11, 15], once: 1, mo: [9], pm: () => rural() ? 0.85 : 0, c: () => S.school === '初中' && calYear() === S.schoolEnd - 3, run: () => { eff({ so: 2, h: -1 }); return '去镇上读初中，开始住校。每周回家一次，带一罐家里腌的咸菜。'; } },
+  // 住校：小学毕业升初中时一起定（schedule.ts 的 schoolMonth，S.flags.board），不再另写一条
   // 体育中考在初三下学期：从初三开学（9 月）到 5 月
   { id: 'peTest', a: [13, 15], once: 1, w: 2.5, c: () => S.school === '初中' && (calYear() === S.schoolEnd ? calMonth() <= 5 : calYear() === S.schoolEnd - 1 && calMonth() >= 9), run: () => { eff({ hl: 2 }); return '为了体育中考，每天放学练跳绳和立定跳远。'; } },
 
@@ -243,7 +260,7 @@ export const EVENTS = [
   // 留守的孩子放假去爸妈打工的城市：暑假、寒假（其余月份写「第一次坐高铁」）
   { id: 'firstTrain', a: [6, 14], once: 1, w: () => S.flags.lb || S.flags.mig ? 2 : 1, run: () => { eff({ h: 1 }); const w = lbWord(), cm = calMonth(); return w && [1, 2, 7, 8].includes(cm) ? `${cm >= 7 ? '暑假' : '寒假'}第一次坐火车，去${w}打工的城市。你趴在窗边看了一路。` : '第一次坐高铁，窗外的房子一闪就过去了。'; } },
   { id: 'fightKid', a: [8, 14], once: 1, w: () => S.sex === 'M' ? 1.2 : 0.4, c: () => !!S.school, run: () => { eff({ h: -2, so: -1 }); return `在学校和同学打了一架，被叫了家长。回家的路上，${withWho()}一句话都没说。`; } },
-  { id: 'campSummer', a: [9, 14], once: 1, mo: [7, 8], w: () => !rural() && S.q >= 4 ? 1.5 : 0, run: () => { eff({ so: 1, h: 1 }); return '暑假去了一个星期的夏令营，认识了几个外地的朋友，回来以后还通了一阵子信。'; } },
+  { id: 'campSummer', a: [9, 14], once: 1, mo: [7, 8], w: () => !rural() && !S.flags.mig && S.q >= 4 ? 1.5 : 0, run: () => { eff({ so: 1, h: 1 }); return '暑假去了一个星期的夏令营，认识了几个外地的朋友，回来以后还通了一阵子信。'; } },
   { id: 'keyKid', a: [7, 12], once: 1, w: () => !rural() && !S.flags.lb ? 1.2 : 0, c: () => !!S.school && anyParent(), run: () => { eff({ so: 1 }); return `脖子上挂着家里的钥匙，放学自己回家，写完作业等${famWord()}下班。`; } },
   { id: 'newYearShow', a: [6, 12], once: 1, mo: [12, 1], w: 1, c: () => !!S.school, run: () => { eff({ so: 1, h: 1 }); return '元旦晚会上和同学一起表演了节目，脸上被老师涂了两团红胭脂。'; } },
   // ---------- 15–18 岁 ----------
@@ -256,13 +273,14 @@ export const EVENTS = [
   { id: 'vocIntern', a: [16, 17], once: 1, w: 4, c: () => S.school === '职高', run: () => { eff({ hl: -2, money: 3000 }); return '学校安排去工厂“实习”，在流水线上一站就是十个小时。'; } },
 
   // ---------- 大学 ----------
-  { id: 'dorm', a: [18, 22], once: 1, w: 3, c: () => ['本科', '大专'].includes(S.school), run: () => { eff({ so: 5, h: 3 }); return '大学宿舍住了六个人，来自五个省。熄灯后的卧谈会能聊到凌晨。'; } },
+  { id: 'dorm', a: [17, 22], once: 1, w: 6, c: () => ['本科', '大专'].includes(S.school) && S.schoolEnd - calYear() >= (S.school === '本科' ? 3 : 2), run: () => { eff({ so: 5, h: 3 }); return '大学宿舍住了六个人，来自五个省。熄灯后的卧谈会能聊到凌晨。'; } },
   { id: 'cet', a: [18, 21], once: 1, w: 2, c: () => S.school === '本科', run: () => { eff({ kn: 2 }); return chance(0.6) ? '大学英语四级一次就过了。' : '大学英语四级考了两次才过。'; } },
   { id: 'parttime', a: [18, 22], once: 1, w: 2, c: () => ['本科', '大专'].includes(S.school), run: () => { eff({ money: 4000, so: 1 }); return `周末去${pick(['做家教', '发传单', '奶茶店打工', '商场做促销'])}，赚点生活费。`; } },
   { id: 'major', a: [18, 19], once: 1, w: 10, c: () => ['本科', '大专'].includes(S.school) && !S.flags.major, run: () => { S.flags.major = S.school === '大专' ? pick(['护理', '电子商务', '会计', '机械工程', '计算机', '师范教育']) : pick(MAJORS); return `你的专业是${S.flags.major}。`; } },
 
   // ---------- 工作与生活 ----------
-  { id: 'firstRent', a: [18, 32], once: 1, w: 3, c: () => isWorking() && !rural() && !S.house, run: () => { eff({ h: -1 }); return `第一次自己租房。${S.loc.kind === 'big' ? '城中村的单间，窗户对着隔壁楼的墙。' : '老小区的一间次卧，和陌生人合租。'}`; } },
+  // 第一次自己租房：开始上班、在外面没地方住的头几个月（状态事件，原来随机排，会排在「又到了续租的时候」好几年以后）。住厂里、工地宿舍的不算
+  { id: 'firstRent', a: [16, 40], once: 1, pm: () => 0.4, c: () => (isWorking() || S.job === 'seeking') && S.indep && !rural() && !S.house && !inDorm() && !S.flags.parWithMe && (awayFromHome() || !anyParent() || S.famHouse?.type === 'rent'), run: () => { eff({ h: -1 }); return `第一次自己租房。${S.loc.kind === 'big' ? '城中村的单间，窗户对着隔壁楼的墙。' : '老小区的一间次卧，和陌生人合租。'}`; } },
   { id: 'overtime', a: [22, 45], gap: 3, max: 6, w: () => ['tech', 'clerk', 'engineer', 'sales'].includes(S.job) ? 3 : 0, run: () => { eff({ hl: -4, h: -3, money: placeInc() * 0.1 }); return vary('overtime', ['连续加了一个月的班。项目上线那天，你在工位上睡着了。', '凌晨一点，工作群里还在@你。你回了一句「收到」，关灯躺下，又爬起来改了一版。', '周末也在加班。楼下的保安都认识你了，见面就说「又来了」。', '年底冲业绩，连着三个周末没休。体检的时候医生问你最近是不是睡得很少。', '项目延期，全组在公司住了一个星期，折叠床就塞在工位底下。', '加班到凌晨，下楼的时候突然一阵心慌，在路边蹲了好一会儿才缓过来。第二天照常去上班。']); } },
   { id: 'riderRain', a: [16, 60], gap: 3, max: 6, w: () => S.job === 'rider' ? 4 : 0, run: () => { eff({ hl: -2, h: -2 }); return vary('riderRain', ['下暴雨的晚上订单最多。你在积水里骑了四个小时，超时一单就被扣钱。', '一个顾客给了你差评，说汤洒了。那一单白跑了，还扣了五十。', '电梯坏了，你提着外卖爬上二十七楼。开门的人说了声谢谢，还给了你一瓶水。', '平台又改了算法，同样跑一天，到手少了一百多。', '冬天的早上，手冻得握不住车把。一单一单地跑，到中午才缓过来。', '小区保安不让外卖进门。你在风口等顾客下楼，等了二十分钟，那一单还是超时了。']); } },
   { id: 'gigExit', a: [20, 58], gap: 2, w: () => ['rider', 'driver'].includes(S.job) && S.jobY >= 2 ? 2 : 0, run: () => { const was = JOBS[S.job].n; hireInCity(wpick({ factory: 2, sales: 2, clerk: S.edu >= 5 ? 2 : 0.5, shop: 1, skilled: S.edu === 4 ? 2 : 0.3 })); return `做了几年${was}，换成了${JOBS[S.job].n}。`; } },
@@ -270,7 +288,7 @@ export const EVENTS = [
   { id: 'buildSite', a: [16, 65], gap: 3, max: 4, w: () => S.job === 'build' ? 3 : 0, run: () => { eff({ hl: -3 }); if (chance(0.05) && !S.flags.siteHurt) { S.flags.siteHurt = S.age; eff({ hl: -10, money: -placeInc() * 0.3 }); return { t: '在工地上从脚手架摔下来，腿骨折了，躺了三个月。', k: 'bad' }; }
     return vary('buildSite', ['工程结束，包工头拖了三个月才把工钱结清。', '夏天在工地上扎钢筋，中午的钢筋烫得不敢摸。旁边的工友中暑倒了一个。', '跟着包工头换了一个城市的工地，住的还是一样的板房。', '年底讨工钱，一群人在项目部门口等了三天，最后拿到了七成。']); } },
   // 催婚：过年时（1–2 月，状态事件）。在谈恋爱的、丧偶不到一年的不问；人在老家的是「走亲戚」，不是「回家」。第一回是七大姑八大姨，后面一年一个样
-  { id: 'urge', a: [25, 40], gap: 2, max: 5, mo: [1, 2], pm: () => URGE_PM, c: () => !S.fam.married && !S.fam.dating && !S.flags.noWed && !(S.flags.widowed != null && S.age - S.flags.widowed <= 1), run: () => {
+  { id: 'urge', a: [25, 40], gap: 2, max: 5, mo: [1, 2], pm: () => URGE_PM, c: () => !S.fam.married && !S.fam.dating && !S.flags.noWed && !(S.flags.widowed != null && S.age - S.flags.widowed <= 1) && S.flags.nyStay !== calYear(), run: () => {
     eff({ h: -3 });
     const fw = famWord(), home = awayFromHome() ? '过年回家' : '过年走亲戚';
     if (evTimes('urge') === 1) return `${home}，七大姑八大姨轮流问：“有对象了吗？什么时候结婚？”`;
@@ -279,8 +297,8 @@ export const EVENTS = [
       `${S.age}岁了，过年还是被问什么时候结婚。你学会了笑着说「快了快了」。`,
       '亲戚们换了个问法：「是不是要求太高了？」你说是，大家就都不说话了。']);
   } },
-  { id: 'dateTrip', a: [18, 50], gap: 2, w: 1.2, c: () => !!S.fam.dating, run: () => { const d = S.fam.dating; d.love = clamp(d.love + 6, 0, 100); eff({ h: 3, money: -placeInc() * 0.04 }); return { t: `和${d.name}去${pick(['厦门', '大理', '成都', '青岛', '西安', '桂林'])}玩了几天。${d.city !== S.loc.city ? '难得见一次面。' : ''}`, k: 'good' }; } },
-  { id: 'dateFight', a: [18, 50], gap: 2, w: () => S.fam.dating && S.fam.dating.fit < 0.5 ? 1.5 : 0.6, c: () => !!S.fam.dating, run: () => { const d = S.fam.dating; d.love = clamp(d.love - 8, 0, 100); eff({ h: -3 }); return vary('dateFight', [`和${d.name}为了一件小事吵了一架，冷战了一个星期。`, `${d.name}嫌你回消息太慢，吵了一架。`, `${d.name}说你从来不考虑你们的以后。`, `约好的周末，你临时加班。${d.name}在电话里没说什么，挂了以后一晚上没回消息。`, `和${d.name}为了过年去谁家吵了起来，最后谁家也没去。`]); } },
+  { id: 'dateTrip', a: [18, 50], gap: 2, w: 1.2, c: () => !!S.fam.dating, run: () => { const d = S.fam.dating; d.love = clamp(d.love + 6, 0, 100); eff({ h: 3, money: -placeInc() * 0.04 }); return { t: `和${d.name}去${vary('dateTripC', ['厦门', '大理', '成都', '青岛', '西安', '桂林'])}玩了几天。${d.city !== S.loc.city ? '难得见一次面。' : ''}`, k: 'good' }; } },
+  { id: 'dateFight', a: [18, 50], gap: 2, w: () => S.fam.dating && S.fam.dating.fit < 0.5 ? 1.5 : 0.6, c: () => !!S.fam.dating, run: () => { const d = S.fam.dating; d.love = clamp(d.love - 8, 0, 100); eff({ h: -3 }); return varyOk('dateFight', [`和${d.name}为了一件小事吵了一架，冷战了一个星期。`, `${d.name}嫌你回消息太慢，吵了一架。`, [S.age >= 22, `${d.name}说你从来不考虑你们的以后。`], [isWorking(), `约好的周末，你临时加班。${d.name}在电话里没说什么，挂了以后一晚上没回消息。`], [isWorking() && S.age >= 22, `和${d.name}为了过年去谁家吵了起来，最后谁家也没去。`], [!!S.school, `考试周你天天泡在图书馆，${d.name}说你眼里只有书。`]]); } },
   // 份子钱：有单位的写同事结婚，其余写朋友。每隔几年一回，一生最多五回，年纪大了随的是老同事家的孩子、白事
   { id: 'redEnv', a: [22, 70], gap: 6, max: 5, w: 1, run: () => { const x = ri(2, 10) * 100, fw = famWord(); eff({ money: -x * ri(2, 5) }); return vary('redEnv', [`这一年随了好几份份子钱，${unitJob() ? '同事' : '朋友'}结婚、亲戚家孩子考上大学，每份${x}元。`, `五月到十月，几乎每个月都有一场婚礼。随出去的份子，加起来快有一个月的工资。`, `一个多年不联系的老同学发来请帖。你想了半天，还是转了${x}元。`, `亲戚家办满月酒，你包了${x}元。回来的路上算了算，这几年随出去的，大概是收不回来了。`,
     S.age >= 45 ? `老同事家的孩子结婚，请你去喝喜酒。新郎是你看着长大的，上次见他还在上小学。你随了${x}元。` : fw ? `表弟结婚，${fw}让你随${x}元。你说现在都这个数？${fw}说：「${S.fam.married || S.fam.partner || S.flags.divorced != null ? '你结婚的时候人家也来了' : '你结婚的时候人家也要来的'}。」` : `表弟结婚，你随了${x}元。酒席上一桌人你认得的不到一半。`,
@@ -288,10 +306,11 @@ export const EVENTS = [
   // 私企岗位（销售、职员、程序员、工程师）改成先听到风声、再决定怎么应对：抉择 layofflist（turns.ts）
   // 这个年龄年里刚升过职的不裁
   { id: 'layoff', big: 1, a: [20, 60], gap: 4, w: () => isWorking() && !JOBS[S.job].priv ? JOBS[S.job].risk * 4 : 0, c: () => S.done.promo !== S.age, run: () => {
-      const boss = ['boss', 'shop'].includes(S.job), comp = boss ? 0 : severance();
+      const boss = ['boss', 'shop'].includes(S.job), comp = boss ? 0 : severance(), bl = blue(); // 离职以后就看不出原来干的是哪一行了
       quitJob(boss ? '歇业' : '裁员', 'red'); eff({ h: -8, money: comp });
       return boss ? { t: nth('shut') === 1 ? '生意越来越难做，最后关了门。' : vary('shut2', ['店又撑不下去了。这回你没急着找下一个门面，在家歇了一个月。', '房租、工钱、货款，月月都在倒贴。年底你把店又盘了出去。']), k: 'bad' }
-        : { t: vary('layoff', [`公司裁员，名单上有你。按工龄拿到了${wan(comp)}的经济补偿，工资发到离职那天为止。`, `单位效益不好，又裁了一批人，这回轮到了你。按工龄拿到了${wan(comp)}的补偿。`, `部门整个撤掉了。你抱着纸箱走出大楼，补偿按工龄算，${wan(comp)}。`]), k: 'bad', f: '劳动合同法：经济补偿按在本单位工作的年数，每满一年支付一个月工资；没有提前30天通知的，再多付一个月（俗称“N+1”）' };
+        : { t: bl ? vary('layoffB', [`厂里订单少了，整条线停了，名单上有你。按工龄拿到了${wan(comp)}的补偿。`, `厂子搬去了外省，愿意跟着走的不多，你也没走。按工龄拿到了${wan(comp)}的补偿。`, `换了一批自动化的机器，你那个工位没了。按工龄拿到了${wan(comp)}的补偿。`])
+          : vary('layoff', [`公司裁员，名单上有你。按工龄拿到了${wan(comp)}的经济补偿，工资发到离职那天为止。`, `单位效益不好，又裁了一批人，这回轮到了你。按工龄拿到了${wan(comp)}的补偿。`, `部门整个撤掉了。你抱着纸箱走出大楼，补偿按工龄算，${wan(comp)}。`]), k: 'bad', f: '劳动合同法：经济补偿按在本单位工作的年数，每满一年支付一个月工资；没有提前30天通知的，再多付一个月（俗称“N+1”）' };
     } },
   // 升职：有单位的工作，这个年龄年里刚入职的、被裁过的不升。涨工资统一用 raise（越接近上限涨得越少）
   // 每一行的说法分开记（换了工作从头说起）；一生最多六回，每行准备了六种
@@ -310,9 +329,10 @@ export const EVENTS = [
     return vary('travel', [`${go}旅游，景区人山人海，看人比看风景多。`, `${go}玩了几天。拍了几百张照片，回来以后一张也没再看过。`, `${go}。在一家小馆子里吃到了这辈子吃过最好吃的一碗面，后来再也没找到那家店。`, `${go}，赶上下雨，在酒店里躺了两天。倒也挺好。`, `${go}，${S.fam.married ? '和另一半' : '一个人'}看了一场日出。`]); } },
   // 春运回家：1–2 月（状态事件），在外省、父母还有人在、没有跟你住在一起
   // 一生最多六回：带不带孩子、爸妈在路口等着的样子，一回和一回不一样
-  { id: 'springHome', a: [18, 60], gap: 3, max: 6, mo: [1, 2], pm: () => SPRING_PM, c: () => S.loc.p !== S.home.p && !S.flags.parWithMe && anyParent(), run: () => {
+  { id: 'springHome', a: [18, 60], gap: 3, max: 6, mo: [1, 2], pm: () => SPRING_PM, c: () => S.loc.p !== S.home.p && !S.flags.parWithMe && anyParent() && S.flags.nyStay !== calYear(), run: () => {
     eff({ h: 2, so: 2 }); const h = ri(6, 30), fw = famWord(), at = S.home.kind === 'rural' ? '村口' : '小区门口';
-    return vary('springHome', [`春运抢票抢了三天，坐了${h}个小时的车回家过年。`, `抢到一张站票，在车厢连接处站了${h}个小时，到家的时候腿都是肿的。`, `今年开车回家，高速上堵了${h}个小时，泡面吃了三桶。`, '年三十那天才到家，一进门，饺子已经下锅了。',
+    return varyOk('springHome', [`春运抢票抢了三天，坐了${h}个小时的车回家过年。`, `抢到一张站票，在车厢连接处站了${h}个小时，到家的时候腿都是肿的。`, [S.flags.car != null, `今年开车回家，高速上堵了${h}个小时，泡面吃了三桶。`], '年三十那天才到家，一进门，饺子已经下锅了。',
+      '今年抢到了一张卧铺。半夜醒过来，车窗外黑漆漆的，只有偶尔一个小站的灯一闪而过。',
       kidsAlive().some(k => k.age < 10 && !k.ex) ? '带着孩子回家过年，大包小包拎了五个。孩子在车上睡了一路，你一路没合眼。' : '回家过年的车上，邻座的人一路都在打电话报平安。你也给家里发了一条：快到了。',
       S.age >= 40 ? `回家过年。车窗外的田一年比一年少，楼一年比一年多。${fw}在${at}等着，又老了一些。` : `坐了一夜的车回家过年。下车的时候天刚亮，${fw}已经在出站口等了一个钟头。`]);
   } },
@@ -358,7 +378,7 @@ export const EVENTS = [
       if (t === 'flood') { eff({ h: -4, money: -placeInc() * 0.15 }); const before = !!S.vary?.flood; // 以前遭过水灾
         return { t: vary('flood', ['连续暴雨引发洪水，家里一楼被淹，在安置点住了几天。', '暴雨下了一整夜，楼下的车泡在水里，一家人在楼上等了两天水才退。', before ? '又发大水了。这次早有准备，东西提前搬上了楼，还是在亲戚家住了一个星期。' : '发大水了。东西赶在水进门之前搬上了楼，一家人在亲戚家住了一个星期。',
           rural() ? '汛期，河水漫过了堤。村里的大喇叭喊了一夜，天亮的时候，水已经到了膝盖。' : '一场暴雨，城里的路成了河。你蹚着齐腰的水回家，第二天就发起了烧。',
-          '水退了以后，墙上留下一道黄色的印子，比你的腰还高。家具泡坏了一半，晒了半个月才敢用。']), k: 'bad' }; }
+          '一场大水过后，墙上留下一道黄色的印子，比你的腰还高。家具泡坏了一半，晒了半个月才敢用。']), k: 'bad' }; }
       // 同一种灾一生会碰上好几回（沿海的台风）：换着说，第二回起写「又」
       const again = evTimes('disaster') > 1;
       if (t === 'typhoon') { eff({ h: -2 }); return vary('typhoon', ['台风过境，停课停工两天，窗户玻璃被吹裂了。', '台风过后，街上全是断了的树枝和吹翻的广告牌，一个星期才收拾干净。', `${again ? '又一个台风要登陆。' : '台风要登陆了。'}提前买好了水和泡面，窗户贴了米字胶带，一家人在屋里听了一夜的风。`, '台风把楼下的大树刮倒了，砸坏了两辆车。停电停了一天一夜。']); }
@@ -428,7 +448,7 @@ export const EVENTS = [
   // 健身：只在健身计划开着时发生（plans/health.ts）
   { id: 'keepFit', a: [18, 75], gap: 4, max: 5, w: 0.4, c: () => planOf('gym') === 'gym', run: () => { eff({ hl: 2, h: 1 }); return vary('keepFit', ['办的健身卡，这次居然坚持了一整年。', '每天晚饭后绕着小区走一万步，保安都认识你了。', '体检的时候，几项指标都比去年好了。', '健身房里的教练换了三拨，你还在。', '爬楼梯一口气上了六楼，到了才发现自己没怎么喘。']); } },
   { id: 'hobbyDeep', a: [16, 85], gap: 5, max: 6, w: 0.4, run: () => { eff({ h: 3 }); return vary('hobbyDeep', ['周末都泡在自己的爱好上，家里堆满了相关的东西。', '在网上找到了一群同好，约好每个月见一次面。', '花了半年做成的一件东西发到网上，有几百个人点了赞。', '跟着网上的视频学了半年，终于做出了一个像样的东西，拍了照片发给每一个朋友。', '为了爱好专门腾出一个房间，家里人说那是你的「基地」。', '为了爱好坐了三个小时的车去另一座城市，就为看一场展。回来的路上一直在翻照片。', '在这个爱好上认识的朋友，比在别处认识的加起来都多。']); } },
-  { id: 'friendsNight', a: [16, 80], gap: 4, max: 6, w: 0.4, run: () => { eff({ so: 2, h: 2, hl: -1 }); return vary('friendsNight', ['和几个朋友吃火锅吃到半夜，聊的都是十年前的事。', '朋友失恋了，你陪着喝到凌晨三点。', '几个朋友组了个周末爬山的群，坚持了两个月就散了。', '老朋友搬去了外地，走之前一伙人在烧烤摊坐到天亮。', '朋友的孩子满月，一桌人里只有你还记得他当年追女孩的糗事。', '半夜接到朋友的电话，说想找人说说话。你们在路边坐到天快亮。', '一个老朋友过生日，几个人挤在他家里，喝着喝着就聊到了各自的爸妈。']); } },
+  { id: 'friendsNight', a: [16, 80], gap: 4, max: 6, w: 0.4, run: () => { eff({ so: 2, h: 2, hl: -1 }); return varyOk('friendsNight', ['和几个朋友吃火锅吃到半夜，聊的都是十年前的事。', '朋友失恋了，你陪着喝到凌晨三点。', '几个朋友组了个周末爬山的群，坚持了两个月就散了。', '老朋友搬去了外地，走之前一伙人在烧烤摊坐到天亮。', [S.age >= 24, '朋友的孩子满月，一桌人里只有你还记得他当年追女孩的糗事。'], '半夜接到朋友的电话，说想找人说说话。你们在路边坐到天快亮。', '一个老朋友过生日，几个人挤在他家里，喝着喝着就聊到了各自的爸妈。']); } },
   // ---------- 少见的大事：一辈子碰上的人不多，碰上了就是人生大事（权重是估计，一生里各约百分之一到几） ----------
   // 一生只该轮到少数人的事（中彩票、救人、走红、车祸、同学成了明星）：权重定在一生里遇到的约 2%、4%、6%、10%、8%（npm run calib -- tags 的「时刻」）。
   // 原来 0.02–0.05，算上季节（mo）和领域的加成，三到五成的人生都会遇到，小传里写出来也不稀奇了
@@ -463,8 +483,27 @@ export const EVENTS = [
 function office() { return isWorking() && !JOBS[S.job].blue; }
 // 过年的状态事件每个月（1 月、2 月）的概率
 const LB_SPRING_PM = 0.18, URGE_PM = 0.5, SPRING_PM = 0.25;
-// 农忙的活（按公历月份）
-const FARM_WORK = { 3: ['摘茶叶'], 4: ['摘茶叶', '插秧'], 5: ['插秧', '收麦子'], 6: ['收麦子', '插秧'], 8: ['摘辣椒'], 9: ['掰玉米', '摘辣椒'], 10: ['掰玉米', '收稻子'] };
+// 农忙的活（按老家所在的地方、公历月份）。原来不分南北：河南的孩子摘茶叶，青海的孩子插秧
+const FARM_NORTH = new Set(['HE', 'SX', 'NM', 'LN', 'JL', 'HL', 'SD', 'HA', 'SN', 'GS', 'NX', 'XJ', 'BJ', 'TJ']);
+const FARM_HIGH = new Set(['QH', 'XZ']);
+const FARM_TEA = new Set(['ZJ', 'FJ', 'AH', 'JX', 'HN', 'HB', 'GZ', 'YN', 'SC', 'CQ', 'GX']);
+const FARM_CHILI = new Set(['HN', 'GZ', 'SC', 'CQ', 'JX', 'YN', 'HB']);
+const FARM_CORN = new Set(['GZ', 'YN', 'SC', 'CQ', 'GX']); // 西南的山地也种玉米
+const FARM_WORK = {
+  north: { 5: ['收麦子'], 6: ['收麦子'], 9: ['掰玉米'], 10: ['掰玉米', '种麦子'] },
+  high: { 4: ['种青稞'], 5: ['种土豆'], 8: ['收青稞'], 9: ['收青稞', '挖土豆'], 10: ['挖土豆'] },
+  south: { 4: ['插秧'], 5: ['插秧'], 6: ['插秧'], 9: ['收稻子'], 10: ['收稻子'] },
+};
+function farmWork(): string[] {
+  const p = S.home.p, m = calMonth();
+  if (FARM_HIGH.has(p)) return FARM_WORK.high[m] || [];
+  if (FARM_NORTH.has(p)) return FARM_WORK.north[m] || [];
+  const w = [...(FARM_WORK.south[m] || [])];
+  if (FARM_TEA.has(p) && (m === 3 || m === 4)) w.push('摘茶叶');
+  if (FARM_CHILI.has(p) && (m === 8 || m === 9)) w.push('摘辣椒');
+  if (FARM_CORN.has(p) && (m === 8 || m === 9)) w.push('掰玉米');
+  return w;
+}
 // 旅游放的是哪个假（按公历月份）
 const HOLIDAY = { 1: '春节假期', 2: '春节假期', 3: '请了几天年假', 4: '五一假期', 5: '五一假期', 6: '端午假期', 7: '夏天请了年假', 8: '夏天请了年假', 9: '国庆假期', 10: '国庆假期', 11: '请了几天年假', 12: '元旦假期' };
 /** 一起玩、会吵架的兄弟姐妹：在世，3–20 岁 */

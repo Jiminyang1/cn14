@@ -8,11 +8,11 @@ import { BIG, BIRTH_TOTAL, NATION, PBY } from '../data';
 import { CAUSE } from '../mortality';
 import { EDU_LV, HS_NAME, admit, enroll, gkAutoApps, gkCandidates, gkLines, gkRank, gkResolve, gkScore, gkShock, hsTier, schoolStart, tutorFee } from '../education';
 import { ILL, oop, reimburse } from '../health';
-import { JOBS, RAISE, RESID_PENSION_JOBS, civilTry, gig, gradJob, hire, hireInCity, isWorking, quitJob, raise, retire } from '../career';
+import { JOBS, RAISE, RESID_PENSION_JOBS, civilTry, didJob, gig, gradJob, hire, hireInCity, isWorking, quitJob, raise, retire } from '../career';
 import { supportOf } from '../family';
 import { LOVE_COLD, MEET_HOW, READY0, READY_K, becameJob, breakUp, bianzhi, soon, wedAgeOK, wedMark, wedTerms, famSay, famView, feelWord, loveOf, loveWord, noteLove, partnerBrief, selfP, theirWhys, matchmaker, mShift, mutualP, myEdu, partnerInc, partnerJob, partnerLoc, partnerRows, pickW, ptJobName, theirPar, theirView, togetherLine, wedLine, worstOf } from '../romance';
 import { S } from '../state';
-import { log, logLater, vary } from '../journal';
+import { log, logLater, nth, vary } from '../journal';
 import { badCredit, buyNow, houseHelp, houseHere, houseHome, inlawHelp, mate, foreclose, hhIncome, loanBal, loanArrears, loanPayY, planSub, prepayLoans, sellHouse, sellInherited } from '../housing';
 import { awayFromHome, cityLoc, farFromParents, homeCity, migrantCity, moveTo, placeCons, placeHp, placeInc, placeName } from '../place';
 import { babyP, canBaby, conceive, kidsAlive, sibsAlive } from '../family';
@@ -138,9 +138,10 @@ export function huntMonth() {
   if (S.job !== 'seeking' || S.school || S.flags.disabled) { S.flags.hunt = null; return; } // 已经有了别的去处，或者中风以后干不了活了
   if (nowM() < H.at) return;
   S.flags.hunt = null;
-  if (H.home) { hire(H.job); log(`在${placeName()}找到了工作，做了${JOBS[S.job].n}。`, 'ev'); return; }
+  if (H.home) { hire(H.job); log(`在${placeName()}找到了工作，${didJob()}。`, 'ev'); return; }
   hireInCity(H.job);
-  log(H.same ? `又找到了一份${JOBS[S.job].n}的工作。` : `找到了一份${JOBS[S.job].n}的工作。`, 'ev');
+  const n = (S.job as string) === 'migrant' ? null : JOBS[S.job].n, again = H.same || nth('huntOk') > 1; // 第二回找到工作写「又」
+  log(n ? (again ? `又找到了一份${n}的工作。` : `找到了一份${n}的工作。`) : `${again ? '又' : ''}找到了活干，进了一家厂打工。`, 'ev');
 }
 
 /** 毕业那一年 6 月该出现的升学、毕业抉择 */
@@ -345,7 +346,7 @@ export const DEC = {
       S.edu = Math.max(S.edu, 3);
       if (!(lastDoc('school')?.marks || []).length) markDoc('school', '已毕业', 'blue'); // 高中的学籍卡：高考那年毕业（复读的不再盖）
       if (k === 'redo') { S.school = '复读'; S.schoolEnd = calYear() + 1; eff({ kn: 4, h: -6 }); return '回到高三，又过了一年每天只睡六个小时的日子。'; }
-      if (k === 'work') { S.school = null; hireInCity(wpick({ factory: 2, migrant: 2, rider: 1, sales: 1.5, shop: 0.5 })); return `没有再读书，去了${S.loc.city}，做了${JOBS[S.job].n}。`; }
+      if (k === 'work') { S.school = null; hireInCity(wpick({ factory: 2, migrant: S.home.kind === 'rural' ? 2 : 0, rider: 1, sales: 1.5, shop: 0.5 })); return `没有再读书，去了${S.loc.city}，${didJob()}。`; }
       const sel = k === 'apply' ? gkAutoApps(ctx) : JSON.parse(k.slice(6));
       const apps = sel.apps.map(a => ({ c: ctx.cands[a.i], major: a.major }));
       const r = gkResolve(apps, ctx.score, sel.adjust, S.home.p);
@@ -367,7 +368,7 @@ export const DEC = {
     },
     apply: k => {
       if (k === 'redo') { S.school = '复读'; S.schoolEnd = calYear() + 1; eff({ kn: 4, h: -6 }); return '决定复读。'; }
-      if (k === 'work') { S.school = null; hireInCity(wpick({ factory: 2, migrant: 2, sales: 1.5 })); return `去了${S.loc.city}，做了${JOBS[S.job].n}。`; }
+      if (k === 'work') { S.school = null; hireInCity(wpick({ factory: 2, migrant: S.home.kind === 'rural' ? 2 : 0, sales: 1.5 })); return `去了${S.loc.city}，${didJob()}。`; }
       const P = PBY[S.home.p], city = pick(P.cities);
       return enroll({ name: `${city}的一所高职`, city, prov: S.home.p, tier: 'zhuan', attr: '' }, pick(['护理', '电子商务', '会计', '机械工程', '计算机']), false);
     },
@@ -429,8 +430,10 @@ export const DEC = {
     apply: k => {
       S.edu = Math.max(S.edu, 4); S.school = null; markDoc('school', '已毕业', 'blue'); gradDoc(4);
       if (k === 'skilled') { hireInCity('skilled'); return `在${S.loc.city}的一家工厂当了技术工人。`; }
-      if (k === 'zhuan') { const L = cityLoc(S.home.p, PBY[S.home.p].cities[0]); admit('大专', 3, L); return `考上了${L.city}的一所高职，九月开学。`; }
-      hire(wpick({ migrant: 2, rider: 1, factory: 2, sales: 1 }), migrantCity()); return `去了${S.loc.city}，做了${JOBS[S.job].n}。`;
+      // 专业在考上的时候就定下（原来开学以后另起一行「你的专业是……」）
+      if (k === 'zhuan') { const L = cityLoc(S.home.p, PBY[S.home.p].cities[0]), mj = S.flags.major = pick(['护理', '电子商务', '会计', '机械工程', '计算机', '师范教育']); admit('大专', 3, L); return `考上了${L.city}的一所高职，学${mj}，九月开学。`; }
+      const urban = S.home.kind !== 'rural', far = urban ? wpick(Object.entries({ 深圳: 3, 上海: 3, 北京: 3, 杭州: 2, 广州: 2, 成都: 1.5 }).filter(([c]) => c !== S.loc.city)) : null;
+      hire(wpick({ migrant: urban ? 0 : 2, rider: 1, factory: 2, sales: urban ? 2 : 1 }), far ? cityLoc(BIG[far].p, far) : migrantCity()); return `去了${S.loc.city}，${didJob()}。`;
     },
   },
 
@@ -462,9 +465,9 @@ export const DEC = {
       // 毕业半年后未落实去向：双一流 8.1%、地方本科 14.4%、高职 11.9%（麦可思 2024/2025 届）
       if (chance({ top: 0.08, '211': 0.09, ben1: 0.13, ben: 0.145, zhuan: 0.12 }[S.flags.tier] || 0.14)) { if (k === 'big') { const city = wpick({ 深圳: 3, 上海: 3, 北京: 3, 杭州: 2, 广州: 2, 成都: 1.5 }); moveTo(cityLoc(BIG[city].p, city)); } else if (k === 'home') moveTo(homeCity()); quitJob(); return { t: `投了几十份简历，毕业时还没有找到工作。`, k: 'bad', f: '2024届本科毕业生半年后去向落实率：“双一流”高校91.9%，地方本科85.6%（麦可思）' }; }
       if (k === 'big') { const city = wpick({ 深圳: 3, 上海: 3, 北京: 3, 杭州: 2, 广州: 2, 成都: 1.5 }); moveTo(cityLoc(BIG[city].p, city)); hire(gradJob(true)); return `去了${city}，成了一名${JOBS[S.job].n}。`; }
-      if (k === 'stay') { hire(gradJob(false)); return `留在了${S.loc.city}，做了${JOBS[S.job].n}。`; }
+      if (k === 'stay') { hire(gradJob(false)); return `留在了${S.loc.city}，${didJob()}。`; }
       const back = awayFromHome();
-      moveTo(homeCity()); hire(gradJob(false)); return `${back ? '回到' : '留在'}${S.loc.city}，做了${JOBS[S.job].n}。`;
+      moveTo(homeCity()); hire(gradJob(false)); return `${back ? '回到' : '留在'}${S.loc.city}，${didJob()}。`;
     },
   },
 
@@ -474,7 +477,7 @@ export const DEC = {
     apply: k => {
       if (k === 'again') { S.flags.civilN = (S.flags.civilN || 1) + 1; return civilTry(); }
       S.flags.civilRetry = 0; hireInCity(gradJob(S.loc.kind === 'big'));
-      return `${(S.flags.civilN || 1) >= 3 ? `考了${S.flags.civilN}次，还是差一点。` : ''}放下了考公的书，做了${JOBS[S.job].n}。`;
+      return `${(S.flags.civilN || 1) >= 3 ? `考了${S.flags.civilN}次，还是差一点。` : ''}放下了考公的书，${didJob()}。`;
     },
   },
 
@@ -520,7 +523,7 @@ export const DEC = {
       if (k === 'stay') return null;
       const keep = ['clerk', 'tech', 'engineer', 'sales', 'rider', 'driver', 'nurse'].includes(S.job) ? S.job : wpick({ rider: 1, factory: 2, migrant: 1.5, clerk: S.edu >= 5 ? 3 : 0.5, sales: 1.5 });
       hire(keep, cityLoc(BIG[ctx.city].p, ctx.city)); eff({ so: -3 });
-      return `拖着行李箱到了${ctx.city}，做了${JOBS[S.job].n}。`;
+      return `拖着行李箱到了${ctx.city}，${didJob()}。`;
     },
   },
 
@@ -545,7 +548,7 @@ export const DEC = {
       if (k === 'gig') return gig();
       if (k === 'boss') { eff({ money: -placeInc() * 1.5 }); hire(wpick({ boss: 1, shop: 2 })); return `拿出积蓄开了一家${pick(['奶茶店', '小饭馆', '便利店', '培训工作室', '网店'])}。`; }
       hire(wpick({ clerk: 2, sales: 1, shop: 1 }), homeCity()); const pw = parentsWord();
-      return `回到了${S.loc.city}，做了${JOBS[S.job].n}。工资少了一大截，${pw ? `但离${pw}近了` : '但回到了熟悉的地方'}。`;
+      return `回到了${S.loc.city}，${didJob()}。工资少了一大截，${pw ? `但离${pw}近了` : '但回到了熟悉的地方'}。`;
     },
   },
 
@@ -590,7 +593,10 @@ export const DEC = {
       const mine = (S.slots || []).some((k, i) => k === 'love' && S.slotPin?.[i]);
       const ends = (S.loves || []).filter(l => l.kind === 'love').map(l => l.end ?? l.div ?? l.died ?? S.age);
       const alone = S.age >= 24 && S.age - Math.max(18, ...ends) >= 4;
-      if (p.fit < 0.75 && cond < 2 && !((!n || mine || look || alone) && p.fit >= 0.5)) return 'drift';
+      // 青春里的第一段感情：还没谈过恋爱的，二十七岁以前遇见的人问三次（原来只问头一个，之后多半擦肩而过，
+      // 不少人的大学、刚工作那几年一次心动都没有）；合得来一点的就问
+      const first = !ends.length && S.age <= 27 && n < 3 && p.fit >= 0.4;
+      if (!first && p.fit < 0.75 && cond < 2 && !((!n || mine || look || alone) && p.fit >= 0.5)) return 'drift';
       S.flags.romAsk = n + 1; return false;
     },
     build: () => {
@@ -718,7 +724,7 @@ export const DEC = {
     apply: k => {
       const d = S.fam.dating, v = famView(d);
       if (k === 'split') { breakUp(d, '家里不同意，', -6, 'parents'); return null; }
-      if (k === 'slow') { d.slowed = nowM(); d.metParents = 0; d.love = clamp(d.love - 5, 0, 100); return '你们说好，过一阵再说。'; }
+      if (k === 'slow') { d.slowed = nowM(); d.metParents = 0; d.love = clamp(d.love - 5, 0, 100); return nth('parSlow') === 1 ? '你们说好，过一阵再说。' : '又一次没谈拢。这回你们谁也没急着再提，想着再缓一缓。'; }
       d.slowed = undefined; eff({ h: -3 });
       return `你说：“我就认定${d.name}了。”` + (d.par < 0 && v.who ? `${v.who}叹了口气，没再说什么。` : '');
     },
@@ -728,7 +734,8 @@ export const DEC = {
   ldr: {
     fork: true,
     // 两年里又搬了一次家（毕业去向、找工作接连换城市）：不再问，接着异地
-    quiet: () => { const d = S.fam.dating; if (d.ldrAt != null && nowM() - d.ldrAt < 24) return 'keep'; d.ldrAt = nowM(); return false; },
+    // 刚搬过去、自己还没找到工作的：不是让 Ta 辞了工作跟过来的时候，先异地着（不算岔路口；找到工作以后再搬家时再问）
+    quiet: () => { const d = S.fam.dating; if (!isWorking()) return 'ldr'; if (d.ldrAt != null && nowM() - d.ldrAt < 24) return 'keep'; d.ldrAt = nowM(); return false; },
     build: () => {
       const d = S.fam.dating; if (!d || d.city === S.loc.city || !d.jk) return null;
       const ta = d.sex === 'M' ? '他' : '她';
@@ -745,7 +752,7 @@ export const DEC = {
       const d = S.fam.dating;
       if (k === 'keep') return null;
       if (k === 'split') { breakUp(d, '', -5, 'ldr'); return null; }
-      if (k === 'ldr') return { t: '你们开始异地恋。', minor: 1 };
+      if (k === 'ldr') { const n = nth('ldr'); return { t: n === 1 ? '你们开始异地恋。' : n === 2 ? `你和${d.name}又分在了两座城市，接着异地。` : `又是两座城市。你和${d.name}在电话里算了算，下一回见面得等到过年。`, minor: 1 }; }
       // 愿不愿意过来看感情；有编制的舍不得（估计）
       if (chance((0.35 + d.love / 250) * (bianzhi(d.jk) ? 0.5 : 1))) {
         d.city = S.loc.city; partnerJob(d); eff({ h: 3 });

@@ -6,13 +6,14 @@ import { S } from '../state';
 import { chance2, pick2, rnd2 } from '../rng';
 import { log } from '../journal';
 import { awayFromHome, farFromParents } from '../place';
-import { JOBS, isWorking } from '../career';
+import { JOBS, inDorm, isWorking } from '../career';
 import { gkAge, kidsAlive, sibsAlive } from '../family';
 import { anyParent, bothParents, carer, dadAlive as dad, momAlive as mom, parentRetired, parentsWord } from '../parents';
-import { inKg } from '../schedule';
+import { inKg, plainHome } from '../schedule';
 import { loanBal } from '../housing';
 import { MILESTONES } from '../lifecycle';
 import { planOf } from '../plans';
+import { calYear } from '../monthly';
 
 // 开关（测试里会关掉它，验证日常不影响模拟）
 export const DAILY = { on: true };
@@ -44,7 +45,9 @@ const together = () => bothParents() && !S.flags.parDiv;
 /** 在世的父母合起来怎么称呼（离了婚的两个人不合称）；都不在了是 null */
 const famW = () => S.flags.parDiv && bothParents() ? null : parentsWord();
 const pron = (w: string) => w === '爸妈' ? '他们' : w === '爸爸' ? '他' : '她';
-const apart = () => farFromParents() && anyParent();   // 和爸妈分隔两地（打电话、回家过年才说得通）
+// 跟着打工的爸妈在城里长大、现在还在那座城市：户口在老家（awayFromHome），爸妈却就在身边
+const migHome = () => !!S.flags.mig && !S.flags.migBack && [S.fam.dad, S.fam.mom].some(p => p.alive && p.wloc?.city === S.loc.city);
+const apart = () => farFromParents() && anyParent() && !migHome();   // 和爸妈分隔两地（打电话、回家过年才说得通）
 const withParents = () => !!S.flags.parWithMe && anyParent() && S.age >= 18;
 // 晚年和子女住在一起：搬去和子女同住（oldLive）、退休后搬去子女家带孙辈（grandHelp）都算。写「孩子回来」「一个人」「寄给孩子」之前先看这个
 const withKids = () => S.flags.oldLive === 'kid' || !!S.flags.grandHelp;
@@ -56,6 +59,8 @@ const leftBehind = () => !!S.flags.lb && S.age < 16;
 const outW = () => S.flags.lbWho === 'both' ? '爸妈' : S.flags.lbWho === 'dad' ? '爸爸' : '妈妈';
 // 小时候在身边的父母：在世，而且不在外打工
 const momHome = () => mom() && !(leftBehind() && S.flags.lbWho !== 'dad');
+// 留守长大的：十六岁以后不算留守了（leftBehind），可在家读书的那几年，在外打工的妈妈也还没回来
+const momOut = () => !!S.flags.lb && S.flags.lbWho !== 'dad' && !S.indep && S.age <= 18;
 const dadHome = () => dad() && !(leftBehind() && S.flags.lbWho !== 'mom');
 const homeW = () => momHome() && dadHome() ? (S.flags.parDiv ? null : '爸妈') : momHome() ? '妈妈' : dadHome() ? '爸爸' : null;
 // 孩子：「孩子们」要两个以上
@@ -76,6 +81,15 @@ const elderW = () => {
 // 在老家还有父母、父母有自己的房子的，算住在家里
 const renting = () => S.indep && !(S.house && S.house.city === S.loc.city) && !rural() && !S.flags.oldLive && !S.flags.grandHelp && !S.flags.parWithMe
   && (awayFromHome() || !anyParent() || S.famHouse?.type === 'rent');
+// 住厂里、工地的宿舍：没成家的工人（career.ts 的 DORM_JOBS），和租房、「续租」不同时写
+const dorm = () => inDorm() && !married();
+// 老同学聚的地方：老家是农村、在老家长大的在镇上
+const oldHaunt = () => S.home.kind === 'rural' && (!S.flags.mig || S.flags.migBack) ? '镇上的饭馆' : '以前常去的那家饭馆';
+// 冬天会不会下雪（两广、海南、福建、云南大多不下）；冬至吃饺子是北方的习惯，南方多吃汤圆
+const NO_SNOW = new Set(['GD', 'GX', 'HI', 'FJ', 'YN']);
+const NORTH = new Set(['HE', 'SX', 'NM', 'LN', 'JL', 'HL', 'SD', 'HA', 'SN', 'GS', 'NX', 'QH', 'XJ', 'BJ', 'TJ']);
+const snowy = () => !NO_SNOW.has(S.loc.p);
+const northern = () => NORTH.has(S.loc.p);
 const poor = () => S.q <= 2;
 const flush = () => S.money > 50e4;
 const broke = () => S.indep && (S.debt || 0) > S.money;
@@ -107,6 +121,9 @@ const SPRING: DayItem = {
   text: () => {
     if (noParents() && S.age >= 18 && !S.dayDone?.springAlone) { (S.dayDone ||= {}).springAlone = S.age; return '父母走后的第一个春节。年夜饭照样做了一桌，可你总觉得少了点什么。'; }
     const ow = outW(), pw = famW(), gk = grownN();
+    // 腊月里说了今年不回去（content/kid.ts 的回响 echoNY）：这个春节只写在外面过的年
+    const go = S.flags.nyStay !== calYear();
+    if (!go) { cur = 'springStay'; return say([anyParent(), `除夕夜，你在${city()}煮了一袋速冻饺子，开着视频，和家里隔着屏幕一起看春晚。`], '大年初一的街上空荡荡的，你走了很远，才找到一家开着门的小馆子。'); }
     // 跑车的人：外卖骑手、网约车司机
     const gigW = S.job === 'rider' ? '送外卖' : '跑车';
     return say(
@@ -114,7 +131,8 @@ const SPRING: DayItem = {
       [S.age < 6 && !S.flags.lb && mom(), '过年了。大人们把你抱来抱去，红包塞满了口袋，最后都被妈妈收走了。'],
       [S.age < 6, '第一次看到放烟花，你捂着耳朵又舍不得走。'],
       [S.age >= 6 && leftBehind(), `${ow}腊月二十八才到家。你一整天都跟在${pron(ow)}后面，生怕一眨眼${pron(ow)}又走了。`],
-      [S.age >= 6 && S.age < 18 && mom(), '压岁钱刚拿到手，妈妈就说“我先帮你存着”。'],
+      // 妈妈在身边；这一年压岁钱是你自己拿的主意（content/kid.ts 的「压岁钱」）就不写
+      [S.age >= 6 && S.age < 18 && momHome() && !momOut() && S.done.dec_kidMoney !== S.age, '压岁钱刚拿到手，妈妈就说“我先帮你存着”。'],
       [S.age >= 6 && S.age < 18 && rural(), '大年初一跟着大人挨家挨户拜年，口袋里塞满了瓜子和糖。'],
       [S.age >= 6 && S.age < 18 && !rural(), '城里不让放鞭炮，除夕夜一家人守着电视看春晚，十二点一过都去睡了。'],
       [S.age >= 6 && S.age < 18 && student(), '寒假作业还剩一大半，过年这几天谁也顾不上管你。'],
@@ -147,7 +165,9 @@ const SPRING: DayItem = {
       [old() && (S.flags.grandkids || 0) >= 2 && gkAge() >= 8, '你学会了在家族群里发红包。除夕夜发了一个，看着孙辈们抢，一个人对着手机笑。'],
       [S.age >= 6 && S.age < 18, '除夕夜说好要守岁，你撑到十一点就在沙发上睡着了。'],
       [S.age >= 6 && S.age < 14 && dad(), '贴春联的时候，你负责递胶带，爸爸在梯子上问“正不正”。'],
-      [S.age >= 18 && S.age < 30, `大年初二，几个老同学约在${S.home.kind === 'rural' ? '镇上的饭馆' : '以前常去的那家饭馆'}，聊着聊着就聊到了谁结婚了。`],
+      // 二十出头还轮不到「谁结婚了」（法定婚龄男 22、女 20）；跟着爸妈在城里长大的，老同学不在镇上
+      [S.age >= 18 && S.age < 22, `大年初二，几个老同学约在${oldHaunt()}。有人在读大学，有人已经上班了，聊着聊着，话题就岔开了。`],
+      [S.age >= 22 && S.age < 30, `大年初二，几个老同学约在${oldHaunt()}，聊着聊着就聊到了谁结婚了。`],
       // 七天假是上班的人才有；最后一天收拾行李，说明人在外地
       [S.age >= 22 && S.age < 60 && unit() && awayFromHome(), '七天假：前三天走亲戚，后三天在床上躺着，最后一天收拾行李。'],
       [S.age >= 22 && working() && !!pw && S.money > 0, `给${pw}包了个红包，${pron(pw)}推辞了半天才收下。`],
@@ -190,7 +210,7 @@ const HOLIDAYS: (DayItem & { id: string; m: number[] })[] = [
     '寒假作业本上画满了小人，题目一道都还没做。',
     `放寒假了，每天睡到中午，被${carer()}从被窝里拎起来。`,
     [rural(), '寒假里帮家里杀年猪，你负责按住猪尾巴。'],
-    [!rural(), '寒假报了一个冬令营，每天在冰场上摔跤。'],
+    [!rural() && !S.flags.mig && S.q >= 3, '寒假报了一个冬令营，每天在冰场上摔跤。'],
   ) },
   { id: 'dragon', m: [6], ok: () => S.age >= 3, text: () => {
     const gk = grownN();
@@ -207,7 +227,9 @@ const HOLIDAYS: (DayItem & { id: string; m: number[] })[] = [
     return say(
       [rural(), '暑假在家帮忙干活，傍晚和伙伴们去河边抓鱼。'],
       [leftBehind(), `暑假去了${ow}打工的城市。${pron(ow)}白天上班，你一个人在出租屋里看了一个月电视。`],
-      [!rural() && S.q >= 3, '暑假被安排了两个补习班，中间还去了一趟海边。'],
+      [!rural() && !S.flags.mig && S.q >= 3, '暑假被安排了两个补习班，中间还去了一趟海边。'],
+      // 跟着爸妈在城里打工的随迁孩子：暑假没人带
+      [!!S.flags.mig && !leftBehind() && !!homeW(), `暑假${homeW()}白天上班，你跟着去了几回，趴在${pron(homeW())}干活的地方写作业。`],
       [!rural(), '暑假的下午，空调、西瓜和手机。作业留到了最后一个星期。'],
       '暑假作业最后三天才开始赶，晚上写到一点。',
     );
@@ -216,7 +238,7 @@ const HOLIDAYS: (DayItem & { id: string; m: number[] })[] = [
     '开学了，换了新的班主任。第一天就布置了一篇作文：《我的暑假》。',
     [S.school === '高中', '开学第一周就是摸底考试，你的名字排在了中间。'],
     [S.school === '小学', `开学领了新课本，回家让${carer()}帮忙包书皮。`],
-    [rural() && S.school === '初中', '开学了，背着一周的口粮去镇上住校。'],
+    [rural() && S.school === '初中' && !!S.flags.board, `开学了，背着一周的口粮去${S.flags.kid?.kidCounty === 'county' ? '县城' : '镇上'}住校。`],
   ) },
   { id: 'teacher', m: [9], ok: () => S.job === 'teacher', text: () => say(
     '教师节，学生们送了一张手写的贺卡，你夹在了教案里。',
@@ -238,7 +260,7 @@ const HOLIDAYS: (DayItem & { id: string; m: number[] })[] = [
   { id: 'national', m: [10], ok: () => S.age >= 6, text: () => say(
     [S.age < 18 && student(), '国庆七天假，作业发了一大摞。'],
     [S.age >= 18 && S.money > 0 && !old(), '国庆假期哪里都没去，在家睡了七天。'],
-    [working() && S.age < 35, '国庆假期，同学结婚，你随了礼、喝了酒，坐最后一班高铁回来。'],
+    [working() && S.age >= 22 && S.age < 35, '国庆假期，同学结婚，你随了礼、喝了酒，坐最后一班高铁回来。'],
     [married() && youngKids() && working(), '国庆带孩子出去玩了三天，回来比上班还累。'],
     [old(), '国庆节，电视里放着阅兵和晚会，你看着看着就睡着了。'],
   ) },
@@ -250,14 +272,14 @@ const HOLIDAYS: (DayItem & { id: string; m: number[] })[] = [
   ) },
   { id: 'winter', m: [12, 1], ok: () => true, text: () => say(
     [S.age < 12 && rural(), '冬天，屋里没有暖气，你手上长了冻疮。'],
-    [S.age < 12 && !rural(), '下雪了，你在楼下堆了一个歪歪扭扭的雪人。'],
+    [S.age >= 3 && S.age < 12 && !rural() && snowy(), '下雪了，你在楼下堆了一个歪歪扭扭的雪人。'],
     [S.school === '高中', '冬天的早晨六点，天还没亮，教室里已经坐满了人。'],
     [['rider', 'driver', 'build'].includes(S.job), `最冷的那几天，你${S.job === 'driver' ? '在车里一坐' : '在外面一站'}就是一整天，${S.job === 'driver' ? '腿都伸不直' : '脸冻得发木'}。`],
     [old(), '入冬以后，你很少出门了。窗台上晒着几个橘子皮。'],
     [S.age >= 18 && S.age < 60 && unit(), '年底了，各种总结、考核和聚餐，一年就这样过去了。'],
     '流感季，家里人轮流发烧，一屋子的咳嗽声。',
-    '第一场雪下来的那天，朋友圈里全是雪景。',
-    '冬至吃了饺子，说是吃了不冻耳朵。',
+    [S.age >= 14 && snowy(), '第一场雪下来的那天，朋友圈里全是雪景。'],
+    northern() ? '冬至吃了饺子，说是吃了不冻耳朵。' : '冬至，家里煮了一锅汤圆，说吃了就又大了一岁。',
     [office() && !!JOBS[S.job].priv, '十二月了，离年度指标还差一截。周末也泡在公司里。'],
     [S.age >= 30 && S.age < 60, '天一冷，膝盖就开始隐隐作痛。'],
   ) },
@@ -275,7 +297,7 @@ const BIRTHDAY: DayItem = {
     [S.age >= 40 && married(), `${S.age}岁生日，${S.fam.partner?.name}做了一桌菜，买了一个小蛋糕，只插了一根蜡烛。`],
     [S.age >= 50 && widowed() && alone(), `${S.age}岁生日。以前每年都是${S.fam.partner?.name}记着，今年没人提，你自己煮了一碗面。`],
     [S.age >= 18 && apart() && mom(), `${S.age}岁生日，妈妈一大早打来电话，第一句是“吃面了没有”。`],
-    [S.age >= 18 && mom() && !apart() && (withParents() || S.age < 30 && !awayFromHome()), `${S.age}岁生日，妈妈一早煮了一碗长寿面，卧了两个鸡蛋。`],
+    [S.age >= 18 && mom() && !apart() && !momOut() && (withParents() || S.age < 30 && !awayFromHome()), `${S.age}岁生日，妈妈一早煮了一碗长寿面，卧了两个鸡蛋。`],
     [S.age % 10 === 0 && S.age >= 30, `${S.age}岁了。你对着镜子看了一会儿，发现了几根白头发。`],
     [old() && grownN() > 0, `${S.age}岁生日，${grownN() >= 2 ? '孩子们' : '孩子'}张罗着给你过寿，你嘴上说别折腾，心里高兴。`],
     [old(), `${S.age}岁生日。你不太记得自己的年纪了，是别人提醒的。`],
@@ -286,7 +308,7 @@ const BIRTHDAY: DayItem = {
 const FRAG: Record<string, DayItem> = {
   // 0–5 岁
   toddlerWords: { ok: () => S.age >= 2 && S.age < 6, text: () => say('学会了数到十，见人就数给人听。', '开始问“为什么”，问得大人答不上来。', '最喜欢的玩具是一个旧纸盒子。') },
-  toddlerFear: { ok: () => S.age >= 1 && S.age < 6, text: () => say('去打疫苗，进门就开始哭。', '晚上不肯一个人睡，非要开着灯。', '在楼下摔了一跤，膝盖破了皮，哭完又跑去玩了。') },
+  toddlerFear: { ok: () => S.age >= 1 && S.age < 6, text: () => say('去打疫苗，进门就开始哭。', '晚上不肯一个人睡，非要开着灯。', `在${rural() ? '院子里' : '楼下'}摔了一跤，膝盖破了皮，哭完又跑去玩了。`) },
   toddlerRural: { ok: () => S.age >= 2 && S.age < 6 && rural(), text: () => say(`跟着${carer()}去赶集，回来时手里攥着一个糖人。`, '在院子里追鸡，被大鹅追着跑了半个院子。', '下雨天在泥地里踩水，回家挨了一顿骂。') },
   toddlerCity: { ok: () => S.age >= 2 && S.age < 6 && !rural(), text: () => say('小区滑梯上排队的小孩比你还多。', '每天晚上要听同一个故事，讲错一个字都不行。', '第一次坐地铁，一直扒着窗户看隧道里的灯。') },
   babyLife: { ok: () => S.age < 2, text: () => say('学会了翻身，又学会了爬，家里的东西都得往高处放。', '长了第一颗牙，抓到什么都往嘴里塞。', '第一次吃辅食，糊了一脸米糊。', '夜里总要醒几次，大人轮流抱着你在屋里走。') },
@@ -297,17 +319,28 @@ const FRAG: Record<string, DayItem> = {
   teen: { ok: () => S.age >= 12 && S.age < 18, text: () => say('偷偷用零花钱买了一本漫画，藏在床垫底下。', [student(), '和朋友在群里聊到半夜，第二天上课一直打瞌睡。'], [!!homeW(), `第一次和${homeW()}大吵一架，摔门进了自己房间。`], '跟着喜欢的歌手学唱歌，录下来又删掉了。', '个子一下子蹿高了，裤子短了一截。') },
   // 小学、初中
   schoolDay: { ok: () => S.age >= 6 && S.age < 15 && student(), text: () => say('期末考试数学考砸了，回家前在门口站了很久。', '运动会报了 800 米，跑完在操场上躺了半节课。', '班里换座位，你和最好的朋友分开了。', '春游去了公园，带的零食比午饭还多。', '上课传纸条被抓，在走廊里站了一节课。', '学校组织看电影，回来要写观后感。', `家长会后，${carer()}回来脸色不太好看。`) },
-  schoolRural: { ok: () => S.age >= 6 && S.age < 15 && rural() && student(), text: () => say('每天走一个小时的路上学，路上会经过一片玉米地。', '学校的英语老师同时教语文和音乐。', '下大雨，学校提前放学，你和同学们踩着泥回家。') },
-  schoolCity: { ok: () => S.age >= 6 && S.age < 15 && !rural() && student(), text: () => say('放学后先去托管班，写完作业才被接回家。', '同学过生日请全班吃蛋糕，回家你也想要。', `周末的补习班在商场里，补完课${carer()}会带你去吃一顿好的。`) },
+  // 村小走着去（开学那天写过走多远，这里不再报时间）；初中住校的写宿舍，走读的写骑车（schedule.ts 的 S.flags.board）
+  schoolRural: { ok: () => S.age >= 6 && S.age < 15 && rural() && student(), text: () => {
+    const pri = S.school === '小学', mid = S.school === '初中', board = mid && !!S.flags.board;
+    return say(
+      [pri, plainHome() ? '上学的那条田埂走了好几年，哪一段下雨会积水、哪户人家的狗会叫，你闭着眼都知道。' : '上学的那条山路走了好几年，哪块石头会晃、哪户人家的狗会叫，你闭着眼都知道。'],
+      [pri, '学校的英语老师同时教语文和音乐。'],
+      [pri || mid && !board, '下大雨，学校提前放学，你和同学们踩着泥回家。'],
+      [board, '宿舍十几个人一间。熄了灯，还有人躲在被子里打着手电看书。'],
+      [mid && !board, '每天骑车去镇上上学，下雨天裤腿上全是泥点。'],
+    );
+  } },
+  // 托管班是小学生的事；挂过钥匙、自己回家的（events.ts 的 keyKid），不再倒回去写托管班。周末上补习班的是城里家里过得去的，跟着爸妈打工的随迁孩子不算
+  schoolCity: { ok: () => S.age >= 6 && S.age < 15 && !rural() && student(), text: () => say([S.age <= 10 && S.done.keyKid == null, '放学后先去托管班，写完作业才被接回家。'], '同学过生日请全班吃蛋糕，回家你也想要。', [!S.flags.mig && S.q >= 3, `周末的补习班在商场里，补完课${carer()}会带你去吃一顿好的。`]) },
   // 高中、中职
   highSchool: { ok: () => (S.school === '高中' || S.school === '复读') , text: () => say('月考排名贴在教室后面，你看了一眼就走开了。', '晚自习偷偷在课本下面看小说。', '食堂的饭永远是那几样，你每天都要排队抢鸡腿。', '体育课被数学老师占了。', '你的书桌上堆的书，比你坐着还高。') },
   vocational: { ok: () => S.school === '职高', text: () => say('实训课上第一次自己拆装发动机，满手油污。', '班里一半的人在想毕业以后去哪个厂。', [rural() || S.home.kind === 'rural', '周末去镇上的网吧，一坐就是一个下午。']) },
   // 大学
-  college: { ok: () => ['大专', '本科', '硕士'].includes(S.school), text: () => say('期末周，图书馆一大早就占满了座。', '选课系统一开放就崩了，你抢到的全是没人要的课。', '社团招新，你加了三个，最后只去了一个。', '宿舍夜聊聊到天亮，第二天的早课全宿舍都没去。', [awayFromHome(), '第一次一个人坐火车去外地，看了一路的窗外。'], '在食堂吃饭时，看到招聘会的海报贴满了一面墙。') },
+  college: { ok: () => ['大专', '本科', '硕士'].includes(S.school), text: () => say('期末周，图书馆一大早就占满了座。', '选课系统一开放就崩了，你抢到的全是没人要的课。', '社团招新，你加了三个，最后只去了一个。', '宿舍夜聊聊到天亮，第二天的早课全宿舍都没去。', [awayFromHome(), '国庆没回家，和室友坐了一夜的硬座去邻省玩，回来的时候嗓子都哑了。'], '在食堂吃饭时，看到招聘会的海报贴满了一面墙。') },
   // 上班
-  commuteBig: { ok: () => office() && big(), text: () => say('早高峰的地铁挤不上去，你等了三趟。', '通勤单程一个半小时，你在地铁上刷完了一整部剧。', [renting(), '房东说下个月房租要涨三百。'], '加班到十点，楼下的便利店成了你的食堂。') },
+  commuteBig: { ok: () => office() && big(), text: () => say('早高峰的地铁挤不上去，你等了三趟。', '通勤单程一个半小时，你在地铁上刷完了一整部剧。', [renting() && S.done.firstRent != null, '房东说下个月房租要涨三百。'], '加班到十点，楼下的便利店成了你的食堂。') },
   commute: { ok: () => office() && !big(), text: () => say('每天骑电动车上下班，下雨天一身湿。', '周一的例会开了两个小时，讲的和上周差不多。', '同事离职了，他的活分到了你头上。', '年终奖比去年少了一些，大家都没说什么。', `${unitW() === '公司' ? '公司' : '单位'}团建去爬山，领导走在最前面，大家只好跟着。`, '工作群里的消息半夜还在响。') },
-  factory: { ok: () => ['factory', 'migrant', 'skilled'].includes(S.job), text: () => say('流水线换了新的机器，产量指标又涨了。', [!S.house && !married(), '宿舍里有人走了，又来了新人，你已经记不住名字。'], '这个月加班多，工资条上的数字好看了一点。', '厂门口的小饭馆换了老板，菜少了，价钱没变。') },
+  factory: { ok: () => ['factory', 'migrant', 'skilled'].includes(S.job), text: () => say('流水线换了新的机器，产量指标又涨了。', [dorm(), '宿舍里有人走了，又来了新人，你已经记不住名字。'], '下了夜班，在厂门口的早点摊吃一碗粉，回去倒头就睡，醒来天又黑了。', '厂门口的小饭馆换了老板，菜少了，价钱没变。') },
   site: { ok: () => S.job === 'build', text: () => say('工地换到了城市另一头，每天坐一个小时的车。', '工头说这个月的钱下个月一起结。', '工友们在工棚里一起看手机里的家人。') },
   rider: { ok: () => S.job === 'rider' || S.job === 'driver', text: () => say('平台又调了规则，同样跑一天，到手少了一些。', [S.job === 'rider', '电动车的电池不行了，换一块要一千多。'], [S.job === 'driver', '车该保养了，换了机油和刹车片，一个星期白跑。'], [S.job === 'rider', '有一单送晚了，被顾客投诉，那一单白跑了。'], [S.job === 'driver', '一个乘客给了差评，这个月的奖励没了。'], '在路边等单的时候，和同行聊起各自老家的事。') },
   farmer: { ok: () => S.job === 'farmer', text: () => say('今年雨水好，地里的收成还不错。', '化肥又涨价了，算下来一亩地挣不了几个钱。', '村里的年轻人都出去了，农忙时只能请邻村的人帮忙。', '赶集时卖了几筐菜，换回了一袋米和一桶油。') },
@@ -340,7 +373,7 @@ const FRAG: Record<string, DayItem> = {
     [broke(), '找朋友借了点钱周转，说好下个月还。'],
     [flush() && planOf('invest') === 'bank', '你开始研究理财，看了很多文章，最后还是把钱存了定期。'], // 买了理财、基金的不写这句
     [loanBal() > 0 && working(), '每个月一发工资，先把房贷还上，剩下的才是自己的。'],
-    [renting(), '又到了续租的时候，你在附近看了几套房子，都差不多。'],
+    [renting() && !dorm() && S.done.firstRent != null, '又到了续租的时候，你在附近看了几套房子，都差不多。'], // 先写过第一次租房
     '算了一下这一年的开销，钱都不知道花到哪里去了。',
   ) },
   health: { ok: () => S.age >= 35 && !old(), text: () => say('体检报告上多了几个向上的箭头，你决定少吃点夜宵。', '颈椎不舒服，去推拿了几次。', '办了一张健身卡，去了四次。', '开始戒烟、戒酒、早睡，坚持了一个月。') },
@@ -360,8 +393,11 @@ const uniKid = () => kidsAlive().find(k => (k.age === 18 || k.age === 19) && !!k
 const MARKS: Record<string, DayItem> = {
   save10w: { ok: () => S.indep && S.money >= 10e4, text: () => '存款第一次过了十万。你看着那串数字，看了好几遍。' },
   save100w: { ok: () => S.indep && S.money >= 100e4, text: () => '存款过了一百万。你没告诉任何人。' },
-  dadRetire: { ok: () => S.age >= 10 && S.fam.dad.alive && parentRetired(S.fam.dad, true), text: () => '爸爸退休了。他说终于可以好好歇歇，结果没几天就闲不住了。' },
-  momRetire: { ok: () => S.age >= 10 && S.fam.mom.alive && parentRetired(S.fam.mom, false), text: () => '妈妈退休了，开始每天去跳广场舞，比上班时还忙。' },
+  // 务农、打工的爸妈没有「上班」可退：到了领城乡居民养老金的年纪，地照种、活照干
+  dadRetire: { ok: () => S.age >= 10 && S.fam.dad.alive && parentRetired(S.fam.dad, true), text: () => S.fam.dad.jk === 'farmer' ? '爸爸到了领养老金的年纪。每个月那点钱不多，地他照样种，说闲不住。'
+    : S.fam.dad.jk === 'migrant' ? '爸爸不再出去打工了，每个月领一点养老金。他说在外面干了大半辈子，这回该歇歇了，没过几天又去帮人家盖房子。' : '爸爸退休了。他说终于可以好好歇歇，结果没几天就闲不住了。' },
+  momRetire: { ok: () => S.age >= 10 && S.fam.mom.alive && parentRetired(S.fam.mom, false), text: () => S.fam.mom.jk === 'farmer' ? '妈妈到了领养老金的年纪。钱不多，头一个月她就去集上买了一口新锅，地还是天天去。'
+    : S.fam.mom.jk === 'migrant' ? '妈妈不再出去打工了，每个月领一点养老金。她说钱够买菜，剩下的都存着。' : S.fam.mom.jk === 'home' ? '妈妈到了领养老金的年纪。她一辈子没上过班，拿到第一笔钱那天，高兴得给每个人都打了电话。' : '妈妈退休了，开始每天去跳广场舞，比上班时还忙。' },
   kidJunior: { ok: () => kidsAlive().some(k => k.age === 12), text: () => '孩子上初中了，个子快赶上你了。' },
   // 孩子考上了大学、大专，去学校报到（高考在 6 月，family.ts 的 kidsMonth 记下 k.path）
   kidAway: { ok: () => !!uniKid(), text: () => { const k = uniKid(); return `${k.name}去${k.path.includes('大专') ? '读大专' : '上大学'}了。送走那天，你在空荡荡的房间里坐了很久。`; } },

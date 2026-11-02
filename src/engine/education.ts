@@ -295,14 +295,39 @@ export function gkResolve(apps, score, adjust, hp) {
   }
   return { ok: false };
 }
-// 自动填报：冲、稳、保各选一个，专业按兴趣随机，但只挑够得着的（服从调剂时看专业组、不服从看专业，把握三成以上；都够不着就随便挑）
+// 自动填报（开着自动抉择、无界面的人生）：稳妥的填法，滑档应该很少见。玩家自己填的照常可能滑档、退档。
+// · 服从调剂；冲一所（专业把握三成以上）、稳一所（六成以上）、保底的都填上（九成以上，把握最大的放最后）；
+// · 一所把握九成以上的都没有（分数刚过线），把剩下最稳的那所补在最后；
+// · 一半的人先认准想学的专业，冲、稳挑够得着这个专业的学校；
+// · 冲、稳的专业掂量着挑：把握 × 专业有多想读（热门的更想读，名校的冷门专业也想读），再加一点各人的偏好。只看够不够得着的话，
+//   冲的学校只有最冷的专业够得着，三成人冲进去读了哲学、地质；保底的在把握九成以上的里面偏向热一点的
 export function gkAutoApps(ctx) {
   const by = g => ctx.cands.filter(c => c.group === g);
-  const apps = [], adjust = chance(0.9);
-  for (const g of ['冲', '稳', '保']) {
+  const apps = [], adjust = true, used = new Set<number>();
+  const P = (c, m) => (c.nt ? majorP : groupP)(ctx.score, c, m);
+  const best = c => majorsOf(c).reduce((a, m) => P(c, m) > P(c, a) ? m : a);
+  const hot = ms => wpick(ms.map(x => [x, (1.7 - x.heat) * (1.7 - x.heat)]));
+  const want = chance(0.5) ? hot(MAJOR_LIST.filter(m => !m.need)) : null;
+  const add = (c, need: number) => {
+    const ms = majorsOf(c), ok = ms.filter(m => P(c, m) >= need), warm = ok.filter(m => m.heat < 1.5), i = ctx.cands.indexOf(c);
+    let m = want && ok.includes(want) ? want : null;
+    // 名校的冷门专业也值得冲：学校越好，专业冷热看得越淡
+    const top = c.tier === '985' ? 2.8 : c.tier === '211' ? 2.4 : 2;
+    if (!m && need < 0.9) { const u = ms.map(x => P(c, x) * (top - x.heat) * (0.75 + rnd() * 0.5)); m = ms[u.indexOf(Math.max(...u))]; }
+    if (!m) m = ok.length ? hot(warm.length ? warm : ok) : best(c);
+    used.add(i); apps.push({ i, major: m.n });
+    return P(c, m);
+  };
+  let sure = 0;
+  for (const [g, need] of [['冲', 0.3], ['稳', 0.6]] as const) {
     const list = by(g); if (!list.length) continue;
-    const c = pick(list), ms = majorsOf(c), ok = ms.filter(m => (adjust && !c.nt ? groupP : majorP)(ctx.score, c, m) >= 0.3);
-    apps.push({ i: ctx.cands.indexOf(c), major: pick(ok.length ? ok : ms).n });
+    const fit = want ? list.filter(c => majorsOf(c).includes(want) && P(c, want) >= need) : [];
+    sure = Math.max(sure, add(fit.length ? fit[0] : pick(list), need));
+  }
+  for (const c of [...by('保')].sort((a, b) => a.p - b.p)) sure = Math.max(sure, add(c, 0.9));
+  if (sure < 0.9) {
+    const rest = ctx.cands.filter((_, i) => !used.has(i)).sort((a, b) => P(b, best(b)) - P(a, best(a)));
+    if (rest.length) add(rest[0], 0.9);
   }
   return { apps, adjust };
 }

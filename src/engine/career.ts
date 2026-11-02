@@ -60,6 +60,11 @@ export const JOBS: Record<string, { n: string; m: number; ed?: number; risk?: nu
   home: { n: '在家', m: 0 },
 };
 export const isWorking = () => !!(S.job && JOBS[S.job] && JOBS[S.job].m > 0);
+// 住宿舍的营生：工厂工人、进城打工的、建筑工人，没有自己的房子、也没成家的住厂里、工地上的宿舍（不写「第一次自己租房」「续租」）
+export const DORM_JOBS = new Set(['factory', 'migrant', 'build']);
+export const inDorm = () => DORM_JOBS.has(S.job) && !S.house && !S.fam.married;
+/** 「去了某地，___」：做的是哪一行。进城务工是一类人，不是一个岗位（原来写成「做了进城务工」）；后面的文字写它是流水线、厂里的活 */
+export const didJob = () => S.job === 'migrant' ? '进了一家厂打工' : `做了${JOBS[S.job].n}`;
 // 学历溢价（同一行里）：CGSS 2010–2017 估计 高中/初中 1.20、大专/高中 1.25、本科/大专 1.17；一部分已体现在职业差异里，
 // 原来只取约一半（1.06 / 1.12 / 1.2 / 1.28）。工资对齐统计局时调大一些（估计）：麦可思 2025 届毕业半年后本科 6,435 元、高职 4,882 元，
 // 前程无忧 2025 年校招起薪 硕士 ÷ 本科约 1.58（大企业校招，偏高），原来的溢价做出来本科 ÷ 大专只有约 1.1
@@ -190,15 +195,17 @@ export function mainJob(L) {
   });
   return best ? JOBS[best].n : '';
 }
+// 学了这些专业的，毕业不会去当工程师（原来高职临床医学毕业「做了工程师」）
+const NOT_ENG = new Set(['临床医学', '护理', '师范教育', '汉语言文学', '英语', '法学', '会计', '金融', '哲学', '农学']);
 export function gradJob(big) {
   const m = S.flags.major, lv = S.edu, kn = S.st.kn;
-  if (m === '临床医学' && lv >= 6) return 'doctor';
+  if (m === '临床医学' && (lv >= 6 || chance(0.5))) return 'doctor'; // 高职临床多去乡镇卫生院、社区医院当医生（执业助理医师）
   if (m === '护理' && chance(0.45)) return 'nurse';
   if (m === '师范教育' && chance(0.7)) return 'teacher';
   if (m === '计算机' && chance(big ? 0.6 : 0.3)) return 'tech';
   if ((m === '机械工程' || m === '土木工程') && chance(0.6)) return 'engineer';
   if (big && chance(clamp(tierK() + (kn - 60) / 120, 0.02, 0.6))) return 'tech';
-  return wpick({ clerk: 4, sales: 2.5, engineer: lv >= 6 ? 1.5 : 0.5, teacher: lv >= 6 ? 1 : 0.3, factory: lv === 5 ? 1 : 0, rider: 0.3 });
+  return wpick({ clerk: 4, sales: 2.5, engineer: NOT_ENG.has(m) ? 0 : lv >= 6 ? 1.5 : 0.5, teacher: lv >= 6 ? 1 : 0.3, factory: lv === 5 ? 1 : 0, rider: 0.3 });
 }
 // 离开工作（被裁员、公司倒闭、没考上……）：工资按月发，从下个月起没有；公积金账户封存（余额还在，照样计息）
 export function quitJob(why = '离职', c: 'gray' | 'red' = 'gray') {

@@ -69,9 +69,12 @@ export function planNextSib() {
 }
 export function newSib() {
   const f = S.fam, sx = boyOf(2 + f.sibs.length) ? 'M' : 'F';
-  f.sibs.push({ rel: sx === 'M' ? '弟弟' : '妹妹', sex: sx, age: 0, alive: true });
+  // 第二个弟弟妹妹：接着前一个写（原来两回一字不差）
+  const before = f.sibs.filter(s => s.rel === '弟弟' || s.rel === '妹妹').length, w = sx === 'M' ? '弟弟' : '妹妹';
+  f.sibs.push({ rel: w, sex: sx, age: 0, alive: true });
   eff({ h: -1, so: 2 });
-  log(`家里多了一个${sx === 'M' ? '弟弟' : '妹妹'}。${f.dad.alive ? '大人的注意力一下子都跑到了小婴儿身上。' : '爸爸没能等到这一天。'}`, 'ev');
+  log(before ? `家里又添了一个${w}。${f.dad.alive ? '这回你已经是大孩子了，大人们忙不过来的时候，摇篮就交给你看着。' : '爸爸没能等到这一天。'}`
+    : `家里多了一个${w}。${f.dad.alive ? '大人的注意力一下子都跑到了小婴儿身上。' : '爸爸没能等到这一天。'}`, 'ev');
   planNextSib();
 }
 // 弟弟妹妹出生的前提：妈妈在世、父母没有离婚，爸爸在世或者走了还不到一个孕期（遗腹子）

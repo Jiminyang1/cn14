@@ -19,7 +19,7 @@ import { anyParent, bothParents, carer, parentsWord } from '../parents';
 import { farFromParents, moveTo, placeInc, placeName } from '../place';
 import { kidsAlive } from '../family';
 import { tutorFee } from '../education';
-import { isWorking } from '../career';
+import { JOBS, isWorking } from '../career';
 import { meetCrush } from './echoes';
 
 declare module '../types' {
@@ -29,7 +29,9 @@ declare module '../types' {
     kidX?: {             // 童年抉择里回响要用的细节
       kg?: string; pet?: string; dog?: number; toy?: string; gift?: string; lang?: string; gma?: string;
       city?: string; sib?: number; csib?: number; farm?: string; crop?: string; earn?: number; sign?: string; wait?: number; out?: string; ny?: string; shoes?: string;
+      gave?: string;     // 压岁钱交给了谁
     };
+    nyStay?: number;     // 回响 echoNY 里说了今年过年不回去：是哪一年的春节（这一年不再写回家过年）
   }
 }
 
@@ -61,9 +63,13 @@ const r100 = (x: number) => Math.round(x / 100) * 100;
 const TERM = [9, 10, 11, 12, 1, 3, 4, 5, 6]; // 上学的月份：去掉暑假（7–8 月）和寒假（多在 2 月）
 const homeRural = () => S.home.kind === 'rural';
 
-// 农活按南北分：北方收麦子、掰玉米，南方插秧、收稻子
-const NORTH = new Set(['HE', 'SX', 'NM', 'LN', 'JL', 'HL', 'SD', 'HA', 'SN', 'GS', 'NX', 'QH', 'XJ', 'BJ', 'TJ']);
-const crop = () => { const n = NORTH.has(S.home.p); return calMonth() <= 7 ? (n ? '收麦子' : '插秧') : (n ? '掰玉米' : '收稻子'); };
+// 农活按南北分：北方收麦子、掰玉米，南方插秧、收稻子，青藏高原种青稞、收青稞
+const NORTH = new Set(['HE', 'SX', 'NM', 'LN', 'JL', 'HL', 'SD', 'HA', 'SN', 'GS', 'NX', 'XJ', 'BJ', 'TJ']);
+const crop = () => {
+  const p = S.home.p, early = calMonth() <= 7;
+  if (p === 'QH' || p === 'XZ') return early ? '种青稞' : '收青稞';
+  const n = NORTH.has(p); return early ? (n ? '收麦子' : '插秧') : (n ? '掰玉米' : '收稻子');
+};
 // 家里老人说的话：有自己语言的民族，和方言很重的几个省（汉族）
 const LANG: Record<string, string> = {
   维吾尔族: '维吾尔语', 哈萨克族: '哈萨克语', 藏族: '藏语', 蒙古族: '蒙古语', 朝鲜族: '朝鲜语', 彝族: '彝语', 傣族: '傣语', 哈尼族: '哈尼话',
@@ -84,9 +90,15 @@ const workCity = (): Loc | null => { const f = S.fam; return f.dad.jk === 'migra
 const babySib = () => S.fam.sibs.find(s => s.alive && s.age === 0 && (s.rel === '弟弟' || s.rel === '妹妹'));
 /** 和你差不多同时上学的兄弟姐妹（县城的初中只供得起一个时） */
 const schoolSib = () => S.fam.sibs.find(s => s.alive && s.age >= 4 && s.age <= 20 && Math.abs(s.age - S.age) <= 6);
-const inUni = () => (S.school === '本科' || S.school === '大专') && S.schoolEnd - calYear() >= (S.school === '本科' ? 3 : 2);
+/** 刚上大学：开学那年的秋天（9–12 月）。原来算到第二年年底，「大学报到那天」会写在大二 */
+const inUni = () => (S.school === '本科' || S.school === '大专') && S.schoolEnd - calYear() === (S.school === '本科' ? 4 : 3) && calMonth() >= 9;
+/** 那道童年抉择是几岁时定的，写成「两岁」「三岁」 */
+const CN_N = ['', '一', '两', '三', '四', '五', '六', '七', '八', '九', '十', '十一', '十二', '十三', '十四'];
+const atAge = (id: string) => CN_N[decAge(id) ?? 2] || '小';
 /** 这一年刚上了第一份班 */
 const firstJob = () => isWorking() && S.jobs.length === 1 && S.jobs[0].age === S.age;
+/** 第一份工作的头一年（「领到第一个月工资」只在这时候写） */
+const firstPay = () => isWorking() && S.jobs.length >= 1 && S.age - S.jobs[0].age <= 1;
 
 // ===== 题库：每道题什么时候出现、按出身抽到的权重 =====
 // a：年龄窗口；p：窗口里每年出现的概率（抽到的题就是这一生的童年，窗口里九成五以上要遇到）；m：只在这几个公历月份出现；c：出现时的条件
@@ -357,7 +369,6 @@ export const KID_DEC = {
       const sib = S.fam.sibs[ctx.sib];
       if (k === 'county') {
         eff({ kn: 3, h: -2, money: -ctx.fee * 3 }); shape({ r: 0.06, e: -0.03 });
-        S.done.boarding ??= S.age; // 不再写「去镇上读初中，开始住校」
         return `定下来去县城读初中。${ctx.w}${homeRural() ? '把家里的猪卖了一头' : '找亲戚借了一笔'}，凑齐了第一年的钱。${sib ? `${sib.rel}什么都没说。` : ''}`;
       }
       eff({ h: 1 }); shape({ a: 0.05 });
@@ -626,7 +637,7 @@ export const KID_DEC = {
       shape(k === 'save' ? { c: 0.1, r: -0.06 } : k === 'buy' ? { c: -0.1, r: 0.06 } : { a: 0.08, c: -0.08 });
       if (k === 'save') { eff({ h: 1 }); return '你把钱存进了一个小猪存钱罐，每隔几天就摇一摇听听响。'; }
       if (k === 'buy') { const t = kx().toy = pick(['一套乐高', '一个游戏机', '一双新球鞋', '一大堆漫画书']); eff({ h: 2 }); return `你拿它买了${t}，高兴了一整个寒假。`; }
-      const w = carer(); eff({ so: 1 }); if (isPar(w)) nearPar(2);
+      const w = kx().gave = carer(); eff({ so: 1 }); if (isPar(w)) nearPar(2);
       return `你把钱交给了${w}。${ta(w)}说帮你存着，以后给你交学费。`;
     }),
   },
@@ -675,12 +686,12 @@ const working = () => isWorking() && S.indep;
 export const KID_ECHOES: any[] = [
   { id: 'echoOut', a: [22, 45], once: 1, w: 2.5, c: () => !!kp('kidOut') && working(), run: () => {
     const k = kp('kidOut'), where = kx().out || '广场上';
-    if (k === 'run') { eff({ so: 2 }); return `公司团建，一屋子不认识的人，你第一个站起来拉人玩游戏。${pw0() ? `${pw0()}说你从小就这样：两岁那年在${where}，一挣开手就跑没影了。` : ''}`; }
+    if (k === 'run') { eff({ so: 2 }); return `公司团建，一屋子不认识的人，你第一个站起来拉人玩游戏。${pw0() ? `${pw0()}说你从小就这样：${atAge('kidOut')}岁那年在${where}，一挣开手就跑没影了。` : ''}`; }
     if (k === 'hide') { eff({ so: 1 }); return `新单位第一次聚餐，你坐在角落里听了一晚上。快散的时候，有个同事端着杯子过来跟你碰了一下。小时候在${where}，你也是这样等到有人来拉你。`; }
-    eff({ h: -1 }); return `你还是怕狗。${pt() ? pt().name + '家' : '朋友家'}的狗一开门就扑上来，你僵在门口不敢动，一屋子人都笑了。你说这是两岁那年落下的毛病。`;
+    eff({ h: -1 }); return `你还是怕狗。${pt() ? pt().name + '家' : '朋友家'}的狗一开门就扑上来，你僵在门口不敢动，一屋子人都笑了。你说这是${atAge('kidOut')}岁那年落下的毛病。`;
   } },
   // 自己的孩子上幼儿园（窗口窄，权重高）；没有孩子的，上大学那年、上第一份班那年
-  { id: 'echoKg', a: [16, 50], once: 1, w: () => kidAt(3, 3) || firstJob() ? 12 : 3, c: () => !!kp('kidKg') && (!!kidAt(3, 3) || inUni() || firstJob()), run: () => {
+  { id: 'echoKg', a: [16, 50], once: 1, w: () => kidAt(3, 3) || firstJob() || inUni() ? 12 : 3, c: () => !!kp('kidKg') && (!!kidAt(3, 3) || inUni() || firstJob()), run: () => {
     const k = kp('kidKg'), kd = kidAt(3, 3), who = kx().kg || '大人';
     if (kd) {
       const t = taK(kd); eff({ h: 2 });
@@ -700,7 +711,7 @@ export const KID_ECHOES: any[] = [
   } },
   { id: 'echoClass2', a: [20, 50], once: 1, w: 2.5, c: () => !!kp('kidClass') && (working() || !!kidAt(4, 10)), run: () => {
     const k = kp('kidClass'), kd = kidAt(4, 10); eff({ h: 2 });
-    if (k === 'draw') return kd ? `${kd.name}在墙上画了一个太阳，带着一张笑脸。你愣了一下：你小时候在画画班里画的太阳，也都是笑的。` : '开会的时候，你在笔记本的边角上画了一个带笑脸的太阳。旁边的同事凑过来看：「你学过画画？」';
+    if (k === 'draw') return kd ? `${kd.name}在墙上画了一个太阳，带着一张笑脸。你愣了一下：你小时候在画画班里画的太阳，也都是笑的。` : JOBS[S.job]?.blue ? '午休的时候，你拿记号笔在纸箱上画了一个带笑脸的太阳。旁边的工友凑过来看：「你学过画画？」' : '开会的时候，你在笔记本的边角上画了一个带笑脸的太阳。旁边的同事凑过来看：「你学过画画？」';
     if (k === 'piano') return working() ? '公司年会，有人起哄让会弹琴的上去。你在钢琴前坐下，手指自己动了起来，还是小时候练的那首，只记得前半段。' : `${kd.name}学钢琴的第一天，你坐到琴前给${taK(kd)}弹了一段，还是小时候练的那首，只记得前半段。`;
     if (k === 'swim') return '去海边玩，朋友们在浅水区扑腾，你一口气游到了浮标那里。上岸时有人问你在哪学的，你说是六岁那年，呛了好几口水学会的。';
     return kd ? `${kd.name}在兴趣班门口哭着不肯进去。你想起自己当年什么班都不肯上，周末在楼下玩到天黑，就说：「不想学就不学了。」` : '同事说孩子周末要上四个班。你说你小时候一个班都没上过，大家都不信。';
@@ -709,20 +720,25 @@ export const KID_ECHOES: any[] = [
   { id: 'echoWallet2', a: [22, 50], once: 1, w: 2.5, c: () => ['teacher', 'back'].includes(kp('kidWallet')) && working(), run: () => {
     eff({ so: 1, h: 1 });
     if (kp('kidWallet') === 'teacher') return '在公司楼下捡到一张工牌，你送去了前台。第二天，那个人特意找过来道谢。你想起小学的升旗仪式上，校长念到你名字的时候，你的脸一直红到了耳朵根。';
-    return kx().wait ? '在地铁上捡到一个钱包。你在原地等了一会儿，失主果然跑了回来，跟当年那个塞给你橘子的阿姨一样，翻着钱包直说谢谢。' : '在地铁上捡到一个钱包。你想起小时候在路边傻等到天黑的那一回，这次直接交给了站务员。';
+    // 有地铁的是大城市和省会；别处坐的是公交
+    const sub = S.loc.kind === 'big' || S.loc.kind === 'capital', on = sub ? '在地铁上' : '在公交车上';
+    return kx().wait ? `${on}捡到一个钱包。你在原地等了一会儿，失主果然跑了回来，跟当年那个塞给你橘子的阿姨一样，翻着钱包直说谢谢。` : `${on}捡到一个钱包。你想起小时候在路边傻等到天黑的那一回，这次直接交给了${sub ? '站务员' : '司机'}。`;
   } },
   { id: 'echoMoney', a: [18, 40], once: 1, w: 3, c: () => !!kp('kidMoney') && (kp('kidMoney') !== 'save' || S.indep) && (kp('kidMoney') !== 'give' || !pw0() || S.age <= 26), run: () => {
     const k = kp('kidMoney');
     if (k === 'save') return '你办了人生第一张定期存单。柜员问你存多久，你说先存三年。你从小就这样，钱存着才踏实。小时候那个小猪存钱罐，一直没舍得砸。';
     if (k === 'buy') return `在二手平台上刷到当年用压岁钱买的${TOY_THAT[kx().toy] || '那套乐高'}，同一款，标价比当年还贵。你看了很久，没有买。`;
-    const w = pw0(), x = S.q >= 4 ? 8000 : S.q >= 2 ? 3000 : 1200;
+    // 交给的是爸爸或妈妈：还在世的那一位还给你；交给的是带你的老人：老人包好了托爸妈转交
+    const g = kx().gave, w = g && isPar(g) ? (g === '爸妈' ? pw0() : (g === '妈妈' ? S.fam.mom : S.fam.dad).alive ? g : null) : pw0(), x = S.q >= 4 ? 8000 : S.q >= 2 ? 3000 : 1200;
+    if (w && g && !isPar(g)) { eff({ money: x, h: 3 }); return { t: `${w}转交给你一个手绢包，是${g}让带来的：「你小时候交给${g}的压岁钱，${ta(g)}一分没动。」里面是${wan(x)}，一沓一沓用皮筋扎着。`, k: 'good' }; }
     if (w) { eff({ money: x, h: 3 }); return { t: `${w}把一张银行卡交给你：「你小时候交给我的压岁钱，都在这儿了。」里面有${wan(x)}，密码是你的生日。`, k: 'good' }; }
     eff({ h: -2 }); return '收拾老屋的时候，你翻出一个旧本子，一笔一笔记着你每年交上去的压岁钱。最后一页写着：「留着给孩子交学费。」';
   } },
   { id: 'echoCopy', a: [21, 42], once: 1, w: 2.5, c: () => !!kp('kidCopy') && working(), run: () => {
     const k = kp('kidCopy');
-    if (k === 'copy') return '同事把一份去年的报告发过来：「照着改改就行。」你改了改日期就交了上去，领导说写得不错。你想起小时候抄的那些作业，一道题也没记住。';
-    if (k === 'self') { eff({ h: 1 }); return '单位的资格考试，考场后排有人在传答案。你没接，自己一道一道做完，交得最晚。'; }
+    if (k === 'copy') return JOBS[S.job]?.blue ? '班组长让你照着上个月的记录把表填了：「抄一份就行。」你抄完交了上去，没人细看。你想起小时候抄的那些作业，一道题也没记住。'
+      : '同事把一份去年的报告发过来：「照着改改就行。」你改了改日期就交了上去，领导说写得不错。你想起小时候抄的那些作业，一道题也没记住。';
+    if (k === 'self') { eff({ h: 1 }); return `${JOBS[S.job]?.blue ? '考技能证书' : '单位的资格考试'}，考场后排有人在传答案。你没接，自己一道一道做完，交得最晚。`; }
     eff({ so: 1 }); return '带新人的时候，你从不直接给答案，只说「你先看看思路」。新人私下说你像个老师。';
   } },
   // 自己的孩子上小学（权重高）；没有孩子的，上班以后
@@ -734,7 +750,7 @@ export const KID_ECHOES: any[] = [
       if (k === 'honest') return `${kd.name}考砸了，攥着卷子在门口站了半天。你想起当年那顿骂，接过卷子签了字，拉着${t}把错题过了一遍，一句重话也没说。`;
       return `${kd.name}的卷子要家长签字。你签完名，顺手在旁边写了个「阅」，跟当年${who}签的一模一样。${kd.name}问你这是什么意思。`;
     }
-    if (k === 'forge') return `这些年签过的合同、报销单，摞起来有一人高。你的签名还是小时候模仿${who}的那个样子，最后一笔往上一挑。`;
+    if (k === 'forge') return `这些年${JOBS[S.job]?.blue ? '在工资条、考勤表上签过的名字，数都数不清' : '签过的合同、报销单，摞起来有一人高'}。你的签名还是小时候模仿${who}的那个样子，最后一笔往上一挑。`;
     if (k === 'honest') { eff({ so: 1 }); return '季度汇报，你把没做完的那一项放在了第一页。领导愣了一下，说你倒是实在。你从小就这样，考砸的卷子也是自己拿回家的。'; }
     eff({ h: 1 }); return '回老家收拾老屋，从柜子里翻出一沓你小学的卷子，每一张的分数旁边都签着一个歪歪扭扭的「阅」。';
   } },
@@ -787,7 +803,7 @@ export const KID_ECHOES: any[] = [
     return '同事聊起孩子的补习班，一年好几万。你说你当年一节都没补过。同事说：「那时候不一样。」';
   } },
   // 第一份工资
-  { id: 'echoShoes', a: [20, 32], once: 1, w: 4, c: () => !!kp('kidShoes') && working(), run: () => {
+  { id: 'echoShoes', a: [16, 32], once: 1, w: 6, c: () => !!kp('kidShoes') && working() && firstPay(), run: () => {
     const k = kp('kidShoes'), w = pw0(); eff({ h: 3 });
     if (k === 'want') { const was = kx().shoes || w; return w ? `领到第一个月工资，你给${w}买了一部新手机。${ta(w)}嘴上说浪费，转头就发了朋友圈。你想起那年${was === w ? ta(w) : was}给你买的那双球鞋，那个月家里的菜里很少见到肉。` : `领到第一个月工资，你想起那年${was || '家里'}给你买的那双球鞋。现在你买得起了，却没人可以买给了。`; }
     if (k === 'skip') return '领到第一个月工资，你去商场买了那双鞋。早就不流行了，店员翻了半天库存才找出来。你还是买了。';
@@ -797,7 +813,7 @@ export const KID_ECHOES: any[] = [
     const k = kp('kidFarm'), X = kx(), c = X.crop || '收稻子', w = X.farm || '家里人';
     if (k === 'help') return isWorking() ? `在${S.loc.city}加班到半夜，你揉着肩膀，想起那年农忙跟着${w}在地里${c}，手上磨出了血泡。现在比那时候累吗？你说不上来。` : `又到了${c}的时候。你想起小时候农忙，跟着${w}在地里从天亮干到天黑。`;
     if (k === 'study') { const p = pw0(); eff({ h: -1 }); return `${p}老了，腰直不起来了。你回家帮着${c}，干了半天就直不起腰。你这才知道，当年你在家写作业的那几天，地里是怎么过的。`; }
-    return isWorking() ? `领到第一份工资，你想起那年农忙帮邻居家干活挣的${X.earn || 50}块钱，压在枕头底下，一个月都没舍得花。` : `又到了${c}的时候，村里的小孩在帮人家干活挣零花钱。你想起自己当年挣的那${X.earn || 50}块。`;
+    return firstPay() ? `领到第一份工资，你想起那年农忙帮邻居家干活挣的${X.earn || 50}块钱，压在枕头底下，一个月都没舍得花。` : `又到了${c}的时候，村里的小孩在帮人家干活挣零花钱。你想起自己当年挣的那${X.earn || 50}块。`;
   } },
   { id: 'echoCounty', a: [24, 45], once: 1, w: 3, c: () => !!kp('kidCounty'), run: () => {
     const k = kp('kidCounty'), s = S.fam.sibs[kx().csib ?? -1], sib = s && s.alive ? s : null;
@@ -823,10 +839,15 @@ export const KID_ECHOES: any[] = [
     eff({ h: -2 });
     return { t: `${g}走的时候，嘴里一直念叨着一句${lang}。你没听懂，后来问了${pw0() || '亲戚'}，才知道是你的小名。`, k: 'loss' };
   } },
-  { id: 'echoNY', a: [24, 50], once: 1, mo: [12, 1, 2], w: 4, c: () => !!kp('kidNY'), run: () => {
+  // 腊月里（十二月、一月，春节前；二月多半已经过完年）
+  { id: 'echoNY', a: [24, 50], once: 1, mo: [12, 1], w: 4, c: () => !!kp('kidNY'), run: () => {
     const k = kp('kidNY'), w = pw0(), city = kx().city || '城里';
     if (k === 'fine') {
-      if (w && farFromParents()) { eff({ h: -3 }); return `腊月里，你给${w}打电话，说今年项目忙，过年不回去了。电话那头停了一下：「没事，你好好挣钱。」是你当年说过的话。`; }
+      if (w && farFromParents() && S.done.springHome !== S.age) {
+        eff({ h: -3 }); S.flags.nyStay = calMonth() === 12 ? calYear() + 1 : calYear();
+        const why = ['factory', 'skilled', 'migrant'].includes(S.job) ? '厂里赶订单' : S.job === 'build' ? '工地赶工期' : S.job === 'rider' || S.job === 'driver' ? '过年单价高' : S.job === 'shop' || S.job === 'boss' ? '店里走不开' : isWorking() ? '项目忙' : '票没抢到';
+        return `腊月里，你给${w}打电话，说今年${why}，过年不回去了。电话那头停了一下：「没事，你好好挣钱。」是你当年说过的话。`;
+      }
       return '每年过年，你都一定回家。有人问你为什么，你说小时候有一年，爸妈没回来。';
     }
     if (k === 'back') { const was = kx().ny || '爸妈'; eff({ h: 2 }); return w ? `那年你在电话里一哭，${was}就请假回来了。后来每年腊月，${w}都早早问你哪天到家。今年你提前一个月就抢好了票。` : `腊月里，你又想起那年在电话里哭着要${was}回来，${ta(was)}真的回来了。`; }

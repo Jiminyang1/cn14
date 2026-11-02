@@ -111,4 +111,5 @@ export function migrantCity(cross = null, from = S.home.p) {
 }
 
 // ===== 抉择用到的小工具 =====
-export const homeCity = () => S.home.kind === 'rural' ? cityLoc(S.home.p) : S.home;
+// 家乡的城市：老家在农村的，是老家所在的那座城市（原来在全省随便抽一座：毕节的孩子「回家乡」回到了遵义）
+export const homeCity = () => S.home.kind === 'rural' ? cityLoc(S.home.p, S.home.city) : S.home;
