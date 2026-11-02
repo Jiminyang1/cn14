@@ -98,7 +98,7 @@ export function altStep(alt: Life, f: Fork): string {
   if (nx) {
     // 只有「没考上」三个字的，带上当时选的是什么：「三年后考公务员或事业编，没考上」
     let t = briefOf(nx, alt);
-    const pick = t.length <= 6 ? after.slice(0, after.indexOf(nx)).reverse().find(e => e.k === 'choice')?.t.split(' —— ')[1] : null;
+    const pick = t.length <= 4 ? after.slice(0, after.indexOf(nx)).reverse().find(e => e.k === 'choice')?.t.split(' —— ')[1] : null;
     if (pick) t = pick + '，' + t;
     out.push(WHEN[Math.max(0, nx.y - c.y)] + t);
   }
