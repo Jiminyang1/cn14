@@ -111,18 +111,27 @@ const sickRetireAge = (job: string) => RESID_PENSION_JOBS.has(job) ? 60 : S.sex 
 // 大病怎么治：[去大医院, 在本地医院]
 const TREAT: Record<string, [string, string]> = {
   cancer: ['手术做了六个小时，接着是一轮一轮的化疗。头发一把一把地掉，你干脆让人剃了光头。', '在本地医院做了手术，接着化疗。每次化疗完吐得吃不下饭，过两天又硬撑着吃。'],
-  heart: ['放了两个支架，在心内科住了半个月。出院的时候医生说：烟酒都得戒了。', '在本地医院放了一个支架，住了十来天。出院的时候医生说：烟酒都得戒了。'],
+  heart: ['放了两个支架，在心内科住了半个月。', '在本地医院放了一个支架，住了十来天。'],
   stroke: ['在神经内科住了一个月，每天做康复，从扶着墙走开始练。', '在本地医院住了一个月，每天做康复，从扶着墙走开始练。'],
   liver: ['住了一个多月，每天抽血、输液，肚子里的水抽了好几回。', '在本地医院住了一个多月，出院时带回来一大袋药。'],
   resp: ['在呼吸科住了半个月，出院时带回来一台制氧机。', '在本地医院住了半个月，出院时带回来一台制氧机和一大袋药。'],
 };
-/** 住院时谁来陪床：看身边还有谁（原来一律写「家里人轮流请假来陪床」，一辈子没结婚、亲人都走了的也这么写） */
+const OLD_CANCER: [string, string] = ['专家会诊了一回，说这个年纪做手术、化疗都扛不住，换成了口服的药，每个月去复查一次。', '在本地医院住了半个月。医生说这个年纪不建议手术，开了一大袋药，让回去好好养着。'];
+/** 放了支架以后医生交代的话：七十岁以后、不抽烟的，交代的不是「烟酒都得戒了」 */
+const heartTip = () => S.flags.smoke ? '出院的时候医生说：烟得戒了。' : S.age >= 70 ? '出院的时候医生说：药一顿也不能落下，别再累着。' : '出院的时候医生说：烟酒都得戒了。';
+/** 住院时谁来陪床：看身边还有谁（原来一律写「家里人轮流请假来陪床」，一辈子没结婚、亲人都走了的也这么写）。
+ *  一个人过的晚年，签了意定监护的（late.ts 的 guard），来的是托付的那个人 */
 function careBy() {
   const f = S.fam, pt = f.married && f.partner && f.partner.alive ? f.partner : null, kids = kidsAlive().filter(k => k.age >= 18 && !k.ex);
-  if (pt && kids.length) return `${pt.name}和孩子们轮流请假来陪床。`;
-  if (pt) return `${pt.name}请了长假，天天守在床边。`;
-  if (kids.length) return kids.length > 1 ? '孩子们轮流请假来陪床。' : `${kids[0].name}请了假来陪床。`;
+  if (pt && kids.length) return `${pt.name}和孩子们轮流${pt.retired || S.age >= 65 ? '' : '请假'}来陪床。`;
+  if (pt) return pt.retired || S.age >= 65 ? `${pt.name}天天守在床边，夜里就趴在床沿上睡。` : `${pt.name}请了长假，天天守在床边。`;
+  // 孩子自己也退休了的（你九十多岁），不是「请了假」
+  if (kids.length) return kids.length > 1 ? `孩子们轮流${kids.every(k => k.age >= 60) ? '' : '请假'}来陪床。` : kids[0].age >= 60 ? `${kids[0].name}天天来陪床，${kids[0].sex === 'M' ? '他' : '她'}自己也是${'六七八九'[Math.min(3, Math.floor(kids[0].age / 10) - 6)]}十多岁的人了。` : `${kids[0].name}请了假来陪床。`;
   if (S.age < 60 && parentsWord()) return `${parentsWord()}赶来，轮流守在床边。`;
+  const g = S.late?.guard, w = g?.who;
+  if (g?.k === 'kin' && w) return `${w.name}请了假来陪床，签字也是${w.sex === 'M' ? '他' : '她'}签的。`;
+  if (g?.k === 'pal' && w && (S.ppl?.pal?.name === w.name ? S.ppl.pal.alive : !!S.late?.mate?.alive && S.late.mate.name === w.name)) return `${w.name}拄着拐杖来签的字，又帮你请了一个护工。`;
+  if (g?.k === 'org') return '社区的人来签的字，又帮你请了一个护工。';
   const s = sibsAlive()[0];
   return s ? `${s.rel}来陪了几天，后来请了个护工。` : '没有人能来陪床，请了一个护工。';
 }
@@ -631,7 +640,8 @@ export const DEC = {
   // 别的就是认识了一个人、见过几面、没了下文（drift：不追，维持现状；不替你「主动追求」）
   romance: {
     quiet: () => {
-      const p = S.cand; if (!p || p.how === 'reunion') return false;
+      // 老伴走后说了「再找个老伴」（late.ts 的 widow → lateMeet）认识的那个人：玩家自己要找的，要问
+      const p = S.cand; if (!p || p.how === 'reunion' || p.how === 'hobby' && S.age >= 55 && S.late?.alone?.k === 'love') return false;
       // 说了「想找个人」（抉择 single）的两年里，家里介绍来的都问
       const look = S.flags.look != null && nowM() < S.flags.look;
       if (S.cand2) return look || askAgain('blind2', 2, 3) ? false : 'drift';
@@ -1329,9 +1339,11 @@ export const DEC = {
       }
       if (S.debt > 0 && !S.flags.illDebt) { S.flags.illDebt = 1; log('为了治病，家里欠下了一笔债。', 'bad', '大病医疗费用曾是农村家庭致贫的主要原因：2016年建档立卡贫困户中约42%因病致贫'); }
       // 治的是什么病、在哪里治，写成具体的一段（原来本地治疗只有一句「在本地医院开始治疗」）
-      const T = TREAT[il.k] || TREAT.cancer;
-      if (k === 'big') return `在大医院排了一个月队，住进了病房。${T[0]}${careBy()}`;
-      if (k === 'local') return T[1] + careBy();
+      // 八十五岁以后查出癌症：医生不建议手术、化疗（原来九十岁的人也「做了手术，接着化疗」）
+      const T = il.k === 'cancer' && S.age >= 85 ? OLD_CANCER : TREAT[il.k] || TREAT.cancer;
+      const tip = il.k === 'heart' ? heartTip() : '';
+      if (k === 'big') return `在大医院排了一个月队，住进了病房。${T[0]}${tip}${careBy()}`;
+      if (k === 'local') return T[1] + tip + careBy();
       return S.flags.oldLive === 'home' ? '决定不做大的治疗，回养老院好好过剩下的日子。' : '决定不做大的治疗，回家好好过剩下的日子。';
     },
   },
@@ -1343,7 +1355,7 @@ export const DEC = {
       // 付不付得起：养老院的费用减去养老金、子女给的、老伴的收入，差的部分要靠积蓄撑。撑不到两年的不能选；
       // 撑得越久越愿意去，撑满 CARE_YEARS 年（80 岁左右的余寿，估计）和收入够付的一样。原来不看钱，权重固定，付不起的也住进去，欠款一直累积到去世
       const fee = careFeeY(), short = Math.max(0, fee - oldIncomeY()), years = short ? Math.max(0, liquidBalance()) / short : Infinity;
-      const careSub = `每年约${wan(fee)}${short ? `，养老金和子女给的钱每年差${wan(short)}${years < 2 ? '，积蓄撑不了两年' : ''}` : '，养老金够付'}`;
+      const careSub = `每年约${wan(fee)}${short ? `，${has ? '养老金和子女给的钱' : '养老金'}每年差${wan(short)}${years < 2 ? '，积蓄撑不了两年' : ''}` : '，养老金够付'}`;
       const pt = S.fam.married && S.fam.partner && S.fam.partner.alive;
       // 已经和子女住在一起的（退休后搬去帮忙、手头紧时搬过去）：问的是接着住，还是去养老院、搬回自己的房子。原来照样问「搬去和子女一起住」「还是自己住」
       // 孩子走了、留下来帮着带孙辈的（family.ts 的 kidGone），也还住在那个家里
@@ -1367,7 +1379,7 @@ export const DEC = {
         eff({ so: -2, h: 1 }); return { t: `搬回了自己的房子。${kidsAlive().length ? '孩子们' : '孙辈'}不放心，在客厅装了个摄像头，每天晚上打来视频。`, k: 'ev' };
       }
       if (k === 'kid') { F.oldLive = 'kid'; eff({ so: 5, h: 2 }); return gk ? '搬去和子女同住，每天看着孙辈进进出出。' : '搬去和子女同住，每天等着他们下班回来一起吃饭。'; }
-      if (k === 'home') { F.oldLive = 'home'; eff({ so: 2, h: -2 }); return '住进了养老院，和几个老人一间屋。每年的费用从养老金和积蓄里出。'; }
+      if (k === 'home') { F.oldLive = 'home'; eff({ so: 2, h: -2 }); return pt ? `你和${pt.name}一起住进了养老院，要了一间双人房，两张床中间隔着一个床头柜。每年的费用从养老金和积蓄里出。` : '住进了养老院，和几个老人一间屋。每年的费用从养老金和积蓄里出。'; }
       eff({ so: -3 });
       // 还是自己住：住的是自己的房子还是租的，有没有老伴
       const own = S.loc.kind === 'rural' || (S.house && S.house.city === S.loc.city) || !!S.inheritedHomes?.some(h => h.city === S.loc.city);

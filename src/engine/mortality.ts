@@ -5,7 +5,7 @@ import { BIRTH_TOTAL, PBY, PROVS } from './data';
 import { CAUSE_REAL, Q0_NAT, QX_NAT } from './real.generated';
 import { S } from './state';
 import { clamp, wpick } from './rng';
-import { hlExp } from './stats';
+import { griefH, hlExp } from './stats';
 import { log } from './journal';
 import { MONTHS, perMonth } from './monthly';
 import { nowM } from './calendar';
@@ -116,7 +116,12 @@ export function pickCause() {
   const w = { ...row[2] };
   if (w.maternal) w.maternal = S.sex === 'F' && perinatal() ? w.maternal * MATERNAL_K[S.age < 35 ? 'young' : 'old'] : 0;
   if (w.dementia && S.age < 60) w.dementia *= fexp(0.2 * (S.age - 59));
-  if (w.suicide && S.st.h < 35) w.suicide *= 2.5;
+  // 长久的痛苦（幸福一直很低）让自杀多一些。送走孩子的悲伤照样压着幸福（stats.ts 的 griefH 和那一下的重击），但不算进这一条：
+  // 对一个游戏来说，「孩子走了，接着自己也走了」太沉。孩子走后三年里不落在这一项上（读起来就是因为孩子），十年里不放大，
+  // 之后比的是去掉悲伤那一份的幸福。整体的自杀占比不变（npm run calib -- sim）
+  const lostY = Math.min(Infinity, ...(S.flags.kidLost || []).map(x => S.age - x.at));
+  if (w.suicide && lostY < 3) w.suicide = 0;
+  else if (w.suicide && S.st.h - griefH() < 35 && lostY >= 10) w.suicide *= 2.5;
   if (w.cancer && S.flags.smoke) w.cancer *= 1.4;
   if (w.traffic) w.traffic *= PBY[S.loc.p].trafK || 1; // 各省交通事故死亡率差异（统计年鉴 24-6）
   return wpick(w);

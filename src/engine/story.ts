@@ -166,7 +166,8 @@ export const MOMENTS: MomentDef[] = [
   { k: 'missed', w: 6, at: L => venture(L) === 'boom' && L.flags.ventureNo != null ? L.flags.ventureNo : null, t: (L, he, a) => `${a}岁那年，发小${L.ppl.pal.name}拉${he}去${L.ppl.pal.city || '外地'}创业，${he}没去；后来那家公司做成了。` },
   { k: 'sibEarly', w: 6, at: L => sibEarly(L)?.diedAt, t: (L, he, a) => { const x = sibEarly(L); return `${a}岁那年，${he}的${x.rel}走了，才${x.age}岁。`; } },
   { k: 'crash', w: 6, at: evAt('crash'), t: (L, he, a) => `${a}岁那年，${he}过马路时被一辆闯红灯的车撞了，在医院躺了三个月。` },
-  { k: 'survivor', w: 5, at: L => L.flags.survivor ? illAt(L)?.a : null, t: (L, he, a) => `${a}岁那年，${he}查出了${illAt(L).rows.find(r => r[0] === '诊断')?.[1] || '大病'}，治了五年，挺了过来。` },
+  // 七十五岁以后查出来、挺过来的：说的是又活了多少年（九十三岁查出、九十八岁走的，「治了五年，挺了过来」读着不对）
+  { k: 'survivor', w: 5, at: L => L.flags.survivor ? illAt(L)?.a : null, t: (L, he, a) => { const d = illAt(L).rows.find(r => r[0] === '诊断')?.[1] || '大病', end = L.death?.age ?? L.age; return a >= 75 ? `${a}岁那年，${he}查出了${d}，硬是挺了过来，又过了${end - a}年。` : `${a}岁那年，${he}查出了${d}，治了五年，挺了过来。`; } },
   { k: 'badCredit', w: 5, at: L => L.flags.badCredit, t: (L, he, a) => `${a}岁那年，房贷还不上，房子被法拍了。` },
   { k: 'demol', w: 5, at: L => L.flags.demol, t: (L, he, a) => `${a}岁那年，老家的房子拆迁了，${L.flags.demolSwap !== undefined ? '换了一套安置房' : '分到了一笔钱'}。` },
   { k: 'disabled', w: 5, at: L => L.flags.disabled ? illAt(L)?.a ?? null : null, t: (L, he, a) => `${a}岁那年中风以后，${he}的半边身子一直不太灵便。` },
@@ -209,6 +210,36 @@ export function lifeMoments(L: Life): Moment[] {
 /** 写进小传的：最重的两三件（分量 2 以上），按时间先后 */
 export const STORY_MOMENTS = { n: 3, min: 2 };
 export const storyMoments = (L: Life) => lifeMoments(L).filter(m => m.w >= STORY_MOMENTS.min).slice(0, STORY_MOMENTS.n).sort((x, y) => x.a - y.a);
+
+// ===== 晚年 =====
+/** 后半生最有分量的一两件（content/late.ts 的 S.late）：带孙辈、那趟远行（没去成的也写）、老伴走后搬去了哪儿、托付给了谁、搭伙的老同学。
+ *  小传原来写到结婚、孩子就停了，六十岁以后的三十年一个字都没有 */
+function lateLine(L: Life, he: string): string {
+  const G = L.late; if (!G) return '';
+  const out: [number, string][] = [], g = G.gk, T = G.trip, A = G.alone, W = G.guard?.who, M = G.mate;
+  const bc = T?.k === 'city' ? (L.forks || []).find(f => f.id === 'bigcity') : null; // 当年没去成的那座城市
+  if (g && (g.care === 'go' || g.care === 'back') && L.done.dec_gkcare != null) {
+    const w = g.ofSex === 'M' ? (g.sex === 'M' ? '孙子' : '孙女') : (g.sex === 'M' ? '外孙' : '外孙女');
+    const city = L.fam.kids.find(k => k.name === g.of)?.city;
+    // 孙辈上了小学（gkGone 记下 done）才是「一直带到上小学」；没等到那一天就走了的，是带到了最后
+    const till = g.done != null ? `一直带到${g.nick}上小学` : '一直带到自己走的那一年';
+    out.push([L.done.dec_gkcare, g.care === 'back' ? `${L.done.dec_gkcare}岁那年，${g.of}把${w}${g.nick}送回来，${he}${till}。`
+      : `${L.done.dec_gkcare}岁那年，${he}${g.same || !city ? `每天去${g.of}家` : `去${city}`}帮着带${w}${g.nick}，${till}。`]);
+  }
+  if (T) out.push([T.at, T.k === 'stay' ? (T.place === L.home.city || T.of === 'uni' ? `${he}一直想回${T.place}看看，到最后也没回去。` : T.of === 'pal' && T.pal ? `${he}一直想去${T.place}看${T.pal}，到最后也没去成。` : `${he}一直想去${T.place}，到最后也没去成。`)
+    : `${T.at}岁那年，${he}${T.k === 'bj' ? '去北京看了一次升旗' : T.k === 'pal' && T.pal ? `去${T.place}看了${T.pal}` : T.k === 'home' ? `回了一趟${T.place}` : T.k === 'uni' ? `回${T.place}看了一眼母校` : bc ? `去了一趟${T.place}，${bc.a}岁那年没去成的地方` : `去了一趟${T.place}`}。`]);
+  if (A && (A.k === 'home' || A.k === 'kid') && L.fam.partner?.name === A.pt) out.push([A.at, A.k === 'home' ? `${A.pt}走后，${he}回了${L.home.city}。` : `${A.pt}走后，${he}搬去和孩子一起住。`]);
+  if (W && G.guard.k === 'kin') out.push([G.guard.at, `晚年的事，${he}托付给了${W.sib}家的${W.rel}${W.name}。`]);
+  else if (W && G.guard.k === 'pal') out.push([G.guard.at, `${he}和${W.name}说好了：谁先签不了字，另一个就去签。`]);
+  else if (M) out.push([M.at, `${M.at}岁以后，${he}和几个一个人过的老同学搭伙吃饭，张罗的是${M.name}。`]);
+  // 上面都没有的长寿的一生：四世同堂、在养老院过了多少年（小传的「时刻」里没写的）、活过了一百岁
+  const end = L.death?.age ?? L.age;
+  if (g && L.done.ggk != null) out.push([L.done.ggk, `${L.done.ggk}岁那年，${g.nick}的孩子出生，${he}当上了太${g.ofSex === 'M' ? (L.sex === 'M' ? '爷爷' : '奶奶') : (L.sex === 'M' ? '外公' : '外婆')}。`]);
+  if (L.flags.oldLive === 'home' && L.done.dec_oldcare != null && end - L.done.dec_oldcare >= 5 && !storyMoments(L).some(m => m.k === 'oldHome'))
+    out.push([L.done.dec_oldcare, `${L.done.dec_oldcare}岁那年，${he}住进了养老院，在那里过了${end - L.done.dec_oldcare}年。`]);
+  if (end >= 100) out.push([end, `${he}活过了一百岁。`]);
+  return out.slice(0, 2).sort((x, y) => x[0] - y[0]).map(x => x[1]).join('');
+}
 
 /** 和发小的交情（echoes.ts 的 PAL_LIFE、PAL_KEPT）：时间线上发小走的那一条、标签「一辈子的朋友」都按同样的线 */
 function palLine(L: Life, he: string) {
@@ -258,6 +289,8 @@ export function lifeStory(L: Life): string[] {
   const ks = L.fam.kids;
   if (ks.length) s += `有${ks.length}个孩子：${ks.map(k => k.name).join('、')}。`;
   if (s) out.push(s);
+  const late = lateLine(L, he);
+  if (late) out.push(late);
   const top = lifeTime(L).filter(t => t.k !== 'study' && t.k !== 'play')[0];
   if (top && top.y >= 10) out.push(`这一生，${he}把最多的空闲时间给了${top.n}，前后算起来有${Math.round(top.y)}年。`);
   const mo = L.death && L.death.age >= 18 ? mood(L) : null;

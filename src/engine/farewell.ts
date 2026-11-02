@@ -35,6 +35,16 @@ function near() {
   const pal = S.ppl?.pal?.alive && S.ppl.pal.close >= PAL_KEPT ? S.ppl.pal : null;
   return { pt, kids, small, closeKids, farKids, par, pal, sibs: sibsAlive(), gk: S.flags.grandkids || 0 };
 }
+/** 一个人过的晚年托付的人（content/late.ts 的谁来签字）：侄子外甥、老朋友（还在世的）、社区；搭伙的老同学 */
+function guardian() {
+  const g = S.late?.guard, w = g?.who;
+  const alive = (n: string) => S.ppl?.pal?.name === n ? S.ppl.pal.alive : !!S.late?.mate?.alive && S.late.mate.name === n;
+  if (g?.k === 'kin' && w) return { k: 'kin', w };
+  if (g?.k === 'pal' && w && alive(w.name)) return { k: 'pal', w };
+  if (g?.k === 'org') return { k: 'org', w: null };
+  return null;
+}
+const taW = (x: { sex: string }) => x.sex === 'M' ? '他' : '她';
 const names = (ks: { name: string }[]) => ks.length <= 2 ? ks.map(k => k.name).join('和') : `${ks.slice(0, 2).map(k => k.name).join('、')}他们几个`;
 /** 几个人「都」：一个人不说「都」 */
 const all = (ks: unknown[]) => ks.length > 1 ? '都' : '';
@@ -65,15 +75,16 @@ function opening(k: string, a: number): string {
   if (il && il.treat) {
     const y = a - il.at, where = place(il);
     const head = y >= 1 ? `查出${c}的第${y + 1}年，你还是没能挺过去` : `查出${c}还不到一年，你就走了`;
-    return il.treat === 'none' ? `${head}。你没有去大医院，在家里熬到了最后。` : `${head}，走在${where}的病房里。`;
+    // 住养老院的：治完了回养老院，最后走在那里（原来写成「走在养老院的病房里」）
+    return il.treat === 'none' ? `${head}。你没有去大医院，在${S.flags.oldLive === 'home' ? '养老院' : S.flags.oldLive === 'kid' ? '孩子家' : '家里'}熬到了最后。` : where === '养老院' ? `${head}，最后走在了养老院里。` : `${head}，走在${where}的病房里。`;
   }
   if (il) return `查出${c}以后，你还没来得及去治，就走了。`;
   if (k === 'dementia') return say([`最后那几年，你渐渐认不出人了。${a}岁，你在${place(null)}走了。`, `${a}岁，你在${place(null)}走了。走之前那几年，你已经记不得自己是谁。`]);
-  const lead = widowYrs != null && widowYrs >= 1 ? `${pt.name}走后的第${widowYrs}年，` : `${a}岁那年${ss}，`;
+  const lead = widowYrs != null && widowYrs >= 1 && widowYrs <= 25 ? `${pt.name}走后的第${widowYrs}年，` : `${a}岁那年${ss}，`;
   const where = place(null), at = where === '家里' ? '在自己的床上' : `在${where}`;
   if (k === 'old') return say([`${lead}你${at}睡着了，再没有醒来。`, `${a}岁，你${at}安安静静地走了，没受什么罪。`, `${lead}一个早上，你没有像往常一样起床。你是在睡梦里走的。`]);
   // 没确诊过就走了的大病：发现时已经是晚期
-  if ((k === 'cancer' || k === 'liver' || k === 'leukemia') && a >= 30) return say([`${a}岁那年，你查出${c}的时候已经是晚期，没过几个月就走了。`, `${a}岁那年${ss}，你一直以为只是累，查出来已经是${c}晚期。你走得很快。`]);
+  if ((k === 'cancer' || k === 'liver' || k === 'leukemia') && a >= 30) return say([`${a}岁那年，你查出${c}的时候已经是晚期，没过几个月就走了。`, `${a}岁那年${ss}，你一直以为只是累，查出来已经是${c}晚期。你走得很快。`, ...(a >= 70 ? [`${a}岁那年，你总说胃口不好，查出来已经是${c}晚期。你说这把年纪了，不折腾了，几个月以后就走了。`] : [])]);
   const of = k === 'other' ? '' : `因为${c}`;
   if (a >= 60) return say([`${lead}你${of}住进了医院，没有再出来。`, `${a}岁，你${of}${at}走了，走得不算痛苦。`]);
   return `${a}岁，你${of}离开了这个世界。`;
@@ -88,21 +99,36 @@ function company(k: string, a: number): string {
   }
   if (a < 18) return N.par ? say([`${N.par}很多年都没有动过你的书包。`, `${N.par}把你的照片摆在堂屋里，每年你生日那天都多摆一副碗筷。`]) : '带你长大的人，在你的坟前坐了很久。';
   if (sudden) {
+    // 老两口一起住养老院的：Ta 就睡在旁边那张床上
+    if (N.pt && S.flags.oldLive === 'home') return `${N.pt.name}就睡在旁边那张床上，喊了你两声，你没有应。`;
+    if (N.pt && a >= 75) return say([`${N.pt.name}在厨房里喊你吃饭，喊了两声，没有人应。`, `${N.pt.name}早上醒来，伸手推了推你，你已经没有了呼吸。`]);
     if (N.pt) return say([`${N.pt.name}接到电话的时候，还在等你回家吃饭。`, `${N.pt.name}赶到的时候，你已经说不出话了。`]);
     if (N.par && a < 50) return `${N.par}白发人送黑发人，在灵前哭得站不起来。`;
     if (N.closeKids.length) return say([`${names(N.closeKids)}连夜赶回来，没能见上最后一面。`, `${names(N.closeKids)}接到电话就往回赶，到家的时候，你已经走了。`, `${names(N.closeKids)}赶到医院的时候，你已经闭上了眼睛。`]);
+    // 很少联系的孩子：也来了，只是晚了
+    if (N.kids.length) return `${names(N.kids)}接到电话，第二天才赶到。后事是${N.kids.length > 1 ? '他们' : taW(N.kids[0])}办的。`;
+    const G = guardian();
+    if (G?.k === 'kin') return `${G.w.name}接到电话连夜赶来，后事都是${taW(G.w)}办的。`;
     if (N.sibs.length) return `是${N.sibs[0].rel}来替你办的后事。`;
+    // 住养老院的：不是邻居发现的
+    if (S.flags.oldLive === 'home') return ATTACK.has(k) ? '是护工夜里查房时发现的，床头的灯还开着。' : '养老院的院长打了好几个电话，才找到能来签字的人。';
     return ATTACK.has(k) ? '是邻居发现的，那时候灯还开着。' : '过了好几天，才有人来认领。';
   }
   if (N.par && a < 50 && !N.pt) return `${N.par}一直守在床边。白发人送黑发人，${N.par === '爸妈' ? '他们' : N.par === '妈妈' ? '她' : '他'}一下子老了很多。`;
   if (N.pt && N.closeKids.length) return say([`${N.pt.name}握着你的手，${names(N.closeKids)}守在床边${N.gk ? '，孙辈们站在门口不敢出声' : ''}。`, `走的时候，${N.pt.name}、${names(N.closeKids)}都在身边。`]);
   if (N.pt) return say([`${N.pt.name}一直握着你的手，${N.pt.sex === 'M' ? '他' : '她'}说你走的时候很安静。`, `${N.pt.name}在床边守了最后一夜。`]);
-  if (N.closeKids.length) return N.gk >= 2 ? `${names(N.closeKids)}${all(N.closeKids)}赶回来了，孙辈们围在床边，屋里挤得站不下。` : N.closeKids.length > 1 ? say([`${names(N.closeKids)}守在床边，一直握着你的手。`, `最后那几天，${names(N.closeKids)}轮流陪着你。`]) : say([`${N.closeKids[0].name}守在床边，一直握着你的手。`, `最后那几天，${N.closeKids[0].name}请了假，一直陪着你。`]);
+  if (N.closeKids.length) return N.gk >= 2 ? say([`${names(N.closeKids)}${all(N.closeKids)}赶回来了，孙辈们围在床边，屋里挤得站不下。`, `${names(N.closeKids)}${all(N.closeKids)}回来了。孙辈们一个一个进屋叫你，你一个一个应，应到后来，就只是点头。`]) : N.closeKids.length > 1 ? say([`${names(N.closeKids)}守在床边，一直握着你的手。`, `最后那几天，${names(N.closeKids)}轮流陪着你。`]) : say([`${N.closeKids[0].name}守在床边，一直握着你的手。`, `最后那几天，${N.closeKids[0].name}请了假，一直陪着你。`]);
   if (N.farKids.length) return `${names(N.farKids)}在外地，接到电话往回赶，到的时候已经来不及了。`;
   if (N.kids.length) return `${names(N.kids)}赶回来，陪你走完了最后一程。`;
+  const G = guardian(), m = S.late?.mate?.alive ? S.late.mate : null;
+  if (G?.k === 'kin') return `${G.w.name}守在床边。公证书上写好的那些事，${taW(G.w)}一件一件都照着办了。`;
+  if (G?.k === 'pal') return `${G.w.name}拄着拐杖来了，在床边坐了一下午。走的时候，${taW(G.w)}握着你的手说：「你先走，我随后就来。」`;
   if (N.pal) return `${N.pal.name}拄着拐杖来看过你一次，你们说起了小时候的事。`;
+  if (m) return `${m.name}隔一天就来一趟，坐在床边，说的还是那些年搭伙吃饭的事。`;
+  if (G?.k === 'org') return '社区的人和护工守在床边。意定监护书上写好的那些事，一件一件都照着办了。';
   if (N.sibs.length) return `${N.sibs[0].rel}来看过你，替你把后事都安排好了。`;
-  if (S.flags.oldLive === 'home') return '是护工先发现的。那几年里，和你说话最多的就是她。';
+  // 走在养老院还是医院都说得通（原来写「是护工先发现的」，住进医院、没有再出来的也这么写）
+  if (S.flags.oldLive === 'home') return '最后那段日子，守在床边的是养老院的护工。那几年里，和你说话最多的就是她。';
   const lost = S.fam.kids.filter(x => !x.alive && x.age >= 18).pop();
   if (lost) return `${lost.name}走在了你前面。最后那段日子，家里只剩你一个人。`;
   return say(['身边没有人。是邻居发现你好几天没出门，才敲开了门。', '走的时候身边没有人，桌上的茶还是温的。']);
@@ -122,8 +148,8 @@ function echo(k: string, a: number): string {
   const small = kidsAlive().filter(x => x.age < 18).sort((x, y) => x.age - y.age)[0];
   if (a < 60) return small ? `${small.name}那年才${small.age ? small.age + '岁' : '出生不久'}。` : '';
   const loc = placeName(S.loc);
-  if (here) return S.places.length === 1 ? say([`你在${born}出生，这一辈子都没有离开过这里。`, `${a}年前，你就是在这里出生的，一辈子没有走远。`])
-    : say([`你在${born}出生，在外面走了一圈，最后还是在这里走完了这一生。`, `${a}年前，你就是在这里出生的。`]);
+  if (here) return S.places.length === 1 ? say([`你在${born}出生，这一辈子都没有离开过这里。`, `${a}年前，你就是在这里出生的，一辈子没有走远。`, '你在这里出生，在这里长大，在这里老去，最后也是在这里走的。'])
+    : say([`你在${born}出生，在外面走了一圈，最后还是在这里走完了这一生。`, `${a}年前，你就是在这里出生的。`, `${a}年前你从这里出发，走过了${['', '', '两', '三', '四', '五', '六', '七', '八', '九', '十'][S.places.length] || S.places.length}座城市，最后又回到了这里。`]);
   if (nearHome && S.loc.city.includes('老家')) return say([`${a}年前，你出生在${born}；老了以后回到老家的县城，在那里走完了这一生。`, `你出生在${born}，绕了一大圈，最后落脚在老家的县城，离出生的地方不远。`]);
   if (nearHome) return `${a}年前，你出生在${born}；最后走在${loc}，离那里不远。`;
   return say([`${a}年前，你出生在${born}；走的时候，你在${loc}。`, `你出生在${born}，最后走在离那里很远的${loc}。`]);
