@@ -100,16 +100,19 @@ export function sibWed() {
   const s = sibToWed() as Sibling, amt = brideAmt(S.home.p);
   s.married = S.age;
   eff({ h: 1, so: 1 });
-  const f = '2023 年农村彩礼平均约 3.86 万元（中国农业科学院农村调查），热点地区 10–30 万元';
+  // 脚注是农村的彩礼，城里的人家不挂
+  const f = S.home.kind === 'rural' ? '2023 年农村彩礼平均约 3.86 万元（中国农业科学院农村调查），热点地区 10–30 万元' : null;
+  // 两个哥哥（姐姐）先后结婚：第二个写「另一个……也」
+  const two = S.fam.sibs.some(x => x !== s && x.rel === s.rel && x.married);
   if (s.sex === 'M') {
     const borrowed = famPayBride(amt);
     const mine = S.indep && S.age >= 22 ? Math.round(placeInc() * 0.3 / 1e2) * 1e2 : 0;
     if (mine) eff({ money: -mine });
-    return { t: `${s.rel}结婚了。家里给女方出了${wan(amt)}彩礼${borrowed > 1e3 ? `，其中${wan(borrowed)}是借的` : ''}。${mine ? `你包了${wan(mine)}的红包，回去帮着张罗了酒席。` : ''}`, f };
+    return { t: `${two ? `另一个${s.rel}也结婚了。家里又` : `${s.rel}结婚了。家里`}给女方出了${wan(amt)}彩礼${borrowed > 1e3 ? `，其中${wan(borrowed)}是借的` : ''}。${mine ? `你包了${wan(mine)}的红包，回去帮着张罗了酒席。` : ''}`, f };
   }
   S.famMoney += amt * 0.5; // 收到的彩礼一半做陪嫁带走，一半留在家里（估计）
   const bro = S.sex === 'M' || sibsAlive().some(x => x !== s && x.sex === 'M' && !x.married);
-  return { t: `${s.rel}出嫁了。男方给了${wan(amt)}彩礼，一半做了陪嫁，另一半${bro ? `${parentsWord() || '家里'}说先存着，留给家里的儿子将来娶媳妇用` : `${parentsWord() || '家里'}存了起来`}。`, f };
+  return { t: `${two ? `另一个${s.rel}也` : s.rel}出嫁了。男方给了${wan(amt)}彩礼，一半做了陪嫁，另一半${bro ? `${parentsWord() || '家里'}说先存着，留给家里的儿子将来娶媳妇用` : `${parentsWord() || '家里'}存了起来`}。`, f };
 }
 // 借给兄弟姐妹的钱会不会还、几年后还（估计）
 export const SIB_REPAY = { p: 0.6, years: [2, 6] as [number, number], forget: 8 };

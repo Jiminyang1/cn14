@@ -19,6 +19,7 @@ declare module './types' {
   interface Flags {
     // 怀孕：due 是第几个月出生（年龄 × 12 + 月份）；pa、sur 是孩子另一位家长的名字和姓（离婚、丧偶以后孩子照样出生，证件和姓氏用得到）
     preg?: { due: number; pa: string; sur: string } | null;
+    gkAt?: number; // 第一个孙辈出生时你几岁（写带孙辈的事看孙辈多大：刚出生的不「接送上学」）
   }
 }
 
@@ -76,11 +77,15 @@ const sibCanCome = () => {
   return f.mom.alive && !S.flags.parDiv && (f.dad.alive || f.dad.diedM != null && nowM() - f.dad.diedM <= PREG_MONTHS);
 };
 export const sibsAlive = () => S.fam.sibs.filter(s => s.alive);
+/** 最大的孙辈几岁了（还没有孙辈是 -1） */
+export const gkAge = () => S.flags.gkAt != null ? S.age - S.flags.gkAt : -1;
 // 兄弟姐妹的去世：和你同一代人，用你出生地、城乡、对应性别的生命表（就是你自己的那张表，只是不乘健康、MORT_K 这些修正），按他们当年的年龄每月判定
 function sibMonth(s: Sibling) {
   if (!chance(qMonth(kinLT('sib', s.sex), s.age))) return;
   s.alive = false; s.diedAt = S.age;
-  major(s.age < 18 ? `${s.rel}走了，才${s.age}岁。` : `${s.rel}去世了，享年${s.age}岁。`, 'loss');
+  // 两个哥哥（姐姐）先后走的，第二个写「另一个」；兄弟姐妹都走了的，写一句只剩你了
+  const rel = S.fam.sibs.some(x => x !== s && x.rel === s.rel && !x.alive) ? `另一个${s.rel}` : s.rel, last = S.fam.sibs.length >= 2 && !sibsAlive().length ? '兄弟姐妹里，只剩下你了。' : '';
+  major(s.age < 18 ? `${rel}走了，才${s.age}岁。${last}` : `${rel}去世了，享年${s.age}岁。${last}`, 'loss');
   eff({ h: S.age < 18 || s.age < 60 ? -8 : -5, so: -2 });
 }
 // ===== 家人的变化 =====
@@ -230,10 +235,13 @@ function kidsMonth(m: number) {
     if (!k.alive) continue;
     const mo = now - k.bornM, a = Math.floor(mo / MONTHS);
     if (a !== k.age) { k.age = a; kidBirthday(k); }
-    if (cm === 9 && inR(mo, KID_SCHOOL_MO)) log(`${k.name}上小学了。`, 'ev');
+    // 老二、老三上学、高考：接着老大写（「也」「轮到」），不是同一句话换个名字
+    const big = S.fam.kids.find(x => x !== k && x.alive && !x.ex && x.bornM < k.bornM && x.age >= 7);
+    if (cm === 9 && inR(mo, KID_SCHOOL_MO)) log(!big ? `${k.name}上小学了。` : big.age <= 12 ? `${k.name}也上小学了，和${big.name}在同一所学校。早上你一手牵一个送去。` : `${k.name}也上小学了。${big.name}当年的书包，${k.sex === 'M' ? '他' : '她'}嫌旧，不肯背。`, 'ev');
     if (cm === 6 && inR(mo, KID_GAOKAO_MO)) {
       const t = wpick([['考上了一所不错的本科', 0.25 + S.q * 0.06 + (S.edu >= 6 ? 0.2 : 0)], ['考上了大专', 0.5], ['没有继续读书，出去工作了', 0.25 - S.q * 0.03]]);
-      k.path = t; log(`${k.name}参加了高考，${t}。`, 'ev');
+      const was = S.fam.kids.find(x => x !== k && x.path && x.bornM < k.bornM);
+      k.path = t; log(was ? `轮到${k.name}高考了，${t}${was.path === t ? `，和${was.name}当年一样` : ''}。` : `${k.name}参加了高考，${t}。`, 'ev');
     }
   }
 }
@@ -241,10 +249,11 @@ function kidsMonth(m: number) {
 function kidBirthday(k: Kid) {
   if (k.age >= 23 && k.age <= 38 && !k.married && !k.wed && chance(0.11)) k.wed = 1; // 今年要结婚：先由抉择 kidhome 定家里出多少钱
   if (k.married && (k.gk || 0) < 2 && k.age <= 42 && chance(0.12)) {
-    k.gk = (k.gk || 0) + 1; S.flags.grandkids = (S.flags.grandkids || 0) + 1;
+    k.gk = (k.gk || 0) + 1; S.flags.grandkids = (S.flags.grandkids || 0) + 1; S.flags.gkAt ??= S.age;
     // 儿子的孩子叫你爷爷、奶奶，女儿的孩子叫你外公、外婆
     const gp = k.sex === 'M' ? (S.sex === 'M' ? '爷爷' : '奶奶') : (S.sex === 'M' ? '外公' : '外婆');
-    log(`你当上了${gp}。${k.name}的孩子出生了。`, 'good'); eff({ h: 6, so: 4 });
+    // 第一个孙辈是「当上了爷爷」；同一个孩子的第二个、别的孩子的头一个，接着前面写
+    log(S.flags.grandkids === 1 ? `你当上了${gp}。${k.name}的孩子出生了。` : k.gk === 2 ? `${k.name}的第二个孩子出生了。你又多了一个孙辈要惦记。` : `${k.name}的孩子也出生了。家里又多了一个叫你「${gp}」的人。`, 'good'); eff({ h: 6, so: 4 });
   }
 }
 
@@ -263,7 +272,9 @@ export function conceive() {
   const p = S.fam.partner;
   if (S.flags.preg || !p) return null;
   S.flags.preg = { due: S.age * MONTHS + S.month + PREG_MONTHS, pa: p.name, sur: p.sur };
-  return { t: S.sex === 'F' ? '你怀孕了。' : `${p.name}怀孕了。`, k: 'good' as const };
+  // 第二胎起写「又」，说是老几
+  const n = S.fam.kids.length, who = S.sex === 'F' ? '你' : p.name;
+  return { t: n === 0 ? `${who}怀孕了。` : `${who}又怀孕了，这一胎是老${['', '大', '二', '三', '四', '五', '六'][n + 1] || n + 1}。`, k: 'good' as const };
 }
 // 出生：高兴，也花钱（生产、坐月子；数字沿用原来「要孩子」抉择里的）
 function babyBorn(pg: { pa: string; sur: string }) {
@@ -274,5 +285,8 @@ function babyBorn(pg: { pa: string; sur: string }) {
   // 配偶在怀孕期间去世（只会是你怀着孩子），或者离了婚
   const widow = same ? !pt.alive : S.flags.widowed != null && S.age - S.flags.widowed <= 1;
   const tail = same && pt.alive ? '' : widow ? '孩子的爸爸没能等到这一天。' : `这时你和${pg.pa}已经分开了。`;
-  major(`${kid.name}出生了，是个${kid.sex === 'M' ? '男孩' : '女孩'}。${tail}`, 'good');
+  // 老二起：上面的孩子当上了哥哥姐姐
+  const olders = S.fam.kids.filter(x => x !== kid && x.alive && !x.ex), o = olders[olders.length - 1];
+  const sib = olders.length === 1 ? `${o.name}当上了${o.sex === 'M' ? '哥哥' : '姐姐'}。` : olders.length >= 2 ? `家里现在有${olders.length + 1}个孩子了。` : '';
+  major(`${kid.name}出生了，是个${kid.sex === 'M' ? '男孩' : '女孩'}。${tail}${sib}`, 'good');
 }

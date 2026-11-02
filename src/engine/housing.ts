@@ -5,7 +5,7 @@ import { houseDoc, markDoc } from './docs';
 import { fexp, fpow } from './fmath';
 import { PBY } from './data';
 import { S } from './state';
-import { log, logLater, major, noteMoney } from './journal';
+import { log, logLater, major, noteMoney, nthOf } from './journal';
 import { chance, gauss } from './rng';
 import { cityLoc, homeCounty, hpCounty, placeHp, placeInc } from './place';
 import { isWorking, retireAge } from './career';
@@ -76,7 +76,7 @@ export function hpfStart(job) {
     if (S.hpfOn && S.hpf > 0) logLater(`新单位不交公积金，你的公积金账户封存了。余额${wan(S.hpf)}还在，照样计息，买房、租房还能提取。`);
     S.hpfOn = false; S.hpfY = 0; return;
   }
-  if (!S.hpfOn) { S.hpfY = 0; if (S.hpf > 0) logLater('新单位交公积金，封存的账户恢复缴存了。连续缴存的年数从头算。'); } // 断缴后重新计算连续缴存年数
+  if (!S.hpfOn) { S.hpfY = 0; if (S.hpf > 0) { const t = nthOf('hpfBack', ['新单位交公积金，封存的账户恢复缴存了。连续缴存的年数从头算。', '公积金又续上了，连续缴存的年数还是从头算。']); if (t) logLater(t); } } // 断缴后重新计算连续缴存年数
   S.hpfOn = true; S.hpfRate = r[1];
 }
 

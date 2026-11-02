@@ -8,7 +8,7 @@
 import { S } from './state';
 import { chance, clamp, wpick } from './rng';
 import { RAISE, isWorking, raise } from './career';
-import { log, vary } from './journal';
+import { log, nth, vary } from './journal';
 import { MONTHS, perMonth } from './monthly';
 
 declare module './types' {
@@ -100,7 +100,8 @@ function closeFocus() {
 }
 // 拼工作涨工资：一格放满一年 15% 的机会（两格 1.6 份约 24%），换算成每月；越接近个人上限涨得越少（career.ts 的 raise）
 const RAISE_P = 0.15;
-const RAISE_T = ['工作上很拼，涨了工资。', '年底考核拿了优秀，工资涨了一档。', '项目做得漂亮，领导在会上点了你的名，下个月工资条多了一截。', '加了一年的班，换来一次加薪。', '同一批进来的人里，你第一个涨了薪。'];
+// 说法用完以后照样涨，只是不再写（一生里不读到一字不差的同一句）
+const RAISE_T = ['工作上很拼，涨了工资。', '年底考核拿了优秀，工资涨了一档。', '项目做得漂亮，领导在会上点了你的名，下个月工资条多了一截。', '加了一年的班，换来一次加薪。', '同一批进来的人里，你第一个涨了薪。', '领导把最难的活交给你，干成了，工资也跟着涨了。', '调薪的名单出来，你的名字排在前面。', '这几年攒下的口碑，换来了一次加薪。'];
 // 幸福不在这里每年加：每年都加、每年只拉回四分之一，几年下来谁都顶到 100。改成抬高幸福的目标值（focusH，stats.ts 的 drift 用），
 // 放在爱好上的那几年日子更有滋味，换走了就慢慢回落
 const EFF: Record<string, [string, number][]> = {};
@@ -117,7 +118,7 @@ function applyOne(k: string, w: number) {
   const x = w / MONTHS, st = S.st;
   for (const [s, v] of EFF[k]) st[s] = clamp(st[s] + v * x * (s === 'kn' && v > 0 ? 1 - st.kn / 115 : 1), 0, 100);
   (S.fy ||= {})[k] = (S.fy[k] || 0) + x;
-  if (k === 'work' && w > 0.4 && chance(perMonth(Math.min(0.95, RAISE_P * w)))) { raise(RAISE.work); log(vary('raiseWork', RAISE_T), 'good'); }
+  if (k === 'work' && w > 0.4 && chance(perMonth(Math.min(0.95, RAISE_P * w)))) { raise(RAISE.work); if (nth('raiseWorkN') <= RAISE_T.length) log(vary('raiseWork', RAISE_T), 'good'); }
 }
 /** 这个月的格子：按这个月在各项上放的时间结算，然后从下个月重新记 */
 export function applyFocus() {
