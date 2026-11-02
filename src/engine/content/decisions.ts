@@ -40,6 +40,7 @@ import { eff } from '../stats';
 import { bothParents, carer, parentsWord } from '../parents';
 import { divorce, rural } from './events';
 import { ECHO_DEC, meetCrush } from './echoes';
+import { LATE_DEC, lateMonth } from './late';
 import { autoFocus, domK, setSlot } from '../focus';
 import { grownClose } from '../actions';
 import { wan } from '../format';
@@ -173,6 +174,7 @@ export function monthDecisions() {
   else if (S.indep && !firstHome && S.inheritedHomes?.length && monthsSince('inheritedhome') >= 12 &&
     (fresh || liquidBalance() < 0 || loanArrears() > 0)) d.push('inheritedhome');
   if (S.job === 'retired' && once('retireplan') && a <= 75) d.push('retireplan');
+  d.push(...lateMonth()); // 晚年：带孙辈、老伴走后（content/late.ts）
   const lb = loanBal(), inc = lb || S.indep ? placeInc() : 0;
   const arrears = lb && loanArrears() >= Math.max(1, loanPayY() / 12 * 2);
   if (arrears && monthsSince('arrears') >= 3) d.push('arrears');
@@ -1607,4 +1609,6 @@ export const DEC = {
   },
   // 回响引出的岔路口（发小拉你创业、找你借钱）
   ...ECHO_DEC,
+  // 晚年的岔路口（带孙辈、老伴走后、房子留给谁、趁还走得动、身后事）
+  ...LATE_DEC,
 };
