@@ -69,12 +69,14 @@ const pal = () => S.ppl?.pal?.alive ? S.ppl.pal : null;
 const married = () => S.fam.married && !!S.fam.partner && S.fam.partner.alive;
 const justMarried = () => married() && S.age - S.fam.partner.marriedAt <= 1;
 const taL = (l: Love) => l.sex === 'M' ? '他' : '她';
+// 后来又走到一起的（兜兜转转又在一起了、又结了婚）：旧的那一段不再当前任写，不然「碰见了 Ta，牵着一个孩子」写的是你自己的另一半
+const cameBack = (l: Love) => (S.loves || []).some(x => x !== l && x.kind === 'love' && x.name === l.name && x.at >= l.at);
 // 分开至少 y 年的前任（没和你结过婚的）
-const ex = (y: number) => (S.loves || []).find(l => l.kind === 'love' && l.end != null && l.wed == null && S.age - l.end >= y);
+const ex = (y: number) => (S.loves || []).find(l => l.kind === 'love' && l.end != null && l.wed == null && S.age - l.end >= y && !cameBack(l));
 // 因为外面的事分开、至少五年的前任
-const exOut = () => (S.loves || []).find(l => l.kind === 'love' && l.end != null && l.wed == null && ['ldr', 'parents', 'house', 'wait'].includes(l.why) && S.age - l.end >= 5);
-// 没选的人，至少五年前
-const missed = () => (S.loves || []).find(l => l.kind === 'missed' && S.age - l.at >= 5);
+const exOut = () => (S.loves || []).find(l => l.kind === 'love' && l.end != null && l.wed == null && ['ldr', 'parents', 'house', 'wait'].includes(l.why) && S.age - l.end >= 5 && !cameBack(l));
+// 没选的人，至少五年前（在一起过的人不算「没追的」：又联系上了没再在一起的，是前任）
+const missed = () => (S.loves || []).find(l => l.kind === 'missed' && S.age - l.at >= 5 && !(S.loves || []).some(x => x.kind === 'love' && x.name === l.name));
 // 一个人：离了婚、丧偶的，或者三十五岁以后一直没结婚的
 const alone = () => !S.fam.married && !S.fam.dating && !S.cand && (S.flags.divorced != null || S.flags.widowed != null || S.age >= 35 && !S.fam.partner);
 /** 把一个抉择排在稍后：回响事件引出的岔路口。快到年底的就排在当下（不能排到现在之前：原来封顶 0.999，
@@ -83,6 +85,23 @@ function soon(id: string) {
   const at = S.t + 0.005 <= 0.999 ? S.t + 0.005 : S.t;
   let i = S.queue.length; while (i > 0 && S.queue[i - 1].at > at) i--;
   S.queue.splice(i, 0, { at, type: 'dec', id });
+}
+
+// ===== 当年没选的那条路（echoFork）=====
+const forkStill = (f: { a: number; id: string; alt: string[] }) => f.a >= 15 && f.a <= 40 && f.alt.length > 0
+  && !(f.id === 'single' && (S.loves || []).some(l => l.wed != null && l.wed > f.a));
+
+// ===== 你的婚礼上的发小 =====
+function palWedText() {
+  const p = pal(), role = p.sex === S.sex ? (S.sex === 'M' ? '伴郎' : '伴娘') : '证婚的朋友';
+  if (p.close >= 45) { p.close += 5; eff({ h: 2, so: 2 }); return `${p.name}特意从${p.fate === 'abroad' ? '国外' : p.city || '老家'}赶回来当你的${role}，敬酒的时候喝得比你还多。`; } // 出了国的从国外回来
+  eff({ h: -1 }); return `婚礼前给${p.name}发了请帖。${ta(p)}说实在走不开，转了一个大红包，附了一句「一定幸福」。`;
+}
+/** 刚办完酒席：发小来没来（原来是排进以后某一年的事件，读着像婚礼过了一年才来当伴郎）。写过了，回响 palWed 就不再来 */
+export function palAtWed(): string | null {
+  if (!pal() || S.done.palWed != null || !married() || !['farm', 'hotel'].includes(S.fam.partner.wedHow)) return null;
+  S.done.palWed = S.age; (S.evN ||= {}).palWed = 1;
+  return palWedText();
 }
 
 // ===== 白事 =====
@@ -231,12 +250,8 @@ export const ECHO_EVENTS: any[] = [
     p.close -= 12;
     return `${p.name}去了${p.city}。你们的聊天记录，从每天几十条，变成了逢年过节的一句「新年快乐」。`;
   } },
-  // 你的婚礼
-  { id: 'palWed', a: [20, 60], once: 1, w: 12, c: () => !!pal() && justMarried() && ['farm', 'hotel'].includes(S.fam.partner.wedHow), run: () => {
-    const p = pal(), role = p.sex === S.sex ? (S.sex === 'M' ? '伴郎' : '伴娘') : '证婚的朋友';
-    if (p.close >= 45) { p.close += 5; eff({ h: 2, so: 2 }); return `${p.name}特意从${p.fate === 'abroad' ? '国外' : p.city || '老家'}赶回来当你的${role}，敬酒的时候喝得比你还多。`; } // 出了国的从国外回来
-    eff({ h: -1 }); return `婚礼前给${p.name}发了请帖。${ta(p)}说实在走不开，转了一个大红包，附了一句「一定幸福」。`;
-  } },
+  // 你的婚礼：婚礼那天就写（抉择 marry 办完酒席接着写，见 palAtWed）；这里只兜底
+  { id: 'palWed', a: [20, 60], once: 1, w: 12, c: () => !!pal() && justMarried() && ['farm', 'hotel'].includes(S.fam.partner.wedHow), run: () => palWedText() },
   // 发小发达了：拉你一起干（引出抉择 venture）
   { id: 'palCall', a: [26, 45], once: 1, w: 4, c: () => !!pal() && pal().fate === 'rich' && isWorking() && S.indep, run: () => {
     const p = pal(); soon('venture');
@@ -301,7 +316,7 @@ export const ECHO_EVENTS: any[] = [
   // 分开两年以后：听说 Ta 结婚了
   { id: 'exWed', a: [22, 50], once: 1, w: 3, c: () => !!ex(2), run: () => {
     const e = ex(2), single = !S.fam.married;
-    eff({ h: single ? -2 : -1 });
+    e.mar = S.age; eff({ h: single ? -2 : -1 });
     return pick([`刷朋友圈，看到${e.name}结婚了。你点了个赞，又取消了。`, `听共同的朋友说，${e.name}结婚了。${single ? '那天晚上你一个人喝了两罐啤酒。' : '你“哦”了一声，接着吃饭。'}`]);
   } },
   // 十年以后：碰见了
@@ -316,7 +331,8 @@ export const ECHO_EVENTS: any[] = [
     const e = exOut(), p = makePartner('reunion');
     p.name = e.name; p.sur = e.name.slice(0, 1); p.fit = clamp(p.fit + 0.2, 0.05, 0.95);
     S.cand = p; soon('romance');
-    return { t: `当年因为${WHY_N[e.why]}分开的${e.name}，现在也是一个人。你们约着吃了顿饭，从中午一直坐到天黑。`, k: 'good' };
+    // 听说过 Ta 结了婚的：那段婚姻没走下去
+    return { t: `当年因为${WHY_N[e.why]}分开的${e.name}，${e.mar != null ? '结了婚又离了，' : ''}现在也是一个人。你们约着吃了顿饭，从中午一直坐到天黑。`, k: 'good' };
   } },
   // 没选的那个人：几年以后听说了 Ta 的消息
   { id: 'missedNews', a: [28, 75], once: 1, w: 3, c: () => !!missed(), run: () => {
@@ -326,6 +342,14 @@ export const ECHO_EVENTS: any[] = [
     // 当年选的那个人后来没走下去：会想一想
     const w = m.with && (S.loves || []).find(x => x.kind === 'love' && x.name === m.with);
     return head + now + '。' + (w && (w.end != null || w.div != null) ? `你偶尔会想，要是当年选的是${t}……` : m.with && !w ? `当年你选了${m.with}，结果没成。要是选的是${t}呢？` : '');
+  } },
+
+  // ---- 人到中年回不回老家（抉择 homeback）：几年以后，那条路是什么样子 ----
+  { id: 'homeBackLife', a: [41, 66], once: 1, w: 5, c: () => { const H = S.flags.homeBack; return !!H && S.age - H.at >= 3 && !!parentsWord() && (H.k === 'bring' ? !!S.flags.parWithMe : H.k === 'home' ? !farFromParents() : farFromParents()); }, run: () => {
+    const H = S.flags.homeBack, pw = parentsWord(), rur = S.home.kind === 'rural';
+    if (H.k === 'home') { eff({ h: 2 }); return { t: `回老家这几年，工资是少了一截。可${pw}家的灯泡坏了，第二天就换上了；${pw}去医院复查，是你陪着去的。`, k: 'good' }; }
+    if (H.k === 'bring') return `${pw}在${S.loc.city}住了几年，认识了楼下几个老人，每天一起去菜市场。过年的时候，还是要念叨老家的${rur ? '院子' : '老邻居'}。`;
+    eff({ h: -1 }); return `${pw}在电话里说，${rur ? '隔壁家的孩子回来了，在县城找了份工作' : '楼下老李家的孩子从外地回来了，在本地找了份工作'}，天天能回家吃饭。你「嗯」了一声，没接话。`;
   } },
 
   // ---- 不打算结婚（抉择 single） ----
@@ -468,17 +492,17 @@ export const ECHO_EVENTS: any[] = [
     if (pw) return `${pw}${S.flags.parWithMe ? '跟你说' : '打来电话'}：「你${F.who}家的孩子考上大学了，下个月摆酒。当年你考上的时候，人家随了${F.x}元，你得还上，还得多一点。」你转了${y}元，又在后面加了一句「恭喜」。`;
     return `${F.who}家的孩子考上了大学。你翻出当年升学宴的礼簿，${F.who}那一栏写着${F.x}元，是${F.host === 'dad' ? '爸爸' : '妈妈'}的字。你包了${y}元。`;
   } },
-  // 第一个孩子考上大学的那个暑假（孩子的高考在 family.ts 的 kidsMonth）
+  // 第一个孩子考上大学的那个暑假（孩子的高考在 family.ts 的 kidsMonth，那里已经写了考上了什么，这里不再说一遍）
   { id: 'kidFeast', a: [34, 80], once: 1, mo: [7, 8], pm: () => 0.9, c: () => !!kidCollege(), run: () => {
     const k = kidCollege(), t = taP(k.sex), F = S.flags.feast;
     eff({ h: 4, so: 1 });
     // 你没读过大学：农村、家境差的人家，这多半是家里第一个大学生
-    if (S.edu < 5 && (S.rural || S.q <= 2)) return { t: `${k.name}${k.path}，是家里第一个大学生。你在门口放了一挂鞭炮，点火的时候，手一直在抖。`, k: 'good' };
-    if (S.edu < 5) return { t: `${k.name}考上了大学。你当年没读成大学，送${t}去报到那天，你在校门口站了很久，${t}回头喊你走，你才走。`, k: 'good' };
-    if (F?.k === 'none') return { t: `${k.name}考上了大学。当年你没办升学宴，这回说什么也要办。${t}说现在同学都不兴这个了，你说：「我兴。」`, k: 'good' };
-    if (F?.k === 'big') return { t: `${k.name}考上了大学，你给${t}办了升学宴。一桌一桌敬过去的时候，你想起很多年前，${F.host === 'dad' ? '爸爸也是这么一桌一桌敬过去的' : '妈妈也是这么从早忙到晚的'}。${S.fam[F.host].alive ? `这回${F.host === 'dad' ? '他' : '她'}坐在主桌上，${F.host === 'dad' ? '喝得比你还多' : '笑得合不拢嘴'}。` : ''}`, k: 'good' };
-    if (F?.k === 'small') return { t: `${k.name}考上了大学。和当年你那次一样，只请了几桌至亲。${t}给班主任敬酒的样子，跟你当年一模一样。`, k: 'good' };
-    return { t: `${k.name}考上了大学。你请亲戚们吃了顿饭，看着${t}挨桌敬酒，觉得自己老了。`, k: 'good' };
+    if (S.edu < 5 && (S.rural || S.q <= 2)) return { t: `${k.name}的录取通知书寄到了家。${t}是家里第一个大学生。你在门口放了一挂鞭炮，点火的时候，手一直在抖。`, k: 'good' };
+    if (S.edu < 5) return { t: `你当年没读成大学。${k.name}的录取通知书到了，你拿在手里翻来覆去看了好几遍，比${t}看得还仔细。`, k: 'good' };
+    if (F?.k === 'none') return { t: `当年你没办升学宴，这回说什么也要给${k.name}办。${t}说现在同学都不兴这个了，你说：「我兴。」`, k: 'good' };
+    if (F?.k === 'big') return { t: `你给${k.name}办了升学宴。一桌一桌敬过去的时候，你想起很多年前，${F.host === 'dad' ? '爸爸也是这么一桌一桌敬过去的' : '妈妈也是这么从早忙到晚的'}。${S.fam[F.host].alive ? `这回${F.host === 'dad' ? '他' : '她'}坐在主桌上，${F.host === 'dad' ? '喝得比你还多' : '笑得合不拢嘴'}。` : ''}`, k: 'good' };
+    if (F?.k === 'small') return { t: `${k.name}的升学宴和当年你那次一样，只请了几桌至亲。${t}给班主任敬酒的样子，跟你当年一模一样。`, k: 'good' };
+    return { t: `录取通知书到了以后，你请亲戚们吃了顿饭。看着${k.name}挨桌敬酒，你觉得自己老了。`, k: 'good' };
   } },
 
   // ---- 本命年：每十二年一次（过年前后，状态事件）。红绳、红腰带、红袜子是谁给的，一轮一轮地换了人 ----
@@ -500,8 +524,9 @@ export const ECHO_EVENTS: any[] = [
   } },
 
   // ---- 当年没选的那条路 ----
-  { id: 'echoFork', a: [45, 80], once: 1, w: 3, c: () => !!S.forks?.some(f => f.a >= 15 && f.a <= 40 && f.alt.length), run: () => {
-    const f = pick(S.forks.filter(f => f.a >= 15 && f.a <= 40 && f.alt.length)), alt = pick(f.alt);
+  // 后来自己又走回去了的不算：说了「不打算结婚」、后来又结了婚的，那一问已经没有「要是当年」了
+  { id: 'echoFork', a: [45, 80], once: 1, w: 3, c: () => !!S.forks?.some(forkStill), run: () => {
+    const f = pick(S.forks.filter(forkStill)), alt = pick(f.alt);
     return `有时会想起${f.a}岁那年的「${f.title}」。要是当年选了「${alt}」，现在会在哪里、过着什么样的日子？`;
   } },
 
@@ -535,7 +560,8 @@ declare module '../types' {
   interface Flags { ventureNo?: number; crushOk?: number } // 没跟发小去创业是几岁；初中递的纸条对方回了「我也是」
 }
 export const ECHO_DEC = {
-  // 发小拉你合伙创业：真正的大起大落。去不去，那家公司后来的样子都是一样的（p.venture），只是你在不在里面
+  // 发小拉你合伙创业：真正的大起大落。去不去，那家公司后来的样子都是一样的（p.venture），只是你在不在里面。
+  // 辞职跟着干的结果是人生大事；没去、只投了点钱的还是岔路口，但不是大事（small，见 lifecycle.ts 的 resolveDec）
   venture: {
     fork: true,
     build: () => {
@@ -554,7 +580,7 @@ export const ECHO_DEC = {
     },
     apply: (k, ctx) => {
       const p = pal(), v = p.venture;
-      if (k === 'no') { S.flags.ventureNo = S.age; p.close -= 5; return `你谢了${p.name}。${ta(p)}说「理解，理解」，那之后很久没再联系。`; }
+      if (k === 'no') { S.flags.ventureNo = S.age; p.close -= 5; return { t: `你谢了${p.name}。${ta(p)}说「理解，理解」，那之后很久没再联系。`, small: 1 }; }
       const x = k === 'all' ? ctx.all : ctx.part;
       eff({ money: -x });
       if (k === 'all') { quitJob(); hire('boss', null); p.close += 15; }
@@ -562,19 +588,19 @@ export const ECHO_DEC = {
       if (v === 'boom') {
         const back = Math.max(x, placeInc() * (k === 'all' ? 2 : 0.5)) * ri(3, 7);
         eff({ money: back, h: 10, so: 5 });
-        return { t: k === 'all' ? `你辞了职去了${p.city}。头两年住在公司，没日没夜。第三年，公司做起来了，你分到了${wan(back)}。` : `投给${p.name}的钱，几年后变成了${wan(back)}。你第一次知道钱可以这样生钱。`, k: 'good' };
+        return { t: k === 'all' ? `你辞了职去了${p.city}。头两年住在公司，没日没夜。第三年，公司做起来了，你分到了${wan(back)}。` : `投给${p.name}的钱，几年后变成了${wan(back)}。你第一次知道钱可以这样生钱。`, k: 'good', ...(k === 'all' ? {} : { small: 1 }) };
       }
       if (v === 'meh') {
         eff({ money: x * 0.8, h: -2 });
         if (k === 'all') { quitJob(); return `你在${p.name}的公司干了三年，不赚也不亏。最后公司被人收购，你拿回了大部分本钱，重新找工作。`; }
-        return `投给${p.name}的钱，几年后连本带利拿回来，比存银行还少一点。`;
+        return { t: `投给${p.name}的钱，几年后连本带利拿回来，比存银行还少一点。`, small: 1 };
       }
       eff({ h: -10 }); p.close -= 10;
       if (k === 'all') { quitJob(); return { t: `公司撑了两年半，倒了。你投进去的${wan(x)}一分没剩，还得从头找工作。你和${p.name}在最后一次散伙饭上都喝多了。`, k: 'bad' }; }
-      return { t: `${p.name}的公司倒了，你投的${wan(x)}没了。${ta(p)}说一定会还你，你知道还不了了。`, k: 'bad' };
+      return { t: `${p.name}的公司倒了，你投的${wan(x)}没了。${ta(p)}说一定会还你，你知道还不了了。`, k: 'bad', small: 1 };
     },
   },
-  // 发小找你借钱
+  // 发小找你借钱：岔路口，但借没借都不是人生大事（small）
   palloan: {
     fork: true,
     build: () => {
@@ -592,11 +618,11 @@ export const ECHO_DEC = {
     },
     apply: (k, ctx) => {
       const p = pal();
-      if (k === 'no') { p.close -= 25; eff({ h: -2 }); return `你说最近手头也紧。${p.name}说「没事没事」，很快挂了电话。`; }
+      if (k === 'no') { p.close -= 25; eff({ h: -2 }); return { t: `你说最近手头也紧。${p.name}说「没事没事」，很快挂了电话。`, small: 1 }; }
       const amt = k === 'all' ? ctx.amt : ctx.amt / 2;
       eff({ money: -amt }); p.close += k === 'all' ? 15 : 5;
       p.loan = { amt, at: S.age, back: chance(0.55) ? S.age + ri(2, 7) : null };
-      return `你把${wan(amt)}转了过去。${p.name}发来一长串语音，你没听完。`;
+      return { t: `你把${wan(amt)}转了过去。${p.name}发来一长串语音，你没听完。`, small: 1 };
     },
   },
 };

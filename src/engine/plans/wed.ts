@@ -26,7 +26,9 @@ defineAct('propose', {
   // 结果自己写进时间线（结婚是人生大事；被拒、分手的那几句由 apply 和 breakUp 写）
   run: () => {
     const p = S.fam.dating, t = wedTerms(p); p.wh = t.wh;
-    out(DEC.marry.apply('yes', t), 'ev', true);
+    // 被拒（对方家里要婚房）那一句带 small：不是人生大事
+    const r = DEC.marry.apply('yes', t);
+    out(r, 'ev', !(r && typeof r === 'object' && r.small));
     return '';
   },
 });

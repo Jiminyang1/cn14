@@ -189,7 +189,9 @@ export function autoPick(d) {
   return k;
 }
 // fork：一生里的岔路口。记下选了哪条、没选的有哪几条，结局回顾里列出来；结果记成人生大事。
-// 没问玩家就定下的（quiet、只剩一项）不算岔路口；结果带 minor 的（「再等等」这类维持现状）也不算，也不记成大事
+// 没问玩家就定下的（quiet、只剩一项）不算岔路口；结果带 minor 的（「再等等」这类维持现状）也不算，也不记成大事。
+// 结果带 small 的还是岔路口（结局回顾里列、「另一个你」能换一条路），只是这个结果本身不是人生大事：
+// 名单上没有你、Ta 不肯过来、请了护工、怀上了（出生那天才是大事）……见 AGENTS.md「轻重」
 // 记下在这一年的哪个时刻（t）、选的和没选的各是哪个 k：「另一个你」靠这些找到那一次抉择、换成另一条路重走
 export function resolveDec(id, d, k, quiet = false) {
   const c = d.choices.find(x => x.k === k) || { label: k.startsWith('apply:') ? '填报志愿：' + JSON.parse(k.slice(6)).apps.map(a => d.ctx.cands[a.i].name).join('、') : k };
@@ -202,7 +204,7 @@ export function resolveDec(id, d, k, quiet = false) {
     S.forks ||= [];
     S.forks.push({ a: S.age, t: S.t, id, title: d.title, pick: c.label, k, alt: alt.map(x => x.label), ks: alt.map(x => x.k), res: r ? (typeof r === 'string' ? r : r.t) : null });
   }
-  out(r, 'ev', fork, 'dec_' + id);
+  out(r, 'ev', fork && !(r && typeof r === 'object' && r.small), 'dec_' + id);
 }
 // 无界面的人生（同伴、校准）一次跑完一年：和有界面时一样按月推进、记下每件事发生在什么时候，只是抉择会被自动做掉
 export function runHeadlessYear() { tickTo(1); }
