@@ -581,7 +581,8 @@ export const DEC = {
       if (awayFromHome()) ch.push({ k: 'home', label: '回老家', sub: '', w: 1, tilt: { r: -0.4 } }); // 人就在老家的没有这一项
       const why = [loanBal() ? `房贷还欠${wan(loanBal())}` : '', kidsAlive().some(k => k.age < 18) ? '孩子还在上学' : ''].filter(x => x).join('，');
       return {
-        title: '35岁', body: `公司“降本增效”，你所在的部门被裁撤了。你${S.age}岁了${why ? '，' + why : ''}。`,
+        // 标题就是这一年的岁数：四十八岁被裁的，弹窗上写「35岁」读着不对
+        title: `${S.age}岁`, body: `公司“降本增效”，你所在的部门被裁撤了。你${S.age}岁了${why ? '，' + why : ''}。`,
         fact: '不少企业招聘时会写明“35岁以下”，这被称为“35岁门槛”；国考的年龄上限已在2025年度放宽到38岁',
         choices: ch,
       };
@@ -835,7 +836,7 @@ export const DEC = {
       if (k === 'mine') { p.love = clamp((p.love ?? 63) - 6, 0, 100); eff({ h: 2 }); return `回了你家过年。年夜饭桌上，${p.name}一直给${ta}妈妈发消息。`; }
       if (k === 'theirs') { p.love = clamp((p.love ?? 63) + 4, 0, 100); eff({ h: -3 }); return `去了${p.name}家过年。除夕夜你躲到阳台上，给爸妈打了个视频电话。`; }
       if (k === 'apart') { p.love = clamp((p.love ?? 63) - 4, 0, 100); eff({ h: -1 }); return '各回各家过年。零点的时候，你们在电话里互相说了声新年快乐。'; }
-      return '说好一年一家，今年先回了一边。';
+      return '说好一年一家，轮着来。头一年，先回了你家。';
     },
   },
 
@@ -995,8 +996,8 @@ export const DEC = {
       // Ta 等不下去了那一问，离上一次问不到三年的先不问（刚问过，选项下面已经写了 Ta 等了几年）
       const yrs = S.age - p.metAt;
       // 上一次问你时你说了「再等等」（那时记下的 wAt 不早于那一问），等的事一直没来：再问一次，说清楚还没等到。
-      // 和同一个人只这样追问一回：再说等，就等你自己去「行动」里求婚，或者等 Ta 等不下去的那一问
-      const late = !!m.late && !p.lateAsk && p.wAt != null && o?.at != null && p.wAt >= o.at;
+      // 追问过一回以后，再说等的，三年才再提一次（在一起十年、结婚的事一次也没再提，读着不对；年年问又成了催）
+      const late = !!m.late && p.wAt != null && o?.at != null && p.wAt >= o.at && (!p.lateAsk || nowM() - o.at >= 36);
       const ask = !o ? (S.age >= 24 && p.love >= 45 && (yrs >= 3 || (S.age >= 25 && yrs >= 2))) || m.push : (m.met && !o.met) || (m.house && !o.house && !!p.wh) || (m.push && !o.push && nowM() - o.at >= 36) || late;
       if (!ask) return 'keep';
       if (late) p.lateAsk = 1;
@@ -1010,7 +1011,8 @@ export const DEC = {
       const T = wedTerms(p), { amt, wantHouse, relent, waited, restless } = T;
       p.wh = T.wh;
       // 等的那件事到了，还是等了很久也没等到（原来等满三年没买上房，也写「现在房子有了」）
-      const mk = wedMark(p, restless), done = !p.wf ? '' : mk.met ? WAIT_DONE[p.wf] || '' : mk.late ? WAIT_LATE[p.wf] || '' : '';
+      const mk = wedMark(p, restless), long = p.wAt != null && nowM() - p.wAt >= 30;
+      const done = !p.wf ? '' : mk.met ? WAIT_DONE[p.wf] || '' : mk.late ? (p.wf === 'think' && long ? '上次说还没想好，再处处看。这一处，又是好几年。' : WAIT_LATE[p.wf] || '') : '';
       const push = waited >= 1 ? `${p.name}已经等了你${waited}年。` : '';
       const again = wantHouse && p.wh === 2 ? `上次求婚，${p.name}的爸妈说没有房子不能结婚。` : '';
       // 到了家里催得最紧的年纪
@@ -1462,7 +1464,7 @@ export const DEC = {
       if (k === 'no') { eff({ so: -4, h: -2 }); return { t: `你说最近手头也紧。${c.rel}说“那算了”。之后过年见面，话少了很多。`, k: 'bad' }; }
       const x = k === 'all' ? c.amt : Math.round(c.amt / 2 / 1e3) * 1e3;
       lendSib(c.rel, x); eff({ so: 2 });
-      return `借给了${c.rel}${wan(x)}，没打借条。`;
+      return nth('sibLend') === 1 ? `借给了${c.rel}${wan(x)}，没打借条。` : `又借给了${c.rel}${wan(x)}。和上回一样，没打借条。`;
     },
   },
 

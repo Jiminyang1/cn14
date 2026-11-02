@@ -37,7 +37,7 @@ test('marriage: asked the first time, then quiet until something changes; quiet 
   E.openDec('marry'); // 等了一年半还没想好：追问一回
   E.resolveDec('marry', L.pending.d, 'wait:think');
   L.age += 2; p.age += 2;
-  expect(E.DEC.marry.build()).not.toBeNull(); // 这一年照样谈到了结婚的事
+  expect(E.DEC.marry.build()).not.toBeNull(); // 这一年照样谈到了结婚的事（离上一问不到三年，不问）
   const before = JSON.stringify(p);
   E.openDec('marry');
   expect(L.pending).toBeNull();          // 没问
@@ -57,7 +57,10 @@ test('marriage: waiting for something that never comes asks once more, then quie
   E.resolveDec('marry', L.pending.d, 'wait:think');
   L.age += 2; p.age += 2;
   E.openDec('marry');
-  expect(L.pending).toBeNull(); // 同一个人只追问一回
+  expect(L.pending).toBeNull(); // 追问过一回，再说等的，三年内不再提
+  L.age += 1; p.age += 1;
+  E.openDec('marry');
+  expect(L.pending?.id).toBe('marry'); // 三年了，又谈到了结婚的事
 });
 
 test('marriage: said wait for a house and never bought one: asked again after three years', () => {

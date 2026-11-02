@@ -36,6 +36,8 @@ const old = () => S.age >= 60;
 const single = () => !S.fam.married && !S.fam.dating;
 const married = () => S.fam.married && !!S.fam.partner && S.fam.partner.alive;
 const widowed = () => !!S.fam.partner && !S.fam.partner.alive;
+// 另一半走了不到两年：不催婚、不写「单身桌」
+const justLost = () => S.flags.widowed != null && S.age - S.flags.widowed <= 2;
 // 配偶在上班（退休了、务农的不算加班）；也有单位
 const ptWorks = () => married() && !!S.fam.partner.jk && !S.fam.partner.retired && S.fam.partner.jk !== 'farmer';
 const ptUnit = () => ptWorks() && !NO_UNIT.has(S.fam.partner.jk);
@@ -131,8 +133,8 @@ const SPRING: DayItem = {
       [['rider', 'driver'].includes(S.job) && awayFromHome(), `春节期间单价高，你留在城里没回家。除夕夜的街上空荡荡的，只有你们这些${gigW}的人。`],
       [['factory', 'migrant', 'skilled', 'build'].includes(S.job) && awayFromHome(), `${S.job === 'build' ? '工地停工' : '厂里放假'}早，你提前半个月就回了老家，在家里待到正月十五才走。`],
       // 说了不打算结婚的，家里慢慢不催了（抉择 single）：不再写催婚
-      [single() && !S.flags.noWed && S.age >= 25 && S.age < 40, '饭桌上，亲戚们又问起有没有对象。你低头扒饭，假装没听见。'],
-      [single() && !S.flags.noWed && S.age >= 28 && S.age < 40, '今年过年，你提前想好了一套说辞应付亲戚。结果还没开口，就被安排了两场相亲。'],
+      [single() && !S.flags.noWed && !justLost() && S.age >= 25 && S.age < 40, '饭桌上，亲戚们又问起有没有对象。你低头扒饭，假装没听见。'],
+      [single() && !S.flags.noWed && !justLost() && S.age >= 28 && S.age < 40, '今年过年，你提前想好了一套说辞应付亲戚。结果还没开口，就被安排了两场相亲。'],
       [working() && S.age >= 22 && S.age < 35, '饭桌上，表哥问你一个月挣多少。你报了个数，他笑了笑没说话。'],
       // 两边老家在一个省，才能除夕一家、初二一家；不在一个省的，结婚后头一个春节就定了回谁家（抉择 newyear）
       [married() && S.age < 50 && anyParent() && S.fam.partner.home === S.home.p, '今年回谁家过年，你们商量了半个月，最后决定除夕在一家、初二去另一家。'],
@@ -281,7 +283,8 @@ const BIRTHDAY: DayItem = {
     [S.age >= 18 && single() && S.age < 40, `${S.age}岁生日，一个人点了外卖。手机上收到几条祝福，大多是银行和商家发的。`],
     [S.age >= 18 && S.age < 45 && married(), `${S.age}岁生日，${S.fam.partner?.sex === 'M' ? '他' : '她'}订了一家餐厅，你们吃到很晚。`],
     [S.age >= 40 && married(), `${S.age}岁生日，${S.fam.partner?.name}做了一桌菜，买了一个小蛋糕，只插了一根蜡烛。`],
-    [S.age >= 50 && widowed() && alone(), `${S.age}岁生日。以前每年都是${S.fam.partner?.name}记着，今年没人提，你自己煮了一碗面。`],
+    // 老伴刚走的那一两年（十几年后再写「今年没人提」，读着像刚走）
+    [S.age >= 50 && widowed() && alone() && S.flags.widowed != null && S.age - S.flags.widowed <= 2, `${S.age}岁生日。以前每年都是${S.fam.partner?.name}记着，今年没人提，你自己煮了一碗面。`],
     [S.age >= 18 && apart() && mom(), `${S.age}岁生日，妈妈一大早打来电话，第一句是“吃面了没有”。`],
     [S.age >= 18 && mom() && !apart() && (withParents() || S.age < 30 && !awayFromHome()), `${S.age}岁生日，妈妈一早煮了一碗长寿面，卧了两个鸡蛋。`],
     [S.age % 10 === 0 && S.age >= 30, `${S.age}岁了。你对着镜子看了一会儿，发现了几根白头发。`],
@@ -320,10 +323,12 @@ const FRAG: Record<string, DayItem> = {
   rider: { ok: () => S.job === 'rider' || S.job === 'driver', text: () => say('平台又调了规则，同样跑一天，到手少了一些。', [S.job === 'rider', '电动车的电池不行了，换一块要一千多。'], [S.job === 'driver', '车该保养了，换了机油和刹车片，一个星期白跑。'], [S.job === 'rider', '有一单送晚了，被顾客投诉，那一单白跑了。'], [S.job === 'driver', '一个乘客给了差评，这个月的奖励没了。'], '在路边等单的时候，和同行聊起各自老家的事。') },
   farmer: { ok: () => S.job === 'farmer', text: () => say('今年雨水好，地里的收成还不错。', '化肥又涨价了，算下来一亩地挣不了几个钱。', '村里的年轻人都出去了，农忙时只能请邻村的人帮忙。', '赶集时卖了几筐菜，换回了一袋米和一桶油。') },
   shop: { ok: () => S.job === 'shop' || S.job === 'boss', text: () => say('隔壁新开了一家同样的店，你这个月的生意少了一截。', '店里从早开到晚，一年到头没有休息日。', '房东要涨租金，你算了半天，决定再撑一年。') },
-  publicJob: { ok: () => ['civil', 'teacher', 'doctor', 'nurse'].includes(S.job), text: () => say('又要迎接检查，写了一个星期的材料。', '单位组织体检，你的报告上多了一个箭头。', '值了一个夜班，第二天下午才睡醒。') },
+  // 夜班是医生护士的；老师的是晚自习
+  publicJob: { ok: () => ['civil', 'teacher', 'doctor', 'nurse'].includes(S.job), text: () => say('又要迎接检查，写了一个星期的材料。', '单位组织体检，你的报告上多了一个箭头。', [['doctor', 'nurse'].includes(S.job), '值了一个夜班，第二天下午才睡醒。'], [S.job === 'teacher', '晚自习下课，你最后一个走出教学楼。保安老张冲你点了点头。']) },
   jobless: { ok: () => S.job === 'seeking' && S.age >= 18, text: () => say('投出去的简历大多没有回音。', [apart(), '白天在家投简历，晚上不太敢接家里的电话。'], [!apart() && !!famW(), `白天在家投简历。吃饭的时候${famW()}不问，你也不说。`], '去面试，等了两个小时，聊了十分钟。') },
   // 感情与家
-  singleLife: { ok: () => single() && S.age >= 23 && S.age < 50, text: () => say('周末一个人去看了场电影，散场时外面下雨了。', '朋友结婚，你坐在“单身桌”。', '学会了做几个菜，一个人吃也要好好吃。', '深夜刷到老同学晒娃的照片，点了个赞。') },
+  // 一个人过的日子：家里有跟着你的孩子的（离了婚、丧偶带着孩子）不是「一个人吃」「单身桌」
+  singleLife: { ok: () => single() && S.age >= 23 && S.age < 50 && !justLost() && !kidAt(0, 17), text: () => say('周末一个人去看了场电影，散场时外面下雨了。', '朋友结婚，你坐在“单身桌”。', '学会了做几个菜，一个人吃也要好好吃。', '深夜刷到老同学晒娃的照片，点了个赞。') },
   // 说过不打算结婚、后来又和人走到一起的，不再写一个人的日子
   soloLife: { ok: () => !!S.flags.noWed && single() && S.age >= 33, text: () => say('一个人去了趟云南，没跟团，走到哪儿算哪儿。', '给自己买了一份商业养老保险，填受益人那一栏时想了很久。', [S.fam.sibs.some(b => b.alive), '侄子侄女来拜年，你包的红包最厚。'], '周末在家做了三个菜，开了瓶酒，一个人吃得挺好。', [S.age >= 45, '体检报告出来，你一个人去拿，一个人看，一个人去复查。']) },
   dating: { ok: () => !!S.fam.dating, text: () => say(`和${S.fam.dating.name}看完电影，在路边吃了一碗面。`, `${S.fam.dating.name}送了你一个小礼物，你一直放在包里。`, `和${S.fam.dating.name}为了周末去哪儿吵了几句，晚上又和好了。`) },

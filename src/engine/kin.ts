@@ -4,7 +4,7 @@
 import { demolDoc } from './docs';
 import type { Kid, Sibling } from './types';
 import { S } from './state';
-import { log, out } from './journal';
+import { log, nth, out } from './journal';
 import { chance, ri } from './rng';
 import { eff } from './stats';
 import { brideAmt } from './romance';
@@ -149,7 +149,8 @@ export function kinYear() {
   }
   const L = F.sibLoan;
   if (L) {
-    if (L.back === a) { S.money += L.amt; F.sibLoan = null; out({ t: `${L.rel}把当年借的${wan(L.amt)}还上了，还硬塞给你一条烟、两瓶酒。`, k: 'good' }); }
+    // 借过不止一回的，第二回还钱接着第一回写
+    if (L.back === a) { S.money += L.amt; F.sibLoan = null; out({ t: nth('sibRepay') === 1 ? `${L.rel}把当年借的${wan(L.amt)}还上了，还硬塞给你一条烟、两瓶酒。` : `${L.rel}又一次把钱如数还了回来，${wan(L.amt)}，一分不少。这回什么也没带，只说了一句「还是你靠得住」。`, k: 'good' }); }
     else if (L.back == null && a - L.at >= SIB_REPAY.forget) { F.sibLoan = null; eff({ h: -2 }); log(`借给${L.rel}的${wan(L.amt)}，${a - L.at}年了再也没提过。你也一直没好意思开口。`); }
   }
 }

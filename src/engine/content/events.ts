@@ -45,6 +45,9 @@ declare module '../types' {
 export const rural = () => S.loc.kind === 'rural';
 /** 干体力活的（工厂、工地……）：写工作上的事别写成坐办公室的 */
 const blue = () => !!JOBS[S.job]?.blue;
+/** 没有「客户」的工作：老师面对的是学生家长，医生护士是病人和家属，公务员是来办事的群众 */
+const NO_CLIENT = new Set(['teacher', 'doctor', 'nurse', 'civil']);
+const complainer = () => ({ teacher: '家长', doctor: '病人家属', nurse: '病人家属', civil: '来办事的人' } as Record<string, string>)[S.job] || '客户';
 /** 自己干、没有领导和同事的营生：同事吵架、领导表扬这类事不写 */
 const SELF_JOB = new Set(['farmer', 'shop', 'boss', 'rider', 'driver']);
 
@@ -284,7 +287,7 @@ export const EVENTS = [
       `${S.age}岁了，过年还是被问什么时候结婚。你学会了笑着说「快了快了」。`,
       '亲戚们换了个问法：「是不是要求太高了？」你说是，大家就都不说话了。']);
   } },
-  { id: 'dateTrip', a: [18, 50], gap: 2, w: 1.2, c: () => !!S.fam.dating, run: () => { const d = S.fam.dating; d.love = clamp(d.love + 6, 0, 100); eff({ h: 3, money: -placeInc() * 0.04 }); return { t: `和${d.name}去${pick(['厦门', '大理', '成都', '青岛', '西安', '桂林'])}玩了几天。${d.city !== S.loc.city ? '难得见一次面。' : ''}`, k: 'good' }; } },
+  { id: 'dateTrip', a: [18, 50], gap: 2, w: 1.2, c: () => !!S.fam.dating, run: () => { const d = S.fam.dating; d.love = clamp(d.love + 6, 0, 100); eff({ h: 3, money: -placeInc() * 0.04 }); return { t: `和${d.name}去${vary('dateCity', ['厦门', '大理', '成都', '青岛', '西安', '桂林'])}玩了几天。${d.city !== S.loc.city ? '难得见一次面。' : ''}`, k: 'good' }; } }, // 去过的地方不再去第二回
   { id: 'dateFight', a: [18, 50], gap: 2, w: () => S.fam.dating && S.fam.dating.fit < 0.5 ? 1.5 : 0.6, c: () => !!S.fam.dating, run: () => { const d = S.fam.dating; d.love = clamp(d.love - 8, 0, 100); eff({ h: -3 }); return vary('dateFight', [`和${d.name}为了一件小事吵了一架，冷战了一个星期。`, `${d.name}嫌你回消息太慢，吵了一架。`, `${d.name}说你从来不考虑你们的以后。`, `约好的周末，你临时加班。${d.name}在电话里没说什么，挂了以后一晚上没回消息。`, `和${d.name}为了过年去谁家吵了起来，最后谁家也没去。`]); } },
   // 份子钱：有单位的写同事结婚，其余写朋友。每隔几年一回，一生最多五回，年纪大了随的是老同事家的孩子、白事
   { id: 'redEnv', a: [22, 70], gap: 6, max: 5, w: 1, run: () => { const x = ri(2, 10) * 100, fw = famWord(); eff({ money: -x * ri(2, 5) }); return vary('redEnv', [`这一年随了好几份份子钱，${unitJob() ? '同事' : '朋友'}结婚、亲戚家孩子考上大学，每份${x}元。`, `五月到十月，几乎每个月都有一场婚礼。随出去的份子，加起来快有一个月的工资。`, `一个多年不联系的老同学发来请帖。你想了半天，还是转了${x}元。`, `亲戚家办满月酒，你包了${x}元。回来的路上算了算，这几年随出去的，大概是收不回来了。`,
@@ -300,7 +303,12 @@ export const EVENTS = [
     } },
   // 升职：有单位的工作，这个年龄年里刚入职的、被裁过的不升。涨工资统一用 raise（越接近上限涨得越少）
   // 每一行的说法分开记（换了工作从头说起）；一生最多六回，每行准备了六种
-  { id: 'promo', a: [25, 58], gap: 4, max: 6, w: () => unitJob() ? 1.8 : 0, c: () => unitJob() && !newJob() && S.done.layoff !== S.age, run: () => { raise(RAISE.promo); eff({ h: 4 }); return { t: vary('promo_' + (PROMO_T[S.job] ? S.job : 'any'), PROMO_T[S.job] || PROMO_ANY), k: 'good' }; } },
+  { id: 'promo', a: [25, 58], gap: 4, max: 6, w: () => unitJob() ? 1.8 : 0, c: () => unitJob() && !newJob() && S.done.layoff !== S.age, run: () => {
+    raise(RAISE.promo); eff({ h: 4 });
+    // 有自己说法的几种职业，按顺序一级一级往上写（原来随机挑，二十五岁就「评上了副主任护师，成了最老的那一个」）；六级用完了不再写
+    const xs = PROMO_T[S.job], t = xs ? xs[nth('promo_' + S.job) - 1] ?? null : vary('promo_any', PROMO_ANY);
+    return t ? { t, k: 'good' } : null;
+  } },
   // 炒股：在单位上班的跟着同事，其余跟着朋友、老同事。第一回是「跟着谁买了股票」，后面接着前面写
   { id: 'stock', a: [25, 65], gap: 6, max: 4, w: 1, c: () => S.money > placeInc() * 0.5, run: () => {
     const g = gauss(-0.05, 0.25), x = S.money * 0.3 * g, who = unitJob() ? '同事' : isWorking() ? '朋友' : '老同事', first = evTimes('stock') === 1;
@@ -398,9 +406,10 @@ export const EVENTS = [
   { id: 'pensionUp', a: [63, 105], gap: 5, w: 1, c: () => S.job === 'retired', run: () => { S.pension *= 1.05; return evTimes('pensionUp') > 5 ? null : vary('pensionUp', ['养老金又涨了一点。', '社区的广播说养老金涨了。你去银行查了查，每个月多了一百来块。', '养老金涨了。老伙计们在楼下算了半天，谁涨得多谁涨得少。', `养老金涨了一点。你没跟谁说，${(S.flags.grandkids || 0) > 0 ? '过年给孙辈的红包多包了一百' : '买菜的时候多买了一条鱼'}。`, `听说养老金又调了。你让${kidsAlive().length ? '孩子' : '社区的工作人员'}在手机上帮你查，数了两遍。`]); } },
   // ---------- 格子放在哪，就多遇到哪一类事（权重低，格子所在领域乘上 domK 才常见，见 EV_DOM 和 focus.ts） ----------
   // 格子放在哪一类上，这一类就常来：说法多备几种，一生最多五六回（max），用完了就不再来
-  { id: 'workTrip', a: [22, 60], gap: 3, max: 5, w: 0.5, c: () => isWorking() && !SELF_JOB.has(S.job) && !blue(), run: () => { eff({ hl: -1, h: -1 }); return vary('workTrip', ['出差了半个月，在酒店里吃了十几顿外卖。', '跟着领导去外地谈项目，酒桌上替他挡了三杯酒。', evTimes('workTrip') === 1 ? '第一次一个人出差，在高铁上把方案改了三遍。' : '一个人去外地出差，在高铁上把方案改了三遍。', '在外地开了三天会，白天开会，晚上陪人吃饭，回到酒店倒头就睡。', '出差赶上航班延误，在机场坐了一夜，第二天直接去见了客户。']); } },
-  { id: 'workClash', a: [22, 60], gap: 4, max: 5, w: 0.4, c: () => isWorking() && !SELF_JOB.has(S.job), run: () => { eff({ h: -3, so: -1 }); return vary('workClash', ['和同事因为一个方案吵了起来，之后在电梯里遇到都不说话。', '领导当着全组的面批评你的报告。你回到座位上，盯着屏幕看了很久。', '被客户投诉了一次。你写了三页的情况说明，没人看。', blue() ? '班长把出错的锅甩到了你头上，扣了你半个月的奖金。' : '你熬了几个晚上做的东西，被别人拿去汇报了。领导当着大家的面夸了他。', blue() ? '新来的组长看你不顺眼，最累的活都排给你。' : '改了一个星期的东西，被一句「方向不对」全推翻了。']); } },
-  { id: 'workPraise', a: [22, 60], gap: 4, max: 5, w: 0.4, c: () => isWorking() && !SELF_JOB.has(S.job), run: () => { eff({ h: 3, so: 1 }); return { t: vary('workPraise', ['你做的项目拿了年度奖。奖金不多，奖杯摆在了工位上。', '新来的同事说，进来之前就听说过你。', '年终总结会上，领导拿你的事当了例子。', blue() ? '车间里的老师傅当着大家的面说，你这活儿干得地道。' : '一个老客户点名要你来对接，领导在群里提了一句。', '带的新人第一次独立把事情做成了，跑来跟你说谢谢。']), k: 'good' }; } },
+  // 出差、陪客户：坐办公室的才有（老师、医生、护士不陪客户喝酒，见 NO_CLIENT）
+  { id: 'workTrip', a: [22, 60], gap: 3, max: 5, w: 0.5, c: () => isWorking() && !SELF_JOB.has(S.job) && !blue() && !NO_CLIENT.has(S.job), run: () => { eff({ hl: -1, h: -1 }); return vary('workTrip', ['出差了半个月，在酒店里吃了十几顿外卖。', '跟着领导去外地谈项目，酒桌上替他挡了三杯酒。', evTimes('workTrip') === 1 ? '第一次一个人出差，在高铁上把方案改了三遍。' : '一个人去外地出差，在高铁上把方案改了三遍。', '在外地开了三天会，白天开会，晚上陪人吃饭，回到酒店倒头就睡。', '出差赶上航班延误，在机场坐了一夜，第二天直接去见了客户。']); } },
+  { id: 'workClash', a: [22, 60], gap: 4, max: 5, w: 0.4, c: () => isWorking() && !SELF_JOB.has(S.job), run: () => { eff({ h: -3, so: -1 }); return vary('workClash', ['和同事因为一个方案吵了起来，之后在电梯里遇到都不说话。', '领导当着全组的面批评你的报告。你回到座位上，盯着屏幕看了很久。', `被${complainer()}投诉了一次。你写了三页的情况说明，没人看。`, blue() ? '班长把出错的锅甩到了你头上，扣了你半个月的奖金。' : '你熬了几个晚上做的东西，被别人拿去汇报了。领导当着大家的面夸了他。', blue() ? '新来的组长看你不顺眼，最累的活都排给你。' : '改了一个星期的东西，被一句「方向不对」全推翻了。']); } },
+  { id: 'workPraise', a: [22, 60], gap: 4, max: 5, w: 0.4, c: () => isWorking() && !SELF_JOB.has(S.job), run: () => { eff({ h: 3, so: 1 }); return { t: vary('workPraise', ['你做的项目拿了年度奖。奖金不多，奖杯摆在了工位上。', '新来的同事说，进来之前就听说过你。', '年终总结会上，领导拿你的事当了例子。', blue() ? '车间里的老师傅当着大家的面说，你这活儿干得地道。' : S.job === 'teacher' ? '带的班这次统考排了年级第一，校长在会上点了你的名。' : ['doctor', 'nurse'].includes(S.job) ? '一个出院的病人送来一面锦旗，挂在了科室的走廊上。' : S.job === 'civil' ? '经手的一件事办得漂亮，局里发文通报表扬了一回。' : '一个老客户点名要你来对接，领导在群里提了一句。', '带的新人第一次独立把事情做成了，跑来跟你说谢谢。']), k: 'good' }; } },
   // 陪孩子：写作业要孩子上了学；中风以后行动不便的，不去当啦啦队、不放风筝；不上班的不用「请假」
   { id: 'famKid', a: [24, 60], gap: 3, max: 3, w: 0.5, c: () => kidAt(3, 12), run: () => {
     eff({ h: 3, so: 1 });

@@ -330,7 +330,7 @@ declare module './types' {
     wedHow?: string;  // 婚礼怎么办的：farm 老家流水席、hotel 酒店、trip 旅行结婚、none 没办（五十岁以后再婚）
     bride?: number;   // 彩礼的行情（按女方老家，认识时定下）
     wq?: WedMark;     // 上一次停下来问你结婚的事时的处境（抉择 marry 的 quiet）
-    lateAsk?: number; // 说了「再等等」、等的事一直没来，已经追问过一回（抉择 marry 的 quiet，和同一个人只一回）
+    lateAsk?: number; // 说了「再等等」、等的事一直没来，已经追问过（抉择 marry 的 quiet：以后隔三年才再提）
     ldrAt?: number;   // 上一次问你「异地」是哪个月
   }
 }

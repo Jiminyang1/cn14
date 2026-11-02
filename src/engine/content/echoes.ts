@@ -88,12 +88,14 @@ function soon(id: string) {
 }
 
 // ===== 当年没选的那条路（echoFork）=====
-const forkStill = (f: { a: number; id: string; alt: string[] }) => f.a >= 15 && f.a <= 40 && f.alt.length > 0
+// 只想那些真改了走向的（读书、去不去大城市、结不结婚、要不要孩子……）：「要是当年裁员名单上选了主动去谈」读着不像会在半夜想起来的事
+const FORK_LIGHT = new Set(['layofflist', 'jobhop', 'palloan', 'sibloan', 'kidhome', 'heritage', 'oldhome', 'house', 'custody', 'tight', 'illness', 'newyear', 'parents']);
+const forkStill = (f: { a: number; id: string; alt: string[] }) => f.a >= 15 && f.a <= 40 && f.alt.length > 0 && !FORK_LIGHT.has(f.id)
   && !(f.id === 'single' && (S.loves || []).some(l => l.wed != null && l.wed > f.a));
 
 // ===== 你的婚礼上的发小 =====
 function palWedText() {
-  const p = pal(), role = p.sex === S.sex ? (S.sex === 'M' ? '伴郎' : '伴娘') : '证婚的朋友';
+  const p = pal(), role = p.sex === S.sex ? (S.sex === 'M' ? '伴郎' : '伴娘') : '证婚人';
   if (p.close >= 45) { p.close += 5; eff({ h: 2, so: 2 }); return `${p.name}特意从${p.fate === 'abroad' ? '国外' : p.city || '老家'}赶回来当你的${role}，敬酒的时候喝得比你还多。`; } // 出了国的从国外回来
   eff({ h: -1 }); return `婚礼前给${p.name}发了请帖。${ta(p)}说实在走不开，转了一个大红包，附了一句「一定幸福」。`;
 }
@@ -378,7 +380,8 @@ export const ECHO_EVENTS: any[] = [
     const k = kidPick('kidBully'), b = (ppl().bullied ||= person(chance(0.7) ? S.sex : S.sex === 'M' ? 'F' : 'M'));
     if (k === 'stand') { eff({ h: 4, so: 3 }); return { t: `在${S.loc.city}办事，窗口里的人一直盯着你看：「你是不是${S.name}？当年在厕所门口……」${b.name}坚持请你吃了一顿饭，说那天${ta(b)}记了一辈子。`, k: 'good' }; }
     if (k === 'tell') { eff({ h: 1, so: 1 }); return `${b.name}在同学群里加了你，说一直记得那天老师来得那么快。你都快忘了这件事。`; }
-    eff({ h: -3 }); return `在${S.loc.city}的地铁上，你好像看见了当年那个被堵在厕所门口的同学。${ta(b)}穿着西装在打电话。你没有上前。`;
+    // 地铁只在大城市、省会写（永州没有地铁）
+    eff({ h: -3 }); return `${S.loc.kind === 'big' || S.loc.kind === 'capital' ? `在${S.loc.city}的地铁上` : `在${S.loc.city}的商场里`}，你好像看见了当年那个被堵在厕所门口的同学。${ta(b)}穿着西装在打电话。你没有上前。`;
   } },
 
   // ---- 童年的小选择 ----
@@ -526,7 +529,8 @@ export const ECHO_EVENTS: any[] = [
   // ---- 当年没选的那条路 ----
   // 后来自己又走回去了的不算：说了「不打算结婚」、后来又结了婚的，那一问已经没有「要是当年」了
   { id: 'echoFork', a: [45, 80], once: 1, w: 3, c: () => !!S.forks?.some(forkStill), run: () => {
-    const f = pick(S.forks.filter(forkStill)), alt = pick(f.alt);
+    // 想的是真正另一条路：「要是当年选了还没想好，再处处看」不算
+    const f = pick(S.forks.filter(forkStill)), real = f.alt.filter(x => !/再说|再处处看/.test(x)), alt = pick(real.length ? real : f.alt);
     return `有时会想起${f.a}岁那年的「${f.title}」。要是当年选了「${alt}」，现在会在哪里、过着什么样的日子？`;
   } },
 
