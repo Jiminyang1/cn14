@@ -56,7 +56,7 @@ export function BirthCert() {
           <Cell k="家境" v={<><span className="dots">{dots(S.q)}</span> {QW[S.q - 1]}</>} />
           <Cell k={<>家庭人均可支配收入<Ib k="famQuint" /></>} v={`约${wan(famIncome())}/年`} />
           <Cell k="兄弟姐妹" v={sib} />
-          <Cell k="母亲" v={`${f.mom.age}岁 · ${f.mom.job}`} /><Cell k="父亲" v={`${f.dad.age}岁 · ${f.dad.job}`} /><Cell k="成长" v={grow} />
+          <Cell k="母亲" v={`${f.mom.name ? f.mom.name + ' · ' : ''}${f.mom.age}岁 · ${f.mom.job}`} /><Cell k="父亲" v={`${f.dad.name ? f.dad.name + ' · ' : ''}${f.dad.age}岁 · ${f.dad.job}`} /><Cell k="成长" v={grow} />
           <Cell k={<>预期寿命<Ib k="le" /></>} v={le.toFixed(1) + '岁'} />
           <Cell k={<>5岁前离世的概率<Ib k="u5" /></>} v={((1 - lt.l[5]) * 100).toFixed(2) + '%'} />
           <Cell k={p.n + '大专及以上人口'} v={p.eduHi ? (p.eduHi * 100).toFixed(1) + '%' : '—'} />

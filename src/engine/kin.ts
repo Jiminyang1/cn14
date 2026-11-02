@@ -14,7 +14,7 @@ import { parentsWord } from './parents';
 import { wan } from './format';
 
 declare module './types' {
-  interface Kid { help?: number } // 孩子结婚时家里帮了多少，孩子一直记着：和你亲疏的目标值高低多少（actions.ts 的 closeYear）
+  interface Kid { help?: number; hk?: 'house' | 'car' } // 孩子结婚时家里帮了多少，孩子一直记着：和你亲疏的目标值高低多少（actions.ts 的 closeYear）；hk：帮的是婚房首付还是陪嫁的车
 }
 
 // ===== 拆迁 =====
@@ -57,7 +57,9 @@ export function demolish(k: string) {
     S.flags.demolSwap = S.age + DEMOL_K.swapWait;
     demolDoc('产权调换 · 安置房一套');
     eff({ h: 2 });
-    return { x: 1, t: `${old}拆迁了。${parentsWord() || '家里'}选了产权调换：等安置房建好，换一套新楼房。这几年先在外面租房住，按月领临时安置费。`, k: 'good' as const };
+    // 爸妈已经和你住在一起（接来同住、回老家照顾）：不用另外租房过渡
+    const wait = S.flags.parWithMe ? `这几年${parentsWord()}跟着你住，按月领临时安置费。` : '这几年先在外面租房住，按月领临时安置费。';
+    return { x: 1, t: `${old}拆迁了。${parentsWord() || '家里'}选了产权调换：等安置房建好，换一套新楼房。${wait}`, k: 'good' as const };
   }
   const { total, mine } = demolCash(1);
   demolDoc(`货币补偿 ${wan(total)}`);
@@ -78,8 +80,8 @@ export function kidHomeCost(k: Kid) {
 }
 // 帮没帮，孩子一直记着（亲疏的目标值）：首付全包 +12、出一部分 +6；儿子的婚房一分没出 −10，女儿没另外陪嫁 −4（估计）
 export const KID_HELP = { all: 12, part: 6, noneSon: -10, noneDau: -4 };
-export function marryKid(k: Kid, spend: number, help = 0) {
-  k.wed = 0; k.married = 1; k.help = help;
+export function marryKid(k: Kid, spend: number, help = 0, hk?: 'house' | 'car') {
+  k.wed = 0; k.married = 1; k.help = help; if (hk) k.hk = hk;
   k.close = Math.max(0, Math.min(100, (k.close ?? 70) + help)); // 当下就看得出来
   eff({ money: -spend });
 }
@@ -132,7 +134,8 @@ export function kinYear() {
   if (a >= 1 && a < 18 && demolDue()) out(demolish(chance(0.6) ? 'cash' : 'swap'));
   if (F.demolSwap === a) {
     F.demolSwap = null;
-    log(famLiving() ? `安置房交房了。${parentsWord()}搬进了新楼，第一次住上了有电梯的房子。` : '安置房交房了，可是爸妈没能等到住进去。', famLiving() ? 'good' : 'loss');
+    const w = parentsWord();
+    log(!famLiving() ? '安置房交房了，可是爸妈没能等到住进去。' : F.parWithMe ? `安置房交房了。${w}跟着你住惯了，新房子先空着，过年才回去住几天，坐一回电梯。` : `安置房交房了。${w}搬进了新楼，第一次住上了有电梯的房子。`, famLiving() ? 'good' : 'loss');
   }
   if (F.demolHold != null && a === F.demolHold + 1) {
     F.demolHold = null;

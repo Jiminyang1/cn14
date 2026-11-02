@@ -132,7 +132,7 @@ function Group({ n, meta, children }: { n: string; meta?: string; children: Reac
 }
 function ParentP({ who }: { who: 'mom' | 'dad' }) {
   const p = S.fam[who], male = who === 'dad', ret = parentRetired(p, male);
-  return <Person rel={male ? '父亲' : '母亲'} age={p.age} facts={[ret ? '退休了' : p.job, parentWhere(p, ret)]} close={S.age >= 18 && S.indep ? kin(parClose()) : undefined}
+  return <Person rel={male ? '父亲' : '母亲'} name={p.name} age={p.age} facts={[ret ? '退休了' : p.job, parentWhere(p, ret)]} close={S.age >= 18 && S.indep ? kin(parClose()) : undefined}
     who={{ sex: male ? 'M' : 'F', age: p.age, id: who + S.seed }} />;
 }
 const SIB_SEX: Record<string, 'M' | 'F'> = { 哥哥: 'M', 弟弟: 'M', 姐姐: 'F', 妹妹: 'F' };
@@ -147,7 +147,7 @@ export function People() {
   for (const who of ['dad', 'mom'] as const) {
     const p = f[who], male = who === 'dad', w: Who = { sex: male ? 'M' : 'F', age: p.age, id: who + S.seed };
     if (p.alive) home.push(<ParentP key={who} who={who} />);
-    else gone.push(<Person key={who} rel={male ? '父亲' : '母亲'} age={'享年' + p.age} facts={[youThen(p.diedAt)]} gone who={w} />);
+    else gone.push(<Person key={who} rel={male ? '父亲' : '母亲'} name={p.name} age={'享年' + p.age} facts={[youThen(p.diedAt)]} gone who={w} />);
   }
   f.sibs.forEach((x, i) => {
     const w = { sex: x.sex || SIB_SEX[x.rel] || 'M', age: x.age, id: 'sib' + i + S.seed };

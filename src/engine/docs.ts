@@ -96,7 +96,7 @@ export function birthDoc() {
   const grow = F.lb === 'both' ? `留守，由${F.carer}带大` : F.lb ? '一方父母外出打工' : F.mig ? '随父母在外地' : '和父母在一起';
   addDoc('birth', '出生登记表', [['姓名', S.name], ['性别', S.sex === 'M' ? '男' : '女'], ['民族', S.eth], ['出生日期', `${S.birthYear}年${S.birthMonth}月`],
     ['出生地', placeName()], ['出生地点', birthPlace()], ['户籍', S.rural ? '农村' : '城镇'],
-    ['母亲', `${f.mom.age}岁 · ${f.mom.job}`], ['父亲', `${f.dad.age}岁 · ${f.dad.job}`], ['家境', String(S.q)], ['成长', grow]]);
+    ['母亲', `${f.mom.name ? f.mom.name + ' · ' : ''}${f.mom.age}岁 · ${f.mom.job}`], ['父亲', `${f.dad.name ? f.dad.name + ' · ' : ''}${f.dad.age}岁 · ${f.dad.job}`], ['家境', String(S.q)], ['成长', grow]]);
 }
 // 家长意见：爸妈都在外打工的，是照看的老人写的
 export const parentReply = () => S.flags.lb === 'both' ? '晓得了。' : of('reply', ['知道了。', '已阅，会督促孩子改正。', '孩子在家也坐不住，辛苦老师了。', '谢谢老师。']);

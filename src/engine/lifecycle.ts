@@ -49,7 +49,7 @@ export function birth(seed, opts: { year?: number; headless?: boolean } = {}) {
   const L = cityLoc(p.id);
   if (S.rural) L.kind = 'rural';
   S.loc = L; S.home = { ...L }; S.places = [L.city];
-  const nm = makeName(S.sex, eth);
+  const nm = makeName(S.sex, eth, undefined, S.birthYear);
   S.name = nm.full; S.surname = nm.sur;
 
   // 父母：和你本人同一套「学历 → 职业 → 工资」逻辑生成；家境由他们的收入反推（js/parents.js）
@@ -62,6 +62,10 @@ export function birth(seed, opts: { year?: number; headless?: boolean } = {}) {
     dad: makeParent('M', Math.round(clamp(momAge + gauss(2.5, 2.5), 20, 55)), S.rural, p.id),
     sibs: [], partner: null, married: false, kids: [], dating: null,
   };
+  // 爸妈的名字：按他们自己的出生年代起（九十年代、八十年代的名字），爸爸和你同姓。用在出生登记表、人际关系上
+  const F0 = S.fam;
+  F0.dad.name = makeName('M', eth, S.surname || undefined, S.birthYear - F0.dad.age, [S.name]).full;
+  F0.mom.name = makeName('F', eth, undefined, S.birthYear - F0.mom.age, [S.name]).full;
   S.indep = false;
   S.famMoney = 0; // 出生后在 planYear 之前设置
   const sexes = olderSibSexes(S.order - 1);

@@ -317,7 +317,7 @@ export const EVENTS = [
   { id: 'smoke', a: [15, 40], once: 1, w: () => S.sex === 'M' ? 1.6 : 0.1, run: () => { S.flags.smoke = 1; eff({ hl: -3 }); return { t: S.age < 18 ? '和几个同学躲在厕所里学会了抽烟。' : S.age < 22 ? '开始抽烟了。宿舍里的人都抽，你也跟着抽上了。' : '开始抽烟了。一开始是应酬时别人递过来的。', f: '中国成年男性的吸烟率远高于女性' }; } },
   // 戒烟：玩家在「行动」里自己去戒（plans/health.ts）；自动的人生（无界面、自动抉择）才自己发生
   { id: 'quitSmoke', a: [30, 75], once: 1, w: 0.8, c: () => !!S.flags.smoke && (S.headless || !!S.auto), run: () => { S.flags.smoke = 0; eff({ hl: 3 }); return { t: '戒烟了。试了好几次，这次终于成功。', k: 'good' }; } },
-  { id: 'drink', a: [22, 55], gap: 4, max: 4, w:() => ['sales', 'boss', 'civil'].includes(S.job) ? 2 : 0.3, run: () => { eff({ hl: -2 }); return vary('drink', ['饭局上被一轮轮敬酒，喝到吐。', '酒桌上领导说「感情深，一口闷」。你闷了，第二天头疼了一整天。', '陪客户喝到半夜，打车回家，在楼下坐了半个小时才上楼。', '体检说你有脂肪肝。你看着报告，想起这几年喝过的酒。']); } },
+  { id: 'drink', a: [22, 55], gap: 4, max: 4, c: () => office(), w: () => ['sales', 'boss', 'civil'].includes(S.job) ? 2 : 0.3, run: () => { eff({ hl: -2 }); return vary('drink', ['饭局上被一轮轮敬酒，喝到吐。', '酒桌上领导说「感情深，一口闷」。你闷了，第二天头疼了一整天。', '陪客户喝到半夜，打车回家，在楼下坐了半个小时才上楼。', '体检说你有脂肪肝。你看着报告，想起这几年喝过的酒。']); } },
   // 低落：会反复来，第二回起写「又」——认得出它来了，还是不知道跟谁说
   { id: 'low', a: [14, 70], gap: 6, max: 4, w: () => S.st.h < 40 ? 2 : 0.15, run: () => {
     eff({ h: -3 }); const first = evTimes('low') === 1;
@@ -410,7 +410,8 @@ export const EVENTS = [
     const ta = k.sex === 'M' ? '他' : '她';
     if (k.help > 0) {
       eff({ h: 3 });
-      return { t: vary('kidHelpGood', [`你住院那几天，${k.name}请了假，在病床边守了两个星期。护士说你家孩子真孝顺。当年那套婚房的首付，${ta}一直记着。`, `${k.name}把你接过去住了一个冬天。孙辈的房间腾给了你，${ta}说：「这房子当年也有你们的一份。」`]), k: 'good' };
+      if (k.hk !== 'house') return { t: vary('kidHelpCar', [`你住院那几天，${k.name}请了假，在病床边守了两个星期。护士说你家孩子真孝顺。`, `${k.name}开着当年陪嫁的那辆车来接你去家里过年。车已经旧了，${ta}一直没舍得换。`]), k: 'good' };
+      return { t: vary('kidHelpGood', [`你住院那几天，${k.name}请了假，在病床边守了两个星期。护士说你家孩子真孝顺。当年那套婚房的首付，${ta}一直记着。`, S.flags.oldLive === 'kid' ? `你住进${k.name}家的那间屋，朝南，是孙辈腾出来的。${ta}说：「这房子当年也有你们的一份。」` : `${k.name}把你接过去住了一个冬天。孙辈的房间腾给了你，${ta}说：「这房子当年也有你们的一份。」`]), k: 'good' }; // 已经跟着孩子住的，不是「接过去住了一个冬天」
     }
     eff({ h: -3 });
     return { t: vary('kidHelpSore', [`${k.name}很少回来，逢年过节打个电话，说两句就挂了。有一回喝多了，${ta}说起结婚那年，家里一分钱没帮上。`, `你生病住院，${k.name}来看了一次，坐了半个小时就走了。你想起${ta}结婚那年，你说的那句「房子你们自己想办法」。`]), k: 'bad' };
@@ -431,11 +432,30 @@ export const EVENTS = [
   { id: 'hero', big: 1, a: [16, 65], once: 1, mo: [6, 7, 8], w: 0.04, run: () => { eff({ so: 8, h: 6, hl: -2 }); return { t: `在河边跳下去，救起了一个落水的孩子。本地新闻播了你的名字，${isWorking() ? '单位给你发了一面锦旗' : '居委会给你送了一面锦旗'}。孩子的家长每年过年都来看你。`, k: 'good' }; } },
   { id: 'viral', big: 1, a: [18, 55], once: 1, w: 0.05, run: () => { eff({ h: 5, so: 4 }); return { t: `随手拍的一段视频火了，一夜之间涨了二十多万粉丝，评论区里全是陌生人。一个月以后，热度就过去了，你还是你。`, k: 'good' }; } },
   { id: 'crash', big: 1, a: [18, 80], once: 1, w: 0.05, run: () => { eff({ hl: -18, h: -8, money: -placeInc() * 0.3 }); return { t: `过马路的时候被一辆闯红灯的车撞了，在医院躺了三个月。出院那天，你走得很慢，觉得外面的阳光特别刺眼。`, k: 'bad' }; } },
+  // 少见的大事过了几年还会被提起（AGENTS.md「回响」）：救起的孩子长大了、中过奖的名声、火过的视频、车祸留下的腿疼
+  { id: 'heroBack', a: [26, 90], once: 1, w: 4, c: () => S.done.hero != null && S.age - S.done.hero >= 10, run: () => {
+    const t = ri(0, 1) ? '他' : '她'; eff({ h: 5, so: 2 });
+    return { t: `当年你从河里救上来的那个孩子考上了大学。${t}拿着录取通知书来家里，给你鞠了一躬。你都快认不出来了，那年${t}才那么一点高。`, k: 'good' };
+  } },
+  { id: 'lotteryBack', a: [28, 90], once: 1, w: 3, c: () => S.done.lottery != null && S.age - S.done.lottery >= 3, run: () => {
+    eff({ so: -2 });
+    return '中彩票那件事，亲戚们到现在还会提起。谁家要借钱，第一个电话都打给你。';
+  } },
+  { id: 'viralBack', a: [24, 80], once: 1, w: 3, c: () => S.done.viral != null && S.age - S.done.viral >= 6, run: () => {
+    eff({ h: 2 });
+    return '有人在网上翻出了你当年火过的那段视频，配上字幕又转了一圈。你点开看了看，那时候的自己真年轻。';
+  } },
+  { id: 'crashBack', a: [20, 100], once: 1, w: 3, c: () => S.done.crash != null && S.age - S.done.crash >= 2, run: () => {
+    eff({ hl: -1 });
+    return '每到阴雨天，当年被车撞过的那条腿就隐隐作痛。过马路的时候，你总要左右看两遍。';
+  } },
   { id: 'star', a: [25, 60], once: 1, w: 0.05, c: () => S.edu >= 1, run: () => { eff({ h: 2 }); return `电视上出现了一张熟悉的脸：初中坐在你后排的那个同学，现在成了演员。你跟身边的人说「我认识他」，没人信。`; } },
   // ---------- 回响：前面出现过的人和选择（content/echoes.ts） ----------
   ...ECHO_EVENTS,
   ...LATE_EVENTS, // 晚年的回响（content/late.ts）
 ];
+// 坐办公室的工作：出差、饭局、领导、客户、方案、工位。务农、打工、开店、跑外卖的没有这些（原来回老家种地以后照样「项目拿了年度奖」「被客户投诉」）
+function office() { return isWorking() && !JOBS[S.job].blue; }
 // 过年的状态事件每个月（1 月、2 月）的概率
 const LB_SPRING_PM = 0.18, URGE_PM = 0.5, SPRING_PM = 0.25;
 // 农忙的活（按公历月份）

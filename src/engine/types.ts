@@ -42,6 +42,7 @@ export interface Stats4 { hl: number; h: number; kn: number; so: number }
 
 export interface Parent {
   sex: Sex; age: number; edu: number; alive: boolean; startAge: number;
+  name?: string;             // 名字（出生时起，按父母自己的出生年代）
   jk: string; job: string;   // 职业代码、显示名
   k: number;                 // 个人收入系数
   wloc?: Loc;                // 外出打工的城市
