@@ -390,10 +390,12 @@ export const KID_DEC = {
   kidTongue: {
     build: () => {
       const lang = tongue(); if (!lang) return null;
-      const g = S.flags.lb === 'both' && S.flags.carer ? S.flags.carer : homeRural() ? '奶奶' : '外婆', minor = !!LANG[S.eth];
+      const lb2 = S.flags.lb === 'both' && !!S.flags.carer, g = lb2 ? S.flags.carer : homeRural() ? '奶奶' : '外婆', minor = !!LANG[S.eth];
+      // 老人在哪：留守的、和老人住在一起的就在家里；跟着爸妈在外地的，放假回老家才见得到
+      const where = lb2 || S.fam.gp ? '回到家' : S.flags.mig && S.loc.city !== S.home.city ? '放假回老家' : `周末去${g}家`;
       return {
         title: '两种话',
-        body: minor ? `学校里上课、下课都说普通话。回到家，${g}只会说${lang}，${ta(g)}跟你说话，你常常用普通话回。` : `学校里要说普通话，课间说${lang}会被班干部记名字。回到家，${g}一句普通话也不会说。`,
+        body: minor ? `学校里上课、下课都说普通话。${where}，${g}只会说${lang}，${ta(g)}跟你说话，你常常用普通话回。` : `学校里要说普通话，课间说${lang}会被班干部记名字。${where}，${g}一句普通话也不会说。`,
         choices: [
           { k: 'both', label: `回家跟${g}说${lang}`, sub: `两种话都会说（人际↑） 作文里老冒出${lang}的说法`, w: minor ? 2 : 1.2, tilt: { a: 0.3, e: 0.2 } },
           { k: 'pth', label: '在家也说普通话', sub: `作文写得顺（学识↑） ${g}的话慢慢听不太懂了`, w: 1.2, tilt: { c: 0.3, a: -0.2 } },
