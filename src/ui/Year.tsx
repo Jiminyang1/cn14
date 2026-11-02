@@ -198,7 +198,7 @@ function ActPage({ g, title }: { g: string; title: string }) {
 }
 
 // ===== 理财：钱放在哪（持续的计划）+ 现在放了多少、今年赚了多少；理财类的一次性行动也放这里 =====
-const RATE: Record<string, string> = { bank: '一年约 1.5%', wealth: '一年约 2%–3%', fund: '跟着股市涨跌' };
+const RATE: Record<string, string> = { bank: '一年约 1%', wealth: '一年约 2%', fund: '跟着股市涨跌' };
 const RULE: Record<string, string> = { bank: '随用随取', wealth: '留半年生活费，其余一半', fund: '留半年生活费，其余三成' };
 function MoneyPage() {
   const P = PLANS.invest, cur = planOf('invest'), I = S.inv;

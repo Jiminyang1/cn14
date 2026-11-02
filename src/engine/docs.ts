@@ -145,10 +145,10 @@ export function divorceDoc(p: Partner, kids: string[]) {
   addDoc('divorce', '离婚证', [['对方', p.name], ['登记日期', ym()], ['字号', `L${digits('lz', 4)} ${calYear()} ${digits('lz' + calYear(), 6)}`], ['婚姻', yrs ? `${yrs} 年` : '不到一年'], ['孩子', kids.join('、')]]);
   markDoc('marry', `${calYear()}.${calMonth()} 离婚`, 'gray', true);
 }
-export function houseDoc(L: Loc, price: number, parts: { kind: string; bal: number; years: number }[]) {
+export function houseDoc(L: Loc, price: number, parts: { kind: string; bal: number; years: number }[], m2 = 90) {
   const p = S.fam.married && S.fam.partner && S.fam.partner.alive ? S.fam.partner : null;
   addDoc('house', '不动产权证书', [['权利人', p ? `${S.name}、${p.name}` : S.name], ['共有情况', p ? '共同共有' : '单独所有'], ['坐落', `${L.city} · ${estate()}`],
-    ['用途', '住宅'], ['面积', `${(86 + dn('area' + calYear(), 80) / 10).toFixed(1)} ㎡`], ['价格', wan(price)],
+    ['用途', '住宅'], ['面积', `${(m2 - 4 + dn('area' + calYear(), 80) / 10).toFixed(1)} ㎡`], ['价格', wan(price)],
     ['贷款', parts.length ? parts.map(x => `${x.kind === 'hpf' ? '公积金' : '商贷'}${wan(x.bal)}`).join(' + ') + ` · ${parts[0].years} 年` : '全款']]);
   if (parts.length) markDoc('house', '抵押', 'red');
 }

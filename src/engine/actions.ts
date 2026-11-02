@@ -16,6 +16,7 @@ import { JOBS, RAISE, isWorking, raise } from './career';
 import { slotW } from './focus';
 import { nowM } from './calendar';
 import { liquidBalance } from './accounts';
+import { wan } from './format';
 
 declare module './types' {
   interface Life {
@@ -73,6 +74,11 @@ export interface Act {
   no?: () => string; self?: boolean; big?: boolean; auto?: () => boolean;
 }
 const inc = () => placeInc();
+// 养车（油钱、保险、停车、保养）：每年约当地人均可支配收入的两成（估计：一般城市一年一万上下，大城市停车贵、一年两万多）。
+// 75 岁以后不再开车。每月从余钱里出，记进生活开销（finance.ts 的 moneyMonth）；any：不管现在有没有车（买车之前的行动单上写）
+// 车开到 CAR_SCRAP 年还没换的，送去报废（以后想开车得再买一辆）
+export const CAR_UPKEEP = 0.2, CAR_LIFE = 10, CAR_STOP = 75, CAR_SCRAP = 20;
+export const carUpkeepY = (any = false) => (any || S.flags.car != null) && S.age < CAR_STOP && S.indep ? Math.round(placeInc() * CAR_UPKEEP / 100) * 100 : 0;
 /** 路费：离老家越远越贵（同省便宜，跨省贵），按当地收入算（估计） */
 const tripCost = () => Math.round(inc() * (S.loc.p === S.home.p ? 0.01 : 0.03) / 100) * 100;
 const people = () => 1 + Number(!!(S.fam.married && S.fam.partner?.alive)) + kidsAlive().filter(k => k.age < 18).length;
@@ -161,9 +167,20 @@ export const ACTS: Record<string, Act> = {
   },
   car: {
     n: '买车', g: 'life', max: 1, d: () => '买一辆车',
-    cost: () => Math.round(inc() * 1.0 / 1e3) * 1e3, ok: () => workingAdult() && !S.flags.car && S.age <= 65,
-    fx: () => ['幸福 +5'],
+    cost: () => Math.round(inc() * 1.0 / 1e3) * 1e3, ok: () => workingAdult() && S.flags.car == null && S.age <= 65,
+    fx: () => [`养车每年约${wan(carUpkeepY(true))}`, '幸福 +5'],
     run: () => { S.flags.car = S.age; eff({ h: 5 }); return farFromParents() ? '买了一辆车。过年终于可以自己开车回家了。' : '买了一辆车，周末终于可以开出去转转了。'; },
+  },
+  // 车开到 CAR_LIFE 年，可以换一辆（自动的人生：手上的钱够买三辆、车开了十二年以上才换）
+  carNew: {
+    n: '换车', g: 'life', max: 1, d: () => `现在这辆车开了${S.age - (S.flags.car ?? S.age)}年`,
+    cost: () => Math.round(inc() * 1.0 / 1e3) * 1e3, ok: () => workingAdult() && S.flags.car != null && S.age - S.flags.car >= CAR_LIFE && S.age <= 70,
+    fx: () => ['幸福 +3'],
+    run: () => {
+      const y = S.age - S.flags.car; S.flags.car = S.age; eff({ h: 3 });
+      return vary('actCarNew', [`那辆车开了${y}年，修车铺的师傅都劝你换了。换了一辆新的，旧车卖了不到一万块。`, `换了一辆车。旧车开了${y}年，交出钥匙的时候，你拍了拍方向盘。`]);
+    },
+    auto: () => S.age - S.flags.car >= 12 && liquidBalance() > ACTS.carNew.cost() * 3,
   },
   renovate: {
     n: '装修房子', g: 'life', max: 1, gap: 10, d: () => `把${S.house?.city}的房子翻新一遍`,
@@ -253,5 +270,9 @@ export function autoActs() {
 /** 生日那个月：亲疏变化，自动的人生做这一年的行动 */
 export function actsYear() {
   closeYear();
+  if (S.flags.car != null && S.age - S.flags.car >= CAR_SCRAP) {
+    S.flags.car = undefined;
+    if (S.indep && S.age < CAR_STOP) log('那辆车开了二十年，送去报废了。', 'ev');
+  }
   if (S.headless || S.auto) autoActs();
 }

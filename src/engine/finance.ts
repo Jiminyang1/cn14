@@ -6,7 +6,7 @@ import { PBY } from './data';
 import { S } from './state';
 import { clamp, gauss } from './rng';
 import { familyMoneyMonth } from './household';
-import { HPF_JOB, houseMonth, hpfMonth, loanMonth, plusMonth, rentDraw } from './housing';
+import { HPF_JOB, houseMonth, hpfMonth, loanMonth, loanPayY, plusMonth, rentDraw, rentY } from './housing';
 import { log, noteMoney, nth, nthOf } from './journal';
 import { NAT_URBAN_INC, placeCons, placeHp, placeInc, placeLive, wageBase } from './place';
 import { wan } from './format';
@@ -15,8 +15,11 @@ import { turnsMonth } from './turns';
 import { partnerLoc } from './romance';
 import { supportMonth } from './family';
 import { dedOf, netOf, penBase, type DedRow, type NetPay } from './tax';
-import type { Partner } from './types';
-import { changeMoney, repayDebt } from './accounts';
+import type { Kid, Partner } from './types';
+import { changeMoney, liquidBalance, repayDebt } from './accounts';
+import { SCHOOL_COST, STU_LOAN_CAP } from './household';
+import { nowM } from './calendar';
+import { carUpkeepY } from './actions';
 import { familySize, floorCost, incUnits, LIVE_MID, liveX, livingCost, POOR_LONG, poorStep, styleOf, tierOf } from './budget';
 import { invBal } from './plans/invest';
 import { dibaoMonth, frugalEnd, frugalK, kidAdvMonth, kidSupportY, tightMonth } from './tight';
@@ -34,6 +37,7 @@ declare module './types' {
     liveX?: number; // 这个月每人实际花的钱是当地的几倍（budget.ts 的 liveX）
     tierSaid?: number; tierSaidA?: number; // 时间线上一次写的是哪一档、几岁写的
   }
+  interface Kid { uni?: number; uniLoan?: number } // 上大学到出生后第几个月为止（uniMonth）；办过助学贷款
 }
 // 档位变了，时间线上写一句
 // 一辈子起起落落好几回：同一档第二回到，写「又」；每档的说法用完了就不再写（档位照变，见 journal.ts 的 nthOf）
@@ -68,7 +72,8 @@ export function goIndep() {
   if (S.stuDebt > 0) { S.debt = (S.debt || 0) + S.stuDebt; log(`开始工作时，身上还背着${wan(S.stuDebt)}的助学贷款。`, 'ev'); S.stuDebt = 0; }
 }
 export const REL_REF = 0.84;
-const SAVE_INT_M = fpow(1.015, 1 / MONTHS), DEBT_INT_M = fpow(1.04, 1 / MONTHS);
+// 存款按年 1%：活期几乎没有利息，一年定期约 1%（2025 年）。钱不随年份涨（都是今天的钱），利息不能再高：物价也在涨，多出来的利息就是白赚的
+const SAVE_INT_M = fpow(1.01, 1 / MONTHS), DEBT_INT_M = fpow(1.04, 1 / MONTHS);
 
 // ===== 每个月月底 =====
 /** 钱：你自己和父母家的收支、房贷、公积金，每月结算一个月的量。
@@ -77,6 +82,8 @@ export function moneyMonth(m: number) {
   const opening = S.statement?.closing ?? S.money;
   // 持续的计划（plans.ts）这个月花的钱在 moneyMonth 之前扣，单独记一行，不算进「其他」
   const plans = S.planSpend || 0; S.planSpend = 0;
+  // 孩子上大学的学费和生活费在开学那个月交，记在账单的「其他」里（年终小结写明是谁的）
+  if (S.indep && S.age >= 15) uniMonth(m);
   const events = S.money - opening + plans;
   const beforeFamily = S.money;
   familyMoneyMonth(m);
@@ -120,9 +127,15 @@ export function moneyMonth(m: number) {
   const sup = supportMonth(); if (sup) { changeMoney(sup); transfers += sup; }
   // 生活开销（budget.ts）：收入每年过生日那个月看一次，刚独立的当月就看；家里几口人按这个月的算
   const size = mySize();
+  // 住养老院：费用里包了吃住，不再另付生活开销。房租（或养老院的费用）这个月要付多少
+  const inCare = S.flags.oldLive === 'home';
+  const ownHere = S.house && S.house.city === S.loc.city;
+  const rentDue = inCare ? careFeeY() / MONTHS
+    : !ownHere && S.loc.kind !== 'rural' && S.flags.oldLive !== 'kid' && !S.flags.grandHelp ? rentY(H.hp, size > 1) / MONTHS : 0;
   if (S.incQ == null || m === 0) {
-    // 存款也算理财和基金里的钱（plans/invest.ts）：钱挪进去不该让日子突然变紧
-    S.incQ = incUnits(hh, S.money + invBal(), H.inc, S.incQ);
+    // 日子按月供、房租交完剩下的钱过（「每个月一发工资，先把房贷还上，剩下的才是自己的」）：背着房贷的人家吃穿上省一些，
+    // 不然收入一少（退休、失业）房贷就断。存款也算理财和基金里的钱（plans/invest.ts）：钱挪进去不该让日子突然变紧
+    S.incQ = incUnits(Math.max(0, hh - loanPayY() / MONTHS - rentDue), S.money + invBal(), H.inc, S.incQ);
     const t = tierOf(livingCost(S.incQ, H.live, size, styleOf()), H.live, size);
     // 时间线只在日子真的变了的时候写：和上一次写的那档不一样，并且离上一次写已经三年以上（收入一年好一年坏、档位来回跳的不写）
     const said = S.tierSaid ?? S.tier;
@@ -131,16 +144,12 @@ export function moneyMonth(m: number) {
     } else if (said == null) S.tierSaid = t;
     S.tier = t;
   }
-  // 住养老院：费用里包了吃住，不再另付生活开销。节衣缩食的（tight.ts）：欠款还清以前，必要的那部分少花一些
-  const inCare = S.flags.oldLive === 'home';
+  // 节衣缩食的（tight.ts）：欠款还清以前，必要的那部分少花一些
   // 照计划要花多少：收入、几口人，加上玩家的生活方式（plans/style.ts）
   const full = inCare ? 0 : livingCost(S.incQ, H.live, size, styleOf());
   const basic = Math.min(full, floorCost(H.live, size)) * frugalK();
   const basicPaid = Math.min(S.money, basic);
   S.money -= basicPaid;
-  const ownHere = S.house && S.house.city === S.loc.city;
-  const rentDue = inCare ? careFeeY() / MONTHS
-    : !ownHere && S.loc.kind !== 'rural' && S.flags.oldLive !== 'kid' && !S.flags.grandHelp ? H.hp * 45 * 0.018 * 0.6 / MONTHS : 0;
   const rentHpf = rentDraw(rentDue);
   changeMoney(rentHpf); transfers += rentHpf;
   const rent = Math.min(S.money, rentDue);
@@ -152,12 +161,15 @@ export function moneyMonth(m: number) {
   const reserve = basic + rentDue;
   const debtRepaid = repayDebt(Math.max(0, S.money - reserve));
   // 档位里必要以外的部分，加上候鸟过冬这类晚年的开销（turns.ts）：只从余钱里出
+  // 养车（油钱、保险、停车、保养）也只从余钱里出，记进生活开销，但不算日子过得好坏（档位、增减益只看吃穿用度）
+  const car = Math.min(carUpkeepY() / MONTHS, Math.max(0, S.money - reserve));
+  S.money -= car;
   const extra = Math.min(full - Math.min(full, basic) + lateLife.cost, Math.max(0, S.money - reserve));
   S.money -= extra;
-  const living = basicPaid + extra;
+  const living = basicPaid + extra + car;
   // 这个月实际过的是哪一档：钱不够、只付得起底线的，就是拮据（住养老院的按计划的算）
-  const tierNow = inCare ? S.tier : tierOf(living, H.live, size);
-  S.liveX = inCare ? LIVE_MID : liveX(living, H.live, size); // 过得好坏的增减益看它（budget.ts 的 liveFx）
+  const tierNow = inCare ? S.tier : tierOf(living - car, H.live, size);
+  S.liveX = inCare ? LIVE_MID : liveX(living - car, H.live, size); // 过得好坏的增减益看它（budget.ts 的 liveFx）
   S.poorM = poorStep(S.poorM, tierNow);
   if (S.poorM === POOR_LONG) { const t = nthOf('poorLong', ['好几年了，日子一直紧巴巴的。人也跟着憔悴了。', '又是好几年紧巴巴的日子。镜子里的人，看着比实际年纪老。']); if (t) log(t, 'bad'); }
   const depositInterest = S.money * (SAVE_INT_M - 1);
@@ -178,14 +190,45 @@ export function moneyMonth(m: number) {
   totals.months++; totals.income += hh; totals.spending += living + rent + plans;
   totals.mortgage += mortgage.cash; totals.debtRepaid += debtRepaid;
   S.relInc = clamp((hh * MONTHS / (f.married ? 1.6 : 1) / (P * REL_REF) - 1) * 6, -10, 10);
-  if (S.money > S.stats.maxMoney) S.stats.maxMoney = S.money;
+  // 存款最多的时候（结局页、标签「千万家财」）：现金加上理财和基金，都是攒下的钱（只看现金的话，钱多的人一半放在理财里，看着少了一半）
+  const saved = S.money + invBal();
+  if (saved > S.stats.maxMoney) S.stats.maxMoney = saved;
   tightMonth(S.statement.shortfall, previous?.debt ?? 0);
   frugalEnd();
 }
-/** 你的小家算几个人（budget.ts 的 familySize）：你、配偶、还在上学年纪、跟着你的孩子 */
+/** 你的小家算几个人（budget.ts 的 familySize）：你、配偶、还在上学年纪、跟着你的孩子。
+ *  跟着对方的孩子不算你家的人口；在外地上大学的孩子住在学校，学费生活费另交（uniMonth），也不算 */
 export function mySize() {
   const f = S.fam, mate = f.married && f.partner && f.partner.alive;
-  return familySize(mate ? 2 : 1, f.kids.filter(child => child.alive && child.age < 22 && !child.ex).map(child => child.age)); // 跟着对方的孩子不算你家的人口
+  return familySize(mate ? 2 : 1, f.kids.filter(child => child.alive && child.age < 22 && !child.ex && !kidAtUni(child)).map(child => child.age));
+}
+// ===== 孩子上大学 =====
+// 孩子高考考上本科、大专（family.ts 的 kidsMonth 在 6 月记下 k.path），那年 9 月起每年开学交一学年的学费和生活费，本科四年、大专三年。
+// 学费加最省的生活费和你自己上学时家里交的一样（household.ts 的 SCHOOL_COST）；生活费跟着家里的日子走，
+// 家里每人花的钱是一般人家的几倍，就多给几倍（0.8–2.5 倍，估计）：普通人家一年两万上下，宽裕的人家四五万。
+// 手上的钱不够的，不够的部分孩子去办助学贷款（每年不超过上限，算孩子的），再不够的你去借
+export const UNI_YEARS: Record<string, number> = { 本科: 4, 大专: 3 };
+const uniLv = (k: Kid) => !k.path ? null : k.path.includes('本科') ? '本科' : k.path.includes('大专') ? '大专' : null;
+/** 这个孩子正在上大学（学费生活费由你交） */
+export const kidAtUni = (k: Kid) => k.uni != null && nowM() < k.uni;
+/** 这一学年的学费和生活费 */
+export const uniFee = (lv: string) => Math.round(SCHOOL_COST[lv] * clamp((S.liveX ?? LIVE_MID) / LIVE_MID, 0.8, 2.5) / 100) * 100;
+function uniMonth(m: number) {
+  if (calMonth(m) !== 9) return;
+  for (const k of S.fam.kids) {
+    const lv = uniLv(k);
+    if (!k.alive || k.ex || !lv) continue;
+    const first = k.uni == null;
+    if (first) { if (k.age > 19) continue; k.uni = nowM() + UNI_YEARS[lv] * MONTHS; }
+    if (!kidAtUni(k)) continue;
+    const fee = uniFee(lv), cash = Math.max(0, liquidBalance());
+    const loan = Math.min(Math.max(0, fee - cash), STU_LOAN_CAP[lv]);
+    changeMoney(loan - fee);
+    if (first) log(`${k.name}的录取通知书里夹着缴费单。学费加上每个月的生活费，一年要${wan(fee)}。${loan ? `家里一时拿不出这么多，${k.name}办了${wan(loan)}的助学贷款。` : ''}`, 'ev');
+    else if (loan && !k.uniLoan) log(`又到开学交钱的时候，家里手头紧，${k.name}办了${wan(loan)}的助学贷款。`, 'ev');
+    if (loan) k.uniLoan = 1;
+    noteMoney(`${k.name}的学费和生活费`, loan - fee);
+  }
 }
 /** 照生活方式 k（plans/style.ts 的选项）过，这个月要花多少、算哪一档（行动单上给玩家看） */
 export function myLiving(k: string) {

@@ -20,8 +20,8 @@ test('行情按公历年份确定：两次调用一样，真实年份照搬，�
   for (let y = 1990; y < 2200; y++) {
     expect(E.fundRet(y)).toBe(E.fundRet(y));
     expect(E.wealthRet(y)).toBe(E.wealthRet(y));
-    expect(E.wealthRet(y)).toBeGreaterThanOrEqual(0.02);
-    expect(E.wealthRet(y)).toBeLessThanOrEqual(0.03);
+    expect(E.wealthRet(y)).toBeGreaterThanOrEqual(0.016);
+    expect(E.wealthRet(y)).toBeLessThanOrEqual(0.024);
     const m = E.mktYear(y);
     expect(m).toBeGreaterThanOrEqual(2005); expect(m).toBeLessThanOrEqual(2025);
   }
