@@ -3,7 +3,7 @@
 import { DocFolder, DocToast } from './Docs';
 import { memo, useEffect, useRef, useState } from 'react';
 import { FOCUS, PLANS, S, focusMore, calMonth, calYear, carer, focusList, planOpt, plansShown, slotN, type LogEntry, type MonthlyStatement } from '../engine';
-import { SPEEDS, ageK, game } from '../game/controller';
+import { SPEEDS, game } from '../game/controller';
 const SEASON_W = (m: number) => m >= 3 && m <= 5 ? '春' : m >= 6 && m <= 8 ? '夏' : m >= 9 && m <= 11 ? '秋' : '冬';
 import { Modal } from './Modal';
 import { LogPic } from './Photo';
@@ -210,7 +210,7 @@ export function Timeline() {
   return (
     <section className="pg tl-card" data-m="log">
       <div className="sec">
-        <span className="no">四</span><h3>大事记</h3><small>{calYear()}年{calMonth()}月 · {SEASON_W(calMonth())} · 1年≈{Math.round(game.yearSec / ageK(S.age))}秒 · 共 {n} 条</small>
+        <span className="no">四</span><h3>大事记</h3><small>{calYear()}年{calMonth()}月 · {SEASON_W(calMonth())} · 共 {n} 条</small>
       </div>
       <div className="tl-scroll" ref={box} onScroll={event => setScrolled(event.currentTarget.scrollTop > 8)}>
         {years.map(y => { const cur = y.a === S.age && S.phase === 'life'; return <YearGroup key={y.a} a={y.a} items={y.items} bills={y.bills} current={cur} now={cur ? calYear() : 0} initial={initial.current} />; })}

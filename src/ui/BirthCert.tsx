@@ -72,7 +72,7 @@ export function BirthCert() {
           ))}
         </ol>
         <p className="five-c">{contrast}</p>
-        <p className="small muted">活到平均寿命大约需要 {game.pref.len} 分钟（一年约 {Math.round(game.yearSec)} 秒，6 岁以前快一倍）。中途关掉页面会保存在这个浏览器里。</p>
+        <p className="small muted">活到平均寿命大约 {game.pref.len} 分钟。</p>
         <div className="apply-actions"><button className="stamp-btn" onClick={() => game.startLife()}>开始这一生</button></div>
         <div className="seal stamp-in">已登记</div>
       </div>
