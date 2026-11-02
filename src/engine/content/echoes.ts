@@ -37,7 +37,7 @@ const ta = (p: Pal) => p.sex === 'M' ? '他' : '她';
 const BIG_CITIES = ['深圳', '上海', '北京', '杭州', '广州', '成都'];
 const HOME_JOBS = ['进了县城的银行', '回镇上的中学当了老师', '考进了老家的派出所', '在老家开了一家小超市', '进了县城的电厂'];
 const ppl = () => (S.ppl ||= {});
-const person = (sex: Sex): Pal => ({ name: makeName(sex, chance(0.92) ? '汉族' : S.eth).full, sex, at: S.age, close: 60, alive: true });
+const person = (sex: Sex): Pal => ({ name: makeName(sex, chance(0.92) ? '汉族' : S.eth, undefined, S.birthYear).full, sex, at: S.age, close: 60, alive: true });
 const kidPick = (id: string) => S.flags.kid && S.flags.kid[id];
 /** 一辈子在某一项上放了多少格·年（focus.ts 的 S.fy） */
 const fy = (k: string) => (S.fy && S.fy[k]) || 0;
@@ -194,13 +194,16 @@ function bmnLine(r: number): { t: string; who: string } {
   }
   if (r === 6) {
     if (S.flags.grandkids && kid) return { t: pick(['第六个本命年。孙辈画了一张画送你，画上的你系着一条大大的红腰带，比人还宽。', '第六个本命年。小孙子听说「本命年要穿红的」，把自己的红领巾解下来，系在了你的手腕上。']), who: '孙辈' };
+    // 和子女住在一起的，没有「寄来」「回来过年」
+    if (kid && S.flags.oldLive === 'kid') return { t: `第六个本命年。大年三十一早，${kid.name}把一条红腰带放在你枕头边，说是在网上挑了好久。你嘴上说「浪费钱」，当天就系上了。`, who: kid.name };
     if (kid) return { t: pick([`第六个本命年。${kid.name}寄来了红袜子，附了一句：「今年少出门，少操心。」`, `第六个本命年。${kid.name}回来过年，从包里掏出一条红腰带，说是在网上挑了好久。你嘴上说「浪费钱」，当天就系上了。`]), who: kid.name };
     if (p) return { t: `第六个本命年。${p.name}给你系红腰带，手有点抖，系了三次才系好。`, who: p.name };
     return self('第六个本命年。楼下的老邻居送了你一双红袜子，说她自己也有一双。');
   }
   if (r === 7) {
     const kids = kidsAlive().length > 0;
-    return { t: `第七个本命年。老话说「七十三，八十四，阎王不请自己去」。${kids ? pick(['孩子们谁也不提这句话，只是这一年回来得特别勤。', '过年的饭桌上，谁也没提这句话。临走时，孩子在你床头放了一双红袜子。']) : '你自己先把这句话说了出来，笑了一阵。'}`, who: kids ? '孩子' : '自己' };
+    const home = S.flags.oldLive === 'kid'; // 和子女住在一起：没有「回来」「临走」
+    return { t: `第七个本命年。老话说「七十三，八十四，阎王不请自己去」。${kids ? home ? '饭桌上谁也没提这句话。那一年，孩子们下班回家都比平时早。' : pick(['孩子们谁也不提这句话，只是这一年回来得特别勤。', '过年的饭桌上，谁也没提这句话。临走时，孩子在你床头放了一双红袜子。']) : '你自己先把这句话说了出来，笑了一阵。'}`, who: kids ? '孩子' : '自己' };
   }
   const first = had[0] && had[0] !== '自己' ? had[0] : null;
   return { t: `第${'一二三四五六七八九十'[r - 1]}个本命年。${first ? `有人问你还记不记得第一个本命年。你想了很久，说：「是${first}给我系的红绳。」` : '你已经记不清，第一根红绳是谁给系上的了。'}`, who: '自己' };
@@ -228,7 +231,7 @@ export const ECHO_EVENTS: any[] = [
   // 你的婚礼
   { id: 'palWed', a: [20, 60], once: 1, w: 12, c: () => !!pal() && justMarried() && ['farm', 'hotel'].includes(S.fam.partner.wedHow), run: () => {
     const p = pal(), role = p.sex === S.sex ? (S.sex === 'M' ? '伴郎' : '伴娘') : '证婚的朋友';
-    if (p.close >= 45) { p.close += 5; eff({ h: 2, so: 2 }); return `${p.name}特意从${p.city || '老家'}赶回来当你的${role}，敬酒的时候喝得比你还多。`; }
+    if (p.close >= 45) { p.close += 5; eff({ h: 2, so: 2 }); return `${p.name}特意从${p.fate === 'abroad' ? '国外' : p.city || '老家'}赶回来当你的${role}，敬酒的时候喝得比你还多。`; } // 出了国的从国外回来
     eff({ h: -1 }); return `婚礼前给${p.name}发了请帖。${ta(p)}说实在走不开，转了一个大红包，附了一句「一定幸福」。`;
   } },
   // 发小发达了：拉你一起干（引出抉择 venture）
@@ -268,7 +271,8 @@ export const ECHO_EVENTS: any[] = [
   { id: 'palGone', a: [62, 95], once: 1, w: () => S.age >= 75 ? 3 : 1, c: () => !!pal(), run: () => {
     const p = pal(); p.alive = false; const yrs = S.age - p.at;
     eff({ h: p.close >= 40 ? -8 : -3, so: -2 });
-    if (p.close >= 40) return { t: `${p.name}走了。你们${p.at}岁认识，做了${yrs}年的朋友。葬礼上你一直在想，那年你们约好要考同一所高中。`, k: 'loss', x: 1 };
+    // 一辈子的好朋友走了是大事；八十五岁以后，和兄弟姐妹一样写得轻一些（family.ts 的 sibMonth）
+    if (p.close >= 40) return { t: `${p.name}走了。你们${p.at}岁认识，做了${yrs}年的朋友。葬礼上你一直在想，那年你们约好要考同一所高中。`, k: 'loss', ...(S.age < 85 ? { x: 1 } : {}) };
     return { t: `${p.name}走了，是在老同学群里看到的消息。你翻出了你们小时候的合照，看了很久。`, k: 'loss' };
   } },
 
@@ -393,8 +397,8 @@ export const ECHO_EVENTS: any[] = [
   } },
 
   // ---- 和孩子的亲疏（actions.ts）：老了以后看得出来 ----
-  { id: 'kidsNear', a: [62, 90], once: 1, w: 5, c: () => (grownClose() ?? 0) >= 75, run: () => { eff({ h: 6, so: 4 }); return { t: '孩子们每个周末都回来，冰箱永远是满的。邻居说你有福气，你嘴上说「他们烦人」，心里高兴。', k: 'good' }; } },
-  { id: 'kidsFar', a: [62, 90], once: 1, w: 5, c: () => { const c = grownClose(); return c != null && c < 35; }, run: () => { eff({ h: -6, so: -3 }); return '孩子一年只回来一次，待两天就走。走的那天你送到楼下，转身回来，屋里比原来还空。'; } },
+  { id: 'kidsNear', a: [62, 90], once: 1, w: 5, c: () => (grownClose() ?? 0) >= 75, run: () => { eff({ h: 6, so: 4 }); return { t: S.flags.oldLive === 'kid' ? '一家人住在一起，每天晚上的饭桌都是满的。邻居说你有福气，你嘴上说「他们烦人」，心里高兴。' : '孩子们每个周末都回来，冰箱永远是满的。邻居说你有福气，你嘴上说「他们烦人」，心里高兴。', k: 'good' }; } }, // 和子女同住的不说「回来」
+  { id: 'kidsFar', a: [62, 90], once: 1, w: 5, c: () => { const c = grownClose(); return c != null && c < 35; }, run: () => { eff({ h: -6, so: -3 }); return S.flags.oldLive === 'kid' ? '和孩子住在一个屋檐下，一天也说不上几句话。孩子下班回来就进了自己的屋，门一关，比一个人住还冷清。' : '孩子一年只回来一次，待两天就走。走的那天你送到楼下，转身回来，屋里比原来还空。'; } },
 
   // ---- 白事：父母、配偶走后的下一个月办丧事（family.ts 记下 S.flags.funeral）；过几年还会梦见 ----
   { id: 'funeral', a: [3, 110], pm: () => 1, c: () => !!S.flags.funeral?.length && nowM() > S.flags.funeral[0].m, run: () => {
@@ -442,9 +446,9 @@ export const ECHO_EVENTS: any[] = [
   } },
   // 房子让给了兄弟姐妹：过几年回去过年
   { id: 'heirGive', a: [30, 90], once: 1, w: 2, c: () => S.flags.heir?.k === 'give' && S.age - S.flags.heir.at >= 3 && !!heirSib(), run: () => {
-    const s = heirSib();
-    if (chance(0.55)) { eff({ h: 3, so: 2 }); return { t: `回老家过年，${s.rel}拉着你说：「老屋的门，永远给你留着。」你睡的还是小时候那间屋，床单是新换的。`, k: 'good' }; }
-    eff({ h: -2 }); return `回老家过年。${s.rel}把老屋翻新了，你小时候住的那间屋堆满了杂物。你在门口站了站，什么也没说。`;
+    const s = heirSib(), gone = S.flags.demol != null; // 老宅拆迁过：分的是安置房或者补偿款买的房子
+    if (chance(0.55)) { eff({ h: 3, so: 2 }); return { t: gone ? `回老家过年，${s.rel}拉着你说：「这儿也是你的家。」新楼里给你收拾出一间屋，床单是新换的。窗外看不见老宅的那棵树了。` : `回老家过年，${s.rel}拉着你说：「老屋的门，永远给你留着。」你睡的还是小时候那间屋，床单是新换的。`, k: 'good' }; }
+    eff({ h: -2 }); return gone ? `回老家过年。${s.rel}家的新楼里没有你的屋，你在客厅的沙发上睡了三晚。` : `回老家过年。${s.rel}把老屋翻新了，你小时候住的那间屋堆满了杂物。你在门口站了站，什么也没说。`;
   } },
   // 为老房子打过官司：十年以后
   { id: 'heirMake', a: [45, 92], once: 1, w: 2, c: () => S.flags.heir?.k === 'court' && S.age - S.flags.heir.at >= 10 && !!heirSib(), run: () => {
@@ -497,7 +501,31 @@ export const ECHO_EVENTS: any[] = [
     const f = pick(S.forks.filter(f => f.a >= 15 && f.a <= 40 && f.alt.length)), alt = pick(f.alt);
     return `有时会想起${f.a}岁那年的「${f.title}」。要是当年选了「${alt}」，现在会在哪里、过着什么样的日子？`;
   } },
+
+  // ---- 孩子先走（family.ts 的 kidGone）：头几年的忌日、生日，Ta 留下的孩子长大了，老了以后还会算 Ta 今年该多大 ----
+  { id: 'kidLostDay', a: [18, 110], once: 1, w: 8, c: () => !!lostKid(1, 3), run: () => {
+    const x = lostKid(1, 3), ta = taP(x.sex);
+    eff({ h: -4 });
+    if (x.age === 0) return { t: `${x.name}走了${['', '一', '两', '三'][S.age - x.at]}年了。那几件没穿过几回的小衣服，你洗了又叠，叠了又洗，最后还是收进了箱子底。`, k: 'loss' };
+    if (x.age < 18) return { t: `${x.name}的生日。你还是买了一个小蛋糕，插上${x.age + S.age - x.at}根蜡烛，一家人坐着，谁也没去吹。`, k: 'loss' };
+    return { t: `${x.name}走后的第${['', '一', '二', '三'][S.age - x.at]}个忌日，你一个人去了墓地，带了${ta}小时候最爱吃的东西。在墓碑前坐了一下午，这一年家里的事，一件一件说给${ta}听。`, k: 'loss' };
+  } },
+  { id: 'kidLostGk', a: [40, 110], once: 1, w: 6, c: () => !!lostKid(4, 40, true), run: () => {
+    const x = lostKid(4, 40, true);
+    eff({ h: 2 });
+    return { t: `${x.name}的孩子来看你，个子已经比你高了。笑起来嘴角往一边歪，跟${x.name}小时候一模一样。你看着看着，就把头转了过去。`, k: 'good' };
+  } },
+  { id: 'kidLostOld', a: [60, 110], once: 1, w: 5, c: () => !!lostKid(8, 99), run: () => {
+    const x = lostKid(8, 99), ta = taP(x.sex), now = x.age + S.age - x.at;
+    eff({ h: -2 });
+    if (x.age < 18) return { t: `要是${x.name}还在，今年也${now}岁了，${now >= 30 ? '该有自己的孩子了' : now >= 22 ? '该工作了' : '该上大学了'}。这个数你常常算，从来没跟别人说过。`, k: 'loss' };
+    return { t: `你常常梦见${x.name}。梦里${ta}还是小时候的样子，背着书包从门外跑进来，喊你一声。醒来以后，就再也睡不着了。`, k: 'loss' };
+  } },
 ];
+/** 走了 y0–y1 年的孩子（gk：留下了孩子的） */
+function lostKid(y0: number, y1: number, gk = false) {
+  return (S.flags.kidLost || []).find(x => S.age - x.at >= y0 && S.age - x.at <= y1 && (!gk || !!x.gk));
+}
 
 // ===== 回响引出的岔路口 =====
 declare module '../types' {

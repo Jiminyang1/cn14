@@ -90,7 +90,7 @@ export function healthMonth(m: number): boolean {
       const early = illHook.early?.(k) || null;
       S.flags.ill = early ? { k, at: a, am: lifeMonth(m), mo: 0, early: 1 } : { k, at: a, am: lifeMonth(m), mo: 0 };
       illDoc(k, m);
-      log(early || DIAG[k], 'bad');
+      major(early || DIAG[k], 'bad'); // 大病是人生大事；后面跟着治疗的抉择
       return false;
     }
     die(k); return true;

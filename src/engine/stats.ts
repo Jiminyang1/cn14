@@ -46,6 +46,12 @@ export function hlTarget() {
   const hardship = S.statement && S.statement.shortfall > 0 ? 3 : 0;
   return hlExp(a) + (S.q - 3) * 1.5 + L.hl - poorLong * 2 + (liquidBalance() < 0 && a >= 22 ? -3 : 0) + (S.flags.smoke ? -6 : 0) + (S.flags.ill ? -20 : 0) - dis * 10 - hardship + 0.8 * pz('c');
 }
+/** 孩子先你而去（family.ts 的 kidGone）：幸福的目标值头一年低 12，十年里慢慢淡到 3，以后一直低 3；走了几个就算几次，最多低 20（估计） */
+export function griefH() {
+  let g = 0;
+  for (const x of S.flags.kidLost || []) g += 3 + 9 * Math.max(0, 1 - (S.age - x.at) / 10);
+  return -Math.min(20, g);
+}
 /** 幸福的目标值 */
 export function hTarget() {
   const st = S.st, f = S.fam, a = S.age, L = liveNow(), poorLong = poorLongNow(), dis = S.flags.disabled ? 1 : 0;
@@ -56,7 +62,7 @@ export function hTarget() {
   const par = a >= 18 && (f.mom.alive || f.dad.alive) ? ((S.close?.par ?? 70) - 60) * 0.08 : 0;
   return H_BASE + H_FOCUS * focusH() + rel + par + (f.married && f.partner && f.partner.alive ? 5 : 0) + Math.min(6, kidsN() * 3) + (st.so - 70) * 0.2 + (st.hl - 60) * 0.15 + (a < 18 ? H_KID : 0)
     + (isWorking() ? (JOBS[S.job].h || 0) * H_JOB : 0)
-    - debt - (S.flags.lb && a < 16 ? 6 : 0) - (S.job === 'seeking' ? 6 : 0) - dis * 4 + persH();
+    - debt - (S.flags.lb && a < 16 ? 6 : 0) - (S.job === 'seeking' ? 6 : 0) - dis * 4 + griefH() + persH();
 }
 /** 人际的目标值 */
 export function soTarget() {

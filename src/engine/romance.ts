@@ -6,7 +6,7 @@ import { JOBS, RESID_PENSION_JOBS, isWorking, luckK } from './career';
 import { HPF_JOB } from './housing';
 import { PBY, PROVS } from './data';
 import { S } from './state';
-import { MONTHS, approachPerMonth, perMonth, posIn, sdPerMonth } from './monthly';
+import { MONTHS, approachPerMonth, calYear, perMonth, posIn, sdPerMonth } from './monthly';
 import { chance, clamp, gauss, pick, rnd, wpick } from './rng';
 import { awayFromHome, cityLoc, homeCity, placeInc } from './place';
 import { eff } from './stats';
@@ -94,8 +94,8 @@ export function partnerEdu() {
 }
 export function makePartner(how) {
   const sex = S.sex === 'M' ? 'F' : 'M';
-  const nm = makeName(sex, chance(0.9) ? '汉族' : S.eth);
   let age = Math.max(18, Math.round(S.age + (sex === 'M' ? 2 : -2) + gauss(0, 2.8)));
+  const nm = makeName(sex, chance(0.9) ? '汉族' : S.eth, undefined, calYear() - age);
   if (how === 'school') age = Math.min(age, S.age + 1); // 学校里认识的也还在读书
   let home = chance(0.55) ? S.loc.p : chance(0.45) ? S.home.p : wpick(PROVS.map(x => [x.id, x.b]));
   // Ta 在哪个城市：一般和你在同一个城市。网上认识的有四成在外地（Ta 老家的省会）；
@@ -105,9 +105,11 @@ export function makePartner(how) {
   if (how === 'blind' && awayFromHome() && chance(0.5)) { home = S.home.p; city = homeCity().city; }
   const rural = S.loc.kind === 'rural' ? true : !chance(PBY[home].u / 100) && chance(0.6);
   const edu = how === 'school' ? Math.max(myEdu(), 5) : partnerEdu();
+  const startAge = edu >= 7 ? 25 : edu >= 6 ? 22 : edu >= 5 ? 21 : edu >= 3 ? 18 : 16;
+  // 单位里认识的是同事：已经毕业、在上班了（原来可能还在读书，「在公司里装作不熟」的人第二年才毕业）
+  if (how === 'work') age = Math.max(age, startAge);
   const p: any = {
-    name: nm.full, sur: nm.sur, sex, age, edu, home, rural, alive: true, metAt: S.age, how, city,
-    startAge: edu >= 7 ? 25 : edu >= 6 ? 22 : edu >= 5 ? 21 : edu >= 3 ? 18 : 16,
+    name: nm.full, sur: nm.sur, sex, age, edu, home, rural, alive: true, metAt: S.age, how, city, startAge,
     k: luckK(PARTNER_SD), // 个人差异（均值为 1）；学历溢价按对方做的那一行算（parents.ts 的 personK）
     q: clamp(Math.round(3 + (edu - 4.5) * 0.45 + gauss(0, 1.1)), 1, 5), // 对方家境（估计）
     trait: PERS.on && S.pers ? '' : pick(TRAITS), // 有性格时由对方的性格派生（partnerTrait），下面那一次 rnd() 代替这里的 pick
@@ -142,6 +144,8 @@ export const partnerLoc = p => {
 export const PARTNER_SD = 0.35;
 export const partnerInc = p => Math.round(wageOf(p, partnerLoc(p))); // 税前；到手见 finance.ts 的 partnerPay
 export const ptJobName = p => p.jk ? JOBS[p.jk].n : `${EDU_LV[p.edu]}在读`;
+/** 「成了一名……」：务农、进城务工、个体户不是「一名」（原来写成「成了一名进城务工」） */
+export const becameJob = p => ({ farmer: '在家种地', migrant: '在城里打工', shop: '开了一家小店', build: '去了工地' } as Record<string, string>)[p.jk] || `成了一名${ptJobName(p)}`;
 export const loveWord = v => v >= 75 ? '很好' : v >= 58 ? '不错' : v >= 42 ? '一般' : '有点冷淡';
 // 「收入高」：税前年收入超过当地人均可支配收入的 RICH_K 倍。原来是 1.3 倍（24–34 岁未婚在职男性约 68% 满足）；
 // 工资对齐统计局以后同样 1.3 倍只有 44%，改成 1.0 倍（69%），保持原来的比例
@@ -275,7 +279,9 @@ export function famSay(p): string | null {
 // 一个条件好、聊不太来，一个合得来、条件一般：见哪一个，是真正的取舍
 const condScore = p => p.q + (bianzhi(p.jk) ? 1.5 : 0) + (p.house ? 1 : 0);
 function blindPair() {
-  const a = makePartner('blind'), b = makePartner('blind');
+  const a = makePartner('blind');
+  S.cand = a; // 先放进来，第二个起名时避开（下面会重新排先后）
+  const b = makePartner('blind');
   const [hi, lo] = condScore(a) + (a.inc > b.inc ? 0.5 : 0) >= condScore(b) + (b.inc > a.inc ? 0.5 : 0) ? [a, b] : [b, a];
   if (hi.q - lo.q < 2) { hi.q = Math.min(5, hi.q + 1); lo.q = Math.max(1, lo.q - 1); }
   const f = (hi.fit + lo.fit) / 2;
@@ -296,7 +302,7 @@ function partnerYear(d) {
     const come = d.follow && d.city !== S.loc.city;
     if (come) d.city = S.loc.city;
     d.follow = 0; partnerJob(d);
-    log(come ? `${d.name}毕业了，来${S.loc.city}找你，成了一名${ptJobName(d)}。` : `${d.name}毕业了，成了一名${ptJobName(d)}。`, 'ev');
+    log(come ? `${d.name}毕业了，来${S.loc.city}找你，${becameJob(d)}。` : `${d.name}毕业了，${becameJob(d)}。`, 'ev');
   } else if (d.jk) d.inc = partnerInc(d);
 }
 // 双方的性格：敏感的人感情差一些、随和的人好一些（各算一次；性格相似度本身几乎不起作用，Dyrenforth 2010，所以不算「合不合」）
@@ -430,7 +436,8 @@ export const brideAmt = pid => { const b = PBY[pid].bride; return b ? Math.round
 // WED_T0 和 events.ts 的 DIV_BASE 一起校准：婚后任何时候约 1% 的夫妻感情淡了，活到 60 岁离过婚的约 10%
 const WED_T0 = 45, WED_K = approachPerMonth(0.2), WED_SD = sdPerMonth(6), APART_END = perMonth(0.25);
 /** 婚姻出问题时时间线上的那一句（marCrisis 也用） */
-export const crisisLine = p => pick([`你和${p.name}已经分房睡了大半年，谁也没提。`, `吵架的时候，${p.name}第一次说出了“离婚”两个字。`, '一家人吃饭，只听得见碗筷的声音。', `${p.name}越来越晚回家，问起来就说加班。`]);
+// 「说加班」只说给还在上班的那一位（原来 73 岁退休了的老伴也「越来越晚回家，说加班」）
+export const crisisLine = p => pick([`你和${p.name}已经分房睡了大半年，谁也没提。`, `吵架的时候，${p.name}第一次说出了“离婚”两个字。`, '一家人吃饭，只听得见碗筷的声音。', p.jk && !p.retired ? `${p.name}越来越晚回家，问起来就说加班。` : `${p.name}整天往外跑，问去哪儿了，就说「出去转转」。`]);
 export function marriedStep(p) {
   const baby = S.fam.kids.some(k => k.alive && k.age < 1), broke = liquidBalance() < 0 || (S.debt || 0) > 0;
   const apart = p.city !== S.loc.city;

@@ -9,7 +9,7 @@ import { wan } from './format';
 import { chance, clamp, gauss, wpick } from './rng';
 import { eff } from './stats';
 import { goIndep } from './finance';
-import { cityLoc, homeCity, migrantCity, moveTo, placeInc, placeName } from './place';
+import { awayFromHome, cityLoc, homeCity, homeCounty, migrantCity, moveTo, placeInc, placeName } from './place';
 import { hpfStart } from './housing';
 import { tierK } from './education';
 import { approachPerMonth, calYear } from './monthly';
@@ -165,11 +165,16 @@ export function retire() {
   if (hpfOut) { S.money += hpfOut; S.hpf = 0; noteMoney('退休提取公积金', hpfOut); }
   // 几十年攒下的公积金一次提出来，常常是一大笔：记成人生大事
   const hpfLog = () => { if (hpfOut >= 100) (hpfOut >= 1e5 ? major : log)(`办了公积金销户提取，这些年攒在账户里的${wan(hpfOut)}转进了存款。`, 'good'); };
-  if (S.house && S.house.city !== S.loc.city) { moveTo(cityLoc(S.house.p, S.house.city)); log(`退休了，不用再待在${S.jobs[S.jobs.length - 1].city}。搬回了自己在${S.house.city}的房子。`, 'ev'); }
-  const short = P.y > 0 && !emp ? `职工养老保险只交了${Math.round(P.y)}年，不满15年，领不了职工养老金。` : '';
+  if (S.house && S.house.city !== S.loc.city) {
+    // 房子在老家县城、人在老家的：本来就在老家，是从村里搬进县城（原来写成「不用再待在玉林，搬回了广西老家的县城」）
+    const county = S.house.city === homeCounty() && !awayFromHome(), was = S.jobs[S.jobs.length - 1].city;
+    moveTo(cityLoc(S.house.p, S.house.city));
+    log(county ? '退休了，搬进了当年在老家县城买的房子。' : `退休了，不用再待在${was}。搬回了自己在${S.house.city}的房子。`, 'ev');
+  }
+  const short = P.y > 0 && !emp ? `职工养老保险只交了${P.y >= 1 ? Math.floor(P.y) + '年' : '不到一年'}，不满15年，领不了职工养老金。` : '';
   if (farm) { major(`年纪大了，地种不动了，交给了亲戚。${short}往后靠每月一点城乡居民养老金和积蓄过日子。`, 'ev'); hpfLog(); return; }
   const avgW = emp ? P.r / P.y * (pv.incU || pv.inc) : 0;
-  major(!emp ? `到了退休的年纪。${short || '只交了城乡居民养老保险，'}每月领到的养老金不多，日常还得靠积蓄和孩子。` : `退休了。职工养老保险交了${Math.round(P.y)}年，每月有一份养老金，大约是在职时平均工资的${Math.round(S.pension / avgW * 100)}%。`, 'ev', null,
+  major(!emp ? `到了退休的年纪。${short || '只交了城乡居民养老保险，'}每月领到的养老金不多，日常还得靠积蓄${S.fam.kids.some(k => k.alive) ? '和孩子' : ''}。` : `退休了。职工养老保险交了${Math.round(P.y)}年，每月有一份养老金，大约是在职时平均工资的${Math.round(S.pension / avgW * 100)}%。`, 'ev', null,
     '2025年起，法定退休年龄逐步延迟：男性从60岁延到63岁，女性从50/55岁延到55/58岁；职工养老保险最低缴费年限从2030年起由15年逐步提高到20年');
   if (!farm) retirePension((S.pension || 0) / 12);
   hpfLog();

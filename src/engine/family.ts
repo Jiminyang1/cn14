@@ -6,7 +6,7 @@ import { JOBS, PEN_MIN_YEARS, PEN_YEARS, RESID_PENSION, RESID_PENSION_JOBS, reti
 import { PBY } from './data';
 import { S } from './state';
 import { log, major } from './journal';
-import { chance, clamp, gauss, wpick } from './rng';
+import { chance, clamp, gauss, pick, wpick } from './rng';
 import { MONTHS, calMonth, calYear, perMonth } from './monthly';
 import { nowM } from './calendar';
 import { eff } from './stats';
@@ -19,7 +19,10 @@ declare module './types' {
   interface Flags {
     // 怀孕：due 是第几个月出生（年龄 × 12 + 月份）；pa、sur 是孩子另一位家长的名字和姓（离婚、丧偶以后孩子照样出生，证件和姓氏用得到）
     preg?: { due: number; pa: string; sur: string } | null;
+    // 先你而去的孩子：名字、性别、走时几岁、你几岁、出生后第几个月（nowM）、有没有留下孩子。回响（content/echoes.ts「孩子先走」）和幸福的目标值（stats.ts 的 griefH）用
+    kidLost?: { name: string; sex: Sex; age: number; at: number; m: number; gk?: number }[];
   }
+  interface Kid { diedAt?: number } // 走的时候你几岁
 }
 
 // ===== 兄弟姐妹 =====
@@ -80,7 +83,14 @@ export const sibsAlive = () => S.fam.sibs.filter(s => s.alive);
 function sibMonth(s: Sibling) {
   if (!chance(qMonth(kinLT('sib', s.sex), s.age))) return;
   s.alive = false; s.diedAt = S.age;
-  major(s.age < 18 ? `${s.rel}走了，才${s.age}岁。` : `${s.rel}去世了，享年${s.age}岁。`, 'loss');
+  // 分量：配偶、父母、孩子 > 兄弟姐妹 > 别的。兄弟姐妹年轻时走是大事，爸妈还在的，是爸妈白发人送黑发人；
+  // 八十五岁以后走的写得轻一些，不算大事：那个年纪，同辈的人一个个走，是常事
+  const f = S.fam, pw = f.mom.alive && f.dad.alive ? '爸妈' : f.mom.alive ? '妈妈' : f.dad.alive ? '爸爸' : '', last = !sibsAlive().length && f.sibs.length > 0;
+  const pair = S.sex === s.sex ? (S.sex === 'M' ? '兄弟俩' : '姐妹俩') : ['姐姐', '弟弟'].includes(s.rel) ? '姐弟俩' : '兄妹俩';
+  const alone = last ? `${f.sibs.length > 1 ? '兄弟姐妹里' : pair}，就剩你一个了。` : '';
+  if (s.age >= 85) { log(`${s.rel}走了，${s.age}岁。${alone}`, 'loss'); eff({ h: -3, so: -1 }); return; }
+  const tail = pw ? `${pw}白发人送黑发人，一下子老了很多。` : alone;
+  major(s.age < 18 ? `${s.rel}走了，才${s.age}岁。${tail}` : `${s.rel}去世了，享年${s.age}岁。${tail}`, 'loss');
   eff({ h: S.age < 18 || s.age < 60 ? -8 : -5, so: -2 });
 }
 // ===== 家人的变化 =====
@@ -158,13 +168,69 @@ function familyDeaths() {
   for (const s of f.sibs) if (s.alive) sibMonth(s);
   for (const k of f.kids) {
     if (!k.alive) continue;
-    if (chance(qMonth(kinLT('kid', k.sex), k.age))) {
-      const mo = nowM() - k.bornM;
-      k.alive = false;
-      log(`${k.age ? `${k.name}走了，才${k.age}岁。` : mo ? `${k.name}走了，出生才${mo}个月。` : `${k.name}出生没几天就走了。`}没有什么比这更痛。`, 'loss');
-      eff({ h: -25, so: -5 });
-    }
+    if (chance(qMonth(kinLT('kid', k.sex), k.age))) kidGone(k);
   }
+}
+
+// ===== 孩子先走 =====
+// 白发人送黑发人：一生里最重的几件事之一。按孩子多大、怎么走的、你多大写成一个场景；Ta 留下的孩子、离婚后跟着对方的，也写进去。
+// 健康、幸福都是重击，之后十年幸福的目标值都压着（stats.ts 的 griefH），忌日、孙辈、老了以后还会想起（content/echoes.ts「孩子先走」）
+const KID_CAUSE = {
+  baby: ['一场高烧', '先天的心脏病', '肺炎'],
+  small: ['一场急病', '肺炎', '摔伤'],
+  teen: ['溺水', '车祸', '白血病'],
+  student: ['车祸', '溺水', '癌症', '心梗'],
+  adult: ['车祸', '心梗', '癌症', '意外'],
+  mid: ['癌症', '脑出血', '心梗', '车祸'],
+};
+function kidGone(k: Kid) {
+  const mo = nowM() - k.bornM, a = k.age, me = S.age, n = k.name, ta = k.sex === 'M' ? '他' : '她';
+  k.alive = false; k.diedAt = me;
+  const f = S.fam, pt = f.married && f.partner && f.partner.alive && f.partner.marriedAt != null && f.partner.marriedAt <= k.bornAt ? f.partner : null;
+  const out: string[] = [], summer = [5, 6, 7, 8, 9].includes(calMonth()); // 溺水只在天热的时候
+  const cause = (xs: string[]) => pick(xs.filter(c => c !== '溺水' || summer));
+  if (a === 0) {
+    if (!mo) out.push(`${n}出生没几天就走了。你只抱过${ta}几次，${ta}的小手攥着你的手指，攥得很紧。那张出生医学证明，后来一直压在抽屉最底下。`);
+    else out.push(`${n}走了，出生才${mo}个月。${pick(KID_CAUSE.baby)}，从送进医院到走，不到一个星期。`,
+      pick(['那个小小的骨灰盒，你一只手就捧得住。', `小床、奶瓶、还没拆封的尿不湿，${pt ? pt.name : '你'}一样也不让人动。`]));
+  } else if (a < 6) {
+    const c = pick(KID_CAUSE.small);
+    out.push(`${n}走了，才${a}岁。${c === '摔伤' ? `一转眼的工夫，${ta}从楼梯上摔了下去，再也没有醒过来` : `${c}，来得又急又凶，医生也没有办法`}。`,
+      pick([`${ta}的小鞋还摆在门口，你每天进门都要看一眼。`, `${ta}最喜欢的那个玩具，你放进了${ta}的小骨灰盒里。`]));
+  } else if (a < 18) {
+    const c = cause(KID_CAUSE.teen);
+    out.push(`${n}走了，才${a}岁。${c === '溺水' ? `${[7, 8].includes(calMonth()) ? '暑假里' : '周末'}${ta}和同学去河边玩，再也没有回来` : c === '车祸' ? '放学路上的一场车祸' : `查出白血病以后，${pt ? '你们' : '你'}跑遍了能去的医院，${ta}还是没撑过那个冬天`}。`,
+      pick([`${ta}的书包还挂在门后，作业本上的字写到一半。`, `学校里给${ta}留着座位，班主任说，同学们折了一千只纸鹤。`]));
+  } else {
+    const study = a < 23 && !k.path?.startsWith('没有'); // 还在读书
+    const c = cause(a < 40 ? (study ? KID_CAUSE.student : KID_CAUSE.adult) : KID_CAUSE.mid), slow = c === '癌症';
+    const how = { 车祸: '出了车祸，没有抢救过来', 溺水: '和同学去水库游泳，再也没有上来', 心梗: `在${study ? '学校' : '单位'}突然倒下，是心梗，送到医院已经晚了`,
+      癌症: '查出癌症，治了一年多，还是没留住', 脑出血: '脑出血，在ICU里躺了十几天', 意外: '在外地出了意外，等你赶到，人已经没了' }[c];
+    const ma = S.sex === 'M' ? '爸' : '妈';
+    out.push(`${n}走了，才${a}岁。${ta}${how}。`);
+    if (k.ex) out.push(`离婚以后，${ta}一直跟着对方生活，你们一年见不了几面。`);
+    else if (slow) out.push(pick([`最后那几个月，你一直守在病床边，看着${ta}一天天瘦下去。`, `${ta}走的那天，拉着你的手说：「${ma}，别哭。」`]));
+    else out.push(pick([`出事前几天，${ta}还打电话来，说周末回来吃饭。`, `${ta}手机里存着你的号码，备注是「${ma}」，一直置顶。`]));
+    out.push(me >= 60 ? `白发人送黑发人。你${me}岁了，一直以为，会是${ta}送你走。` : '白发人送黑发人。葬礼上你站不住，是被人扶着的。');
+    if (k.gk) out.push(a < 45 ? `${ta}留下的孩子还小，抱着你的腿，问${k.sex === 'M' ? '爸爸' : '妈妈'}去哪了。` : `${ta}的孩子扶着你，站在${ta}的灵前。`);
+  }
+  // 还没长大的孩子：另一半、爷爷奶奶，那以后的家
+  if (a < 18) {
+    if (k.ex) out.push(`离婚以后，${ta}跟着对方生活，你一个月才见${ta}一次。最后一次见面，${ta}还问你下次什么时候来。`);
+    if (pt) out.push(pick([`${pt.name}抱着${ta}的小外套，在床边坐了一整夜。`, `${pt.name}好几个月不愿意出门，一听见楼下有小孩笑，就把窗户关上。`]));
+    const pw = f.mom.alive && f.dad.alive ? '爸妈' : f.mom.alive ? '妈妈' : f.dad.alive ? '爸爸' : '';
+    if (pw && a > 0) out.push(`${pw}赶来的时候，一进门就哭得站不住。`);
+    out.push('那以后很久，家里没有人笑过。');
+  }
+  // 一直跟着这个孩子住的（S.flags.oldLive、grandHelp 都是「和子女住」）：Ta 留下了孩子的，留下来帮着带；没有的，那个家里没有你的孩子了，搬出来
+  const we = f.married && f.partner?.alive;
+  if (!kidsAlive().length && (S.flags.oldLive === 'kid' || S.flags.grandHelp)) {
+    if (k.gk) out.push(`${we ? '你们' : '你'}没有搬走，留下来帮着带${ta}的孩子。`);
+    else { S.flags.oldLive = undefined; S.flags.grandHelp = undefined; out.push(we ? `那之后，你们从${ta}家搬了出来。` : `那之后，你从${ta}家搬了出来，一个人住。`); }
+  }
+  major(out.join(''), 'loss');
+  (S.flags.kidLost ||= []).push({ name: n, sex: k.sex, age: a, at: me, m: nowM(), ...(k.gk ? { gk: k.gk } : {}) });
+  eff({ h: a === 0 ? -25 : -30, hl: me >= 60 ? -10 : -5, so: -5 });
 }
 export const kidsAlive = () => S.fam.kids.filter(k => k.alive);
 /** 抚养费（每月）：到手收入的两成一个孩子，最多一半，取整到百元（估计） */
@@ -184,20 +250,10 @@ export function haveKid0(pa?: { name: string; sur: string }) {
   const sex: Sex = chance(0.524) ? 'M' : 'F';
   const o = pa || S.fam.partner;
   const sur = S.sex === 'M' ? S.surname : (o ? o.sur : S.surname);
-  const nm = kidName(sex, sur || undefined, o && o.name);
+  const nm = makeName(sex, S.eth, sur || undefined, calYear(), [S.name, o && o.name]);
   const k: Kid = { name: nm.full, sex, bornAt: S.age, bornM: nowM(), age: 0, alive: true };
   S.fam.kids.push(k);
   return k;
-}
-// 起名避开家里已经用过的名字：你、孩子的另一位家长（随父姓时最容易撞上爸爸的名字）、现在的配偶、别的孩子。
-// 兄弟姐妹在游戏里没有名字，不用避。最多重抽 8 次
-function kidName(sex: Sex, sur: string | undefined, pa: string | undefined) {
-  const used = new Set([S.name, ...S.fam.kids.map(k => k.name)]);
-  if (pa) used.add(pa);
-  if (S.fam.partner) used.add(S.fam.partner.name);
-  let nm = makeName(sex, S.eth, sur);
-  for (let i = 0; i < 8 && used.has(nm.full); i++) nm = makeName(sex, S.eth, sur);
-  return nm;
 }
 
 // ===== 哪些抉择今年会出现 =====
@@ -244,7 +300,9 @@ function kidBirthday(k: Kid) {
     k.gk = (k.gk || 0) + 1; S.flags.grandkids = (S.flags.grandkids || 0) + 1;
     // 儿子的孩子叫你爷爷、奶奶，女儿的孩子叫你外公、外婆
     const gp = k.sex === 'M' ? (S.sex === 'M' ? '爷爷' : '奶奶') : (S.sex === 'M' ? '外公' : '外婆');
-    log(`你当上了${gp}。${k.name}的孩子出生了。`, 'good'); eff({ h: 6, so: 4 });
+    // 头一回当上这个称呼才写「当上了」；同一个孩子的第二个、或者另一个同性别孩子的，是家里又添了一个
+    const again = S.fam.kids.some(x => x !== k && x.sex === k.sex && x.gk);
+    log(k.gk === 2 ? `${k.name}的第二个孩子出生了。你抱在怀里，说比${k.name}小时候还沉。` : again ? `${k.name}的孩子也出生了。家里的孙辈又多了一个。` : `你当上了${gp}。${k.name}的孩子出生了。`, 'good'); eff({ h: 6, so: 4 });
   }
 }
 

@@ -9,7 +9,7 @@ import { liquidBalance } from './accounts';
 import { placeInc } from './place';
 import { pz } from './personality';
 import { POOR_HURT, TIERS } from './budget';
-import { H_BASE, H_FOCUS, H_JOB, H_KID, K_H, K_HL, K_SO, hTarget, hlExp, hlTarget, liveNow, persH, persSo, poorLongNow, soTarget, tierNow } from './stats';
+import { H_BASE, H_FOCUS, H_JOB, H_KID, K_H, K_HL, K_SO, griefH, hTarget, hlExp, hlTarget, liveNow, persH, persSo, poorLongNow, soTarget, tierNow } from './stats';
 import { CAUSE } from './mortality';
 import { Q_WORD } from './story';
 import { closeWord } from './actions';
@@ -59,6 +59,7 @@ export function targetTerms(): Record<'hl' | 'h' | 'so', { k: string; n: string;
       { k: 'lb', n: '留守', v: S.flags.lb && a < 16 ? -6 : 0 },
       { k: 'seek', n: '没有工作', v: S.job === 'seeking' ? -6 : 0 },
       { k: 'dis', n: '中风', v: -dis * 4 },
+      { k: 'grief', n: '失去孩子', v: griefH() },
       { k: 'pers', n: '性格', v: persH() },
     ],
     so: [
@@ -121,7 +122,7 @@ const SLOT_P: Record<string, string> = {
   love: '忙着谈恋爱', family: '时间多给了家人', hobby: '有自己的爱好', rest: '注意养身体',
 };
 const FIXED_P: Record<string, string> = {
-  poor: '穷了好几年', neg: '手头欠着钱', smoke: '烟没戒', ill: '病还没好', dis: '中风后行动不便', short: '开销付不起',
+  poor: '穷了好几年', neg: '手头欠着钱', smoke: '烟没戒', ill: '病还没好', dis: '中风后行动不便', short: '开销付不起', grief: '孩子走了',
   married: '成了家', kid: '年纪小，没什么烦恼', debt: '欠债太多', lb: '爸妈不在身边', seek: '还没找到工作',
   old: '老朋友越来越少', oldKn: '记性不如从前', 'plan:gym': '常去健身',
 };

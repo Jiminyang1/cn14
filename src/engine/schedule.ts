@@ -51,17 +51,21 @@ function evOK(ev, cm: number) {
   if (ev.mo && !ev.mo.includes(cm)) return false;
   return !ev.c || !!ev.c();
 }
+// 孩子走后的一年里（family.ts 的 kidGone），聚会、玩乐、恋爱这类轻快的事很少再有：家里还在难过，读起来也不该紧接着「吃火锅吃到半夜」
+const MOURN_DOM = new Set(['leisure', 'social', 'love']), MOURN_ID = new Set(['famHome', 'lottery']);
+const mourning = () => { const L = S.flags.kidLost; return !!L?.length && nowM() - L[L.length - 1].m < 12; };
 /** 第 m 个月的一个随机事件位置上抽是哪件事（null 是平静的一段时间）。
  *  带季节的事件（mo）只在那几个公历月份可选，权重乘「12 ÷ 月数」，让一年里被抽中的机会和不分季节时差不多；
  *  状态事件（pm）不参与抽取，每个月单独判定（见 planMonth） */
 export function chooseEvent(used: Set<string> = new Set(), m = S.month) {
-  const cm = calMonth(m), w: [string | null, number][] = [[null, QUIET_W(S.age)]], dk: Record<string, number> = {};
+  const cm = calMonth(m), w: [string | null, number][] = [[null, QUIET_W(S.age)]], dk: Record<string, number> = {}, mourn = mourning();
   for (const ev of evLists().slot) {
     if (used.has(ev.id) || !evOK(ev, cm)) continue;
     let wt = typeof ev.w === 'function' ? ev.w() : (ev.w == null ? 1 : ev.w);
     if (ev.mo) wt *= MONTHS / ev.mo.length;
     if (S.recent.includes(ev.id)) wt *= 0.1;
     const dom = EV_DOM[ev.id]; if (dom) wt *= dk[dom] ??= domK(dom); // 格子所在领域的事更容易抽到（focus.ts）
+    if (mourn && (dom && MOURN_DOM.has(dom) || MOURN_ID.has(ev.id))) wt *= 0.1;
     if (wt > 0) w.push([ev.id, wt]);
   }
   return wpick(w);
