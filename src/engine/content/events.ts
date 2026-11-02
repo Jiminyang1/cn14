@@ -28,6 +28,7 @@ import { nowM } from '../calendar';
 import { inKg } from '../schedule';
 import { reimburse } from '../health';
 import { ECHO_EVENTS, meetCrush, meetPal } from './echoes';
+import { LATE_DOM, LATE_EVENTS } from './late';
 import { slotW } from '../focus';
 import { planOf } from '../plans';
 import { LIVE_MID, liveFx } from '../budget';
@@ -305,7 +306,7 @@ export const EVENTS = [
   { id: 'sibWed', a: [8, 75], w: 2.5, c: () => !!sibToWed() && (S.fam.mom.alive || S.fam.dad.alive), run: sibWed },
   // ---------- 老年 ----------
   { id: 'dance', a: [50, 85], once: 1, w: () => S.sex === 'F' ? 3 : 0.8, c: () => S.job === 'retired' || S.age > 58, run: () => { eff({ so: 5, hl: 2, h: 3 }); return '加入了小区的广场舞队，每天晚上七点准时出现。'; } },
-  { id: 'grandcare', a: [50, 80], gap: 4, w: 2, c: () => kidsAlive().some(k => k.gk), run: () => { eff({ so: 3, hl: -1, h: 2 }); return '帮子女带孙辈，每天接送上学、做饭，比上班还忙。'; } },
+  { id: 'grandcare', a: [50, 80], gap: 4, w: 2, c: () => kidsAlive().some(k => k.gk) && !['no', 'pay'].includes(S.late?.gk?.care) && !S.late?.gk?.done, run: () => { eff({ so: 3, hl: -1, h: 2 }); return '帮子女带孙辈，每天接送上学、做饭，比上班还忙。'; } },
   { id: 'phoneOld', a: [60, 85], once: 1, w: 1.5, run: () => { eff({ h: 2 }); return '学会了用手机视频通话和扫码付款，还加了好几个老同学群。'; } },
   { id: 'oldFriend', a: [65, 105], gap: 5, w: 2, run: () => { eff({ so: -3, h: -4 }); return vary('oldFriend', ['一个认识了几十年的老朋友走了。', '以前一起下棋的老张走了。公园的石桌边上，少了一个人。', '老同事打来电话，说又有一个人走了。你挂了电话，在窗前站了很久。']); } },
   { id: 'hosp', a: [65, 105], gap: 3, w: 1.5, run: () => { eff({ hl: -3, money: -hospOop() }); return `因为${pick(['肺炎', '摔跤骨折', '心律不齐', '白内障手术'])}住了一次院。`; } },
@@ -351,6 +352,7 @@ export const EVENTS = [
   { id: 'star', a: [25, 60], once: 1, w: 0.05, c: () => S.edu >= 1, run: () => { eff({ h: 2 }); return `电视上出现了一张熟悉的脸：初中坐在你后排的那个同学，现在成了演员。你跟身边的人说「我认识他」，没人信。`; } },
   // ---------- 回响：前面出现过的人和选择（content/echoes.ts） ----------
   ...ECHO_EVENTS,
+  ...LATE_EVENTS, // 晚年的回响（content/late.ts）
 ];
 // 过年的状态事件每个月（1 月、2 月）的概率
 const LB_SPRING_PM = 0.18, URGE_PM = 0.5, SPRING_PM = 0.25;
@@ -374,4 +376,5 @@ export const EV_DOM: Record<string, string> = {
   crush: 'love', dateTrip: 'love', dateFight: 'love',
   visitHome: 'family', kidSchool: 'family', grandcare: 'family', sibWed: 'family', echoLego: 'family', echoLb: 'family',
 };
+Object.assign(EV_DOM, LATE_DOM);
 EVENTS.forEach(e => { EVMAP[e.id] = e; });
