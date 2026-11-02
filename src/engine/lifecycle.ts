@@ -159,16 +159,21 @@ export function fire(e) {
   else if (e.type === 'day') fireDaily(e.id);
 }
 // quiet：这一次不值得停下来问玩家（又认识了一个人、又一年要不要结婚……），顺其自然地定下，时间线上只写结果（见 AGENTS.md「抉择」）。
-// 返回 true 按自动抉择抽；返回一个选项的 k 就选它（维持现状，比如「再处处看」「暂时不要」：大事不能不问玩家就替 Ta 定了）
-// decHook.stop：「另一个你」（game/altlife.ts）要在一个顺其自然定下的岔路口换一条路，那一次就照常停下来
+// 返回 true 按自动抉择抽；返回一个 k 就选它（维持现状，比如「再处处看」「暂时不要」：大事不能不问玩家就替 Ta 定了；
+// 也可以是选项单上没有的 k，由 apply 自己处理，比如「keep」什么都不变）。
+// 勾了「自动抉择」的，玩家已经把抉择交给了电脑：返回 k 的也按自动抉择抽，和无界面的人生一样
+// decHook.stop：「另一个你」（game/altlife.ts）要在一个顺其自然定下的抉择上换一条路，那一次就照常停下来
 export const decHook: { stop?: (id: string) => boolean } = {};
 export function openDec(id) {
   const D = DEC[id]; if (!D) return;
   const d = D.build(); if (!d) return;
   S.done['dec_' + id] = S.age;
   if (S.headless) { resolveDec(id, d, autoPick(d)); return; }
+  // 能选的只剩一项（比如买房全被银行拒了，只剩「继续租房」）：不是选择，不弹窗，静静按那一项结算
+  const live = d.choices.filter(c => !c.off);
+  if (live.length === 1) { resolveDec(id, d, live[0].k, true); return; }
   const q = D.quiet && D.quiet(d);
-  if (q && !decHook.stop?.(id)) { resolveDec(id, d, typeof q === 'string' ? q : autoPick(d), true); return; }
+  if (q && !decHook.stop?.(id)) { resolveDec(id, d, typeof q === 'string' && !S.auto ? q : autoPick(d), true); return; }
   S.pending = { type: 'dec', id, d };
 }
 // 自动抉择：按选项的权重抽，权重再乘上性格的倾向（tilt）。性格把选中的那一项抬高了不少时，记下理由（resolveDec 写在记录下面）
@@ -184,17 +189,18 @@ export function autoPick(d) {
   return k;
 }
 // fork：一生里的岔路口。记下选了哪条、没选的有哪几条，结局回顾里列出来；结果记成人生大事。
-// 还记下在这一年的哪个时刻（t）、选的和没选的各是哪个 k、是不是顺其自然定的（q）：「另一个你」靠这些找到那一次抉择、换成另一条路重走
+// 没问玩家就定下的（quiet、只剩一项）不算岔路口；结果带 minor 的（「再等等」这类维持现状）也不算，也不记成大事
+// 记下在这一年的哪个时刻（t）、选的和没选的各是哪个 k：「另一个你」靠这些找到那一次抉择、换成另一条路重走
 export function resolveDec(id, d, k, quiet = false) {
   const c = d.choices.find(x => x.k === k) || { label: k.startsWith('apply:') ? '填报志愿：' + JSON.parse(k.slice(6)).apps.map(a => d.ctx.cands[a.i].name).join('、') : k };
   S.pending = null;
   if (!quiet) log(`${d.title} —— ${c.label}`, 'choice', d.why && d.why.k === k ? d.why.t : null);
-  const fork = !!DEC[id].fork;
   const r = moneyAround(() => d.title.replace(/[？?]$/, ''), () => DEC[id].apply(k, d.ctx || {}));
-  if (fork && !S.headless) {
+  const fork = !!DEC[id].fork && !(r && typeof r === 'object' && r.minor);
+  if (fork && !quiet && !S.headless) {
     const alt = d.choices.filter(x => x.k !== k && !x.off);
     S.forks ||= [];
-    S.forks.push({ a: S.age, t: S.t, id, title: d.title, pick: c.label, k, alt: alt.map(x => x.label), ks: alt.map(x => x.k), res: r ? (typeof r === 'string' ? r : r.t) : null, ...(quiet ? { q: 1 as const } : {}) });
+    S.forks.push({ a: S.age, t: S.t, id, title: d.title, pick: c.label, k, alt: alt.map(x => x.label), ks: alt.map(x => x.k), res: r ? (typeof r === 'string' ? r : r.t) : null });
   }
   out(r, 'ev', fork, 'dec_' + id);
 }

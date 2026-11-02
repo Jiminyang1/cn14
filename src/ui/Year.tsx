@@ -62,7 +62,7 @@ function YearSheet({ tab0 }: { tab0: string }) {
   const acts = actsShown();
   const groups = GROUPS.filter(([g]) => acts.some(k => ACTS[k].g === g)).map(([g, n]) => {
     const st = acts.filter(k => ACTS[k].g === g).map(actState), ok = st.filter(x => x.ok).length;
-    return { g, n, ok, r: ok ? '' : st.some(x => x.why === '手头的钱不够') ? '钱不够' : '做过了' };
+    return { g, n, ok, r: ok ? '' : st.some(x => x.why === '手头的钱不够') ? '钱不够' : st.some(x => x.why === '今年已经做过了') ? '做过了' : '' };
   });
   const last = S.statement;
   const nav = (k: string, label: string, right?: React.ReactNode, badge?: number) =>
@@ -174,7 +174,7 @@ function ActRows({ keys }: { keys: string[] }) {
       return <div key={k} className={'yr-act' + (st.ok ? '' : ' off')}>
         <div><b>{A.n}</b><span>{A.d()}</span>
           {A.fx && <span className="yr-afx">{A.fx().map(t => <em key={t} className={/[+↑]/.test(t) ? 'up' : /[−↓]/.test(t) ? 'dn' : undefined}>{t}</em>)}</span>}</div>
-        <div className="yr-am"><span className="mono">{st.cost > 0 ? '约 ' + wan(st.cost) : '不花钱'}</span>
+        <div className="yr-am"><span className="mono">{st.cost > 0 ? '约 ' + wan(st.cost) : A.self ? '' : '不花钱'}</span>
           {!st.ok && <small className={short > 0 ? 'dn' : undefined}>{short > 0 ? `还差 ${wan(short)}` : st.why === '今年已经做过了' ? '今年做过了' : st.why}</small>}</div>
         <button type="button" className="yr-go" disabled={!st.ok} onClick={() => doIt(k)}>去做</button>
       </div>;

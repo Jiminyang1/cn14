@@ -115,6 +115,8 @@ export function makePartner(how) {
     trait: PERS.on && S.pers ? '' : pick(TRAITS), // 有性格时由对方的性格派生（partnerTrait），下面那一次 rnd() 代替这里的 pick
   };
   if (!p.trait) p.pz = partnerPz(rnd());
+  // 彩礼按女方老家的行情，认识时就定下（行动单上的「求婚」要写出来，界面上不能抽随机数）
+  p.bride = brideAmt(sex === 'F' ? home : S.home.p);
   partnerJob(p);
   // 是不是独生子女（城里的多，估计）；工作了几年的，家境越好越可能已经有自己的房（估计）
   p.only = chance(p.rural ? 0.25 : 0.55);
@@ -325,7 +327,36 @@ declare module './types' {
     w0?: number;      // 第一次说「再等等」是哪个月（Ta 等了多久）
     apart?: number;   // 婚后两地分居是哪个月开始的（抉择 wedMove）
     wedHow?: string;  // 婚礼怎么办的：farm 老家流水席、hotel 酒店、trip 旅行结婚、none 没办（五十岁以后再婚）
+    bride?: number;   // 彩礼的行情（按女方老家，认识时定下）
+    wq?: WedMark;     // 上一次停下来问你结婚的事时的处境（抉择 marry 的 quiet）
+    ldrAt?: number;   // 上一次问你「异地」是哪个月
   }
+}
+// ===== 谈婚论嫁的条件 =====
+// 抉择 marry 和「行动」里的求婚（plans/wed.ts）共用。确定的，不消耗随机数、不改状态：界面上也会算
+/** 法定婚龄（《民法典》第1047条，男不早于22周岁、女不早于20周岁），双方都要到 */
+export const wedAgeOK = p => (S.sex === 'M' ? S.age : p.age) >= 22 && (S.sex === 'M' ? p.age : S.age) >= 20;
+/** 彩礼、对方家里要不要婚房、Ta 等了几年、等不等得下去。
+ *  要不要婚房看两家的条件表：你是男方、Ta 家里条件好（「没房」那一条扣满一分），或者见家长时就不太满意的，坚持要房；
+ *  Ta 自己有房的不用再买（婚后住 Ta 那套）。被拒过一次的（wh = 2）还是要；同一个对象只定一次，调用的人把 wh 记回去 */
+export function wedTerms(p) {
+  const amt = S.age >= 50 ? 0 : p.bride ?? 38600; // 五十岁以后再婚：不讲彩礼
+  const wh = p.wh === 2 ? 2 : S.sex === 'M' && !p.house && (p.tpar < 0 || theirWhys(p).some(w => w.k === 'nohouse' && w.v <= -1)) ? 1 : 0;
+  const wantHouse = !!wh && !S.house;
+  // 被拒过一次、这次还是没房：感情不错的松口，不然就散了
+  const relent = p.love >= 58;
+  const waited = p.w0 != null ? Math.floor((nowM() - p.w0) / 12) : 0;
+  // Ta 等不下去了：到了年纪（女方 28、男方 30），又等了两年以上
+  const restless = p.age >= (p.sex === 'F' ? 28 : 30) && waited >= 2;
+  return { amt, wh, wantHouse, relent, waited, restless };
+}
+/** 停下来问你结婚的事时的处境：met 你说要等的那件事到了（毕业了、工作满一年、买了房）；house 有房了；
+ *  push Ta 等不下去了。这些从无到有，才再问（抉择 marry 的 quiet） */
+export type WedMark = { met: boolean; house: boolean; push: boolean; at?: number }; // at：问你的那个月
+export function wedMark(p, restless: boolean): WedMark {
+  const m = p.wAt != null ? nowM() - p.wAt : 0;
+  const met = p.wf === 'grad' ? !S.school && !!p.jk : p.wf === 'job' ? isWorking() && m >= 12 : p.wf === 'house' ? !!S.house : false;
+  return { met, house: !!S.house, push: restless };
 }
 // ===== 感情线 =====
 // 每一段感情、每一个没选的人都记下来（S.loves）：回响事件（echoes.ts）接着用，结局页列成一条感情线。

@@ -64,8 +64,14 @@ export function closeYear() {
 
 // ===== 行动 =====
 // g：分在哪一栏（家人 / 生活）；max：一年最多几次；gap：隔几年才能再做；cost：要花多少（一次）；ok：现在能不能做；run：做了以后（返回时间线上的一句）；
-// fx：做了有什么用，行动单上写出来（和 run 里实际加减的一致；「↑」是亲疏这类没有固定数的）
-export interface Act { n: string; g: 'kin' | 'life' | 'health' | 'money' | 'study'; d: () => string; max: number; gap?: number; cost: () => number; ok: () => boolean; run: () => string; fx?: () => string[] }
+// fx：做了有什么用，行动单上写出来（和 run 里实际加减的一致；「↑」是亲疏这类没有固定数的）；
+// no：列出来、但眼下做不成的原因（银行不批这类），没有就是 ''；self：钱由 run 自己付（买房的首付、提前还的贷款），cost 只用来比手上的钱够不够；
+// big：时间线上记成人生大事；auto：自动的人生（无界面、勾了自动抉择）做不做，确定的规则，不抽签。
+// d、fx、cost、ok、no 界面上也会调用：不能消耗随机数，也不能改状态
+export interface Act {
+  n: string; g: 'kin' | 'life' | 'health' | 'money' | 'study'; d: () => string; max: number; gap?: number; cost: () => number; ok: () => boolean; run: () => string; fx?: () => string[];
+  no?: () => string; self?: boolean; big?: boolean; auto?: () => boolean;
+}
 const inc = () => placeInc();
 /** 路费：离老家越远越贵（同省便宜，跨省贵），按当地收入算（估计） */
 const tripCost = () => Math.round(inc() * (S.loc.p === S.home.p ? 0.01 : 0.03) / 100) * 100;
@@ -193,7 +199,7 @@ const used = (k: string) => S.actN && S.actN.a === S.age ? S.actN.n[k] || 0 : 0;
 export function actState(k: string) {
   const A = ACTS[k], left = A.max - used(k), cost = A.cost();
   const cool = A.gap && S.actAt?.[k] != null && S.age - S.actAt[k] < A.gap ? A.gap - (S.age - S.actAt[k]) : 0;
-  const why = !A.ok() ? '现在做不了' : cool ? `${cool}年后才能再做` : left <= 0 ? '今年已经做过了' : cost > 0 && liquidBalance() < cost ? '手头的钱不够' : ''; // 不花钱的（戒烟）欠着钱也能做
+  const why = !A.ok() ? '现在做不了' : cool ? `${cool}年后才能再做` : left <= 0 ? '今年已经做过了' : A.no?.() || (cost > 0 && liquidBalance() < cost ? '手头的钱不够' : ''); // 不花钱的（戒烟）欠着钱也能做
   return { ok: !why, why, left: Math.max(0, left), cost };
 }
 /** 现在能做的行动（界面只列出能做的和「今年做过了」「钱不够」的，完全不相干的不列） */
@@ -207,9 +213,10 @@ export function doAct(k: string, auto = false) {
   const st = actState(k); if (!st.ok) return false;
   moneyAround(() => A.n, () => {
     if (k === 'giveParents') { S.money -= st.cost; S.famMoney = (S.famMoney || 0) + st.cost; }
-    else eff({ money: -st.cost });
+    else if (!A.self) eff({ money: -st.cost });
     const t = A.run(), seen = S.actLog?.[k];
-    if (!auto || !QUIET.has(k) || seen == null || S.age - seen >= QUIET_Y) { log(t, 'ev'); (S.actLog ||= {})[k] = S.age; }
+    // run 自己写了时间线的（求婚：结果可能是好几句），返回空串
+    if (t && (!auto || !QUIET.has(k) || seen == null || S.age - seen >= QUIET_Y)) { log(t, 'ev', null, null, !!A.big); (S.actLog ||= {})[k] = S.age; }
   });
   if (!S.actN || S.actN.a !== S.age) S.actN = { a: S.age, n: {} };
   S.actN.n[k] = (S.actN.n[k] || 0) + 1;
@@ -239,6 +246,8 @@ export function autoActs() {
   if (ACTS.renovate.ok() && rich('renovate', 3) && chance(0.08)) doAct('renovate', true);
   if (ACTS.giveKid.ok() && rich('giveKid', 4) && chance(0.2)) doAct('giveKid', true);
   if (ACTS.course.ok() && rich('course', 4) && S.age <= 35 && chance(0.06)) doAct('course', true);
+  // 模块自己定了默认规则的（plans/house.ts 的买房……）：能做、规则说做，就做
+  for (const k of actKeys()) { const A = ACTS[k]; if (A.auto && actState(k).ok && A.auto()) doAct(k, true); }
 }
 
 /** 生日那个月：亲疏变化，自动的人生做这一年的行动 */
