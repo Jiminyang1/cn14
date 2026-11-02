@@ -8,6 +8,7 @@ import { log, major } from './journal';
 import { EVENTS, EV_DOM } from './content/events';
 import { huntMonth, monthDecisions, schoolDecision, yearDecisions } from './content/decisions';
 import { planDaily } from './content/daily';
+import { countyMid, inDeck } from './content/kid';
 import { domK, slotsYear } from './focus';
 import { carer } from './parents';
 import { isWorking, retire, retireAge } from './career';
@@ -127,8 +128,8 @@ function schoolMonth(m: number) {
       S.flags.kg = chance(rural ? 0.85 : 0.96) ? 1 : 0;
       if (S.flags.kg) {
         log(rural ? '上了镇上的幼儿园，每天坐校车来回。' : '上幼儿园了。', 'ev', null, 'kinder');
-        // 「幼儿园第一天」紧跟着入园出现（原来按年龄窗口随机排，会排在入园之前，没上幼儿园的人也会遇到）
-        if (S.done.dec_kidKg == null && !queued('dec', 'kidKg')) enqueue({ at: posIn(m, 0.1 + rnd() * 0.3), type: 'dec', id: 'kidKg' });
+        // 「幼儿园第一天」紧跟着入园出现（原来按年龄窗口随机排，会排在入园之前，没上幼儿园的人也会遇到）；只有这一局抽到了这道题的（content/kid.ts）
+        if (S.done.dec_kidKg == null && !queued('dec', 'kidKg') && inDeck('kidKg')) enqueue({ at: posIn(m, 0.1 + rnd() * 0.3), type: 'dec', id: 'kidKg' });
       } else log(`没有上幼儿园，每天跟着${carer()}在家附近转。`, 'ev');
     }
     if (!S.school && S.edu === 0 && S.age <= 8 && cy >= entryYear()) {
@@ -136,7 +137,7 @@ function schoolMonth(m: number) {
       major(rural ? '背上新书包，走半个小时的山路去村里的小学。' : '上小学了。开学第一天，门口挤满了拍照的家长。', 'ev', 'primary');
     } else if (S.school === '小学' && cy >= S.schoolEnd) {
       S.school = '初中'; S.schoolEnd = cy + 3; S.edu = 1;
-      log(rural ? '小学毕业，去镇上读初中。' : '小学毕业，上了初中。', 'ev', null, 'middle');
+      log(rural ? (countyMid() ? '小学毕业，去县城读初中，开始住校。每周回家一次。' : '小学毕业，去镇上读初中。') : '小学毕业，上了初中。', 'ev', null, 'middle');
     }
   }
   if (cm === 1 && S.school === '小学' && cy === S.schoolEnd - 5) reportCard(); // 一年级上学期期末
