@@ -28,6 +28,7 @@ import { nowM } from '../calendar';
 import { inKg } from '../schedule';
 import { reimburse } from '../health';
 import { ECHO_EVENTS, meetCrush, meetPal } from './echoes';
+import { KID_DOM, KID_ECHOES, kidSays } from './kid';
 import { slotW } from '../focus';
 import { planOf } from '../plans';
 import { LIVE_MID, liveFx } from '../budget';
@@ -141,7 +142,8 @@ function parentsDivorce() {
   const F = S.flags;
   F.parDiv = 1; F.parDivM = nowM(); eff({ h: -10 });
   const lbOne = F.lb === 'one' && (F.lbWho === 'dad' || F.lbWho === 'mom'), out = lbOne ? F.lbWho as 'dad' | 'mom' : null;
-  const w = out ? (out === 'dad' ? 'mom' : 'dad') : chance(0.65) ? 'mom' : 'dad', o = w === 'mom' ? 'dad' : 'mom';
+  // 你小时候说过跟谁的（content/kid.ts 的 kidFight），八岁以后判给那一位
+  const w = out ? (out === 'dad' ? 'mom' : 'dad') : kidSays() || (chance(0.65) ? 'mom' : 'dad'), o = w === 'mom' ? 'dad' : 'mom';
   F.parDivWith = w;
   if (out && S.age < 16) { F.lb = undefined; F.lbWho = undefined; }
   // 分家以后的日子（parents.ts 的 divorceSplit、childSupport）：家里只剩跟着的那一位，另一位按月给抚养费
@@ -223,7 +225,7 @@ export const EVENTS = [
   // ---------- 15–18 岁 ----------
   // 军训：上高中、职高那年的 8 月底或 9 月（按学校日历，状态事件；中考在 6 月，录取以后 S.school 就是高中了）
   { id: 'jxun', a: [13, 18], once: 1, mo: [8, 9], pm: () => 0.42, c: () => (S.school === '高中' || S.school === '职高') && calYear() === S.schoolEnd - 3, run: () => { eff({ hl: 1, so: 2 }); return '开学先是一周军训，晒脱了一层皮。'; } },
-  { id: 'crush', a: [13, 17], once: 1, w: 2, c: () => !!S.school, run: () => { eff({ h: 3 }); const c = meetCrush(); return `喜欢上了班里的${c.name}。传的小纸条被班主任没收了。`; } },
+  { id: 'crush', a: [13, 17], once: 1, w: 2, c: () => !!S.school && !S.flags.kid?.kidCrush /* 抉择「喜欢的人」（content/kid.ts）写过了 */, run: () => { eff({ h: 3 }); const c = meetCrush(); return `喜欢上了班里的${c.name}。传的小纸条被班主任没收了。`; } },
   // 高考百日誓师：高考那一年的 2 月底、3 月初（按学校日历，状态事件）。复读的也算
   { id: 'gk100', a: [16, 20], once: 1, mo: [2, 3], pm: () => 0.65, c: () => (S.school === '高中' || S.school === '复读') && calYear() === S.schoolEnd, run: () => { eff({ kn: 2, h: -2 }); return '高考百日誓师大会上，全年级一起喊口号，喊得嗓子都哑了。'; } },
   { id: 'nosleep', a: [16, 17], once: 1, w: 3, c: () => S.school === '高中', run: () => { eff({ hl: -3, kn: 3 }); return '每天早上六点起床，晚自习上到十点半，一天只睡六个小时。'; } },
@@ -351,6 +353,7 @@ export const EVENTS = [
   { id: 'star', a: [25, 60], once: 1, w: 0.05, c: () => S.edu >= 1, run: () => { eff({ h: 2 }); return `电视上出现了一张熟悉的脸：初中坐在你后排的那个同学，现在成了演员。你跟身边的人说「我认识他」，没人信。`; } },
   // ---------- 回响：前面出现过的人和选择（content/echoes.ts） ----------
   ...ECHO_EVENTS,
+  ...KID_ECHOES, // 童年抉择的回响（content/kid.ts）
 ];
 // 过年的状态事件每个月（1 月、2 月）的概率
 const LB_SPRING_PM = 0.18, URGE_PM = 0.5, SPRING_PM = 0.25;
@@ -374,4 +377,5 @@ export const EV_DOM: Record<string, string> = {
   crush: 'love', dateTrip: 'love', dateFight: 'love',
   visitHome: 'family', kidSchool: 'family', grandcare: 'family', sibWed: 'family', echoLego: 'family', echoLb: 'family',
 };
+Object.assign(EV_DOM, KID_DOM);
 EVENTS.forEach(e => { EVMAP[e.id] = e; });

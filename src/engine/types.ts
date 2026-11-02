@@ -107,7 +107,7 @@ export interface Pers { g: PZ; k: PZ; u: PZ; z: PZ }
 
 /** 一生里零散的标记（多数只在少数事件里用到） */
 export interface Flags {
-  kid?: Record<string, string>; // 童年小抉择选了什么（content/decisions.ts 的 CHILD）
+  kid?: Record<string, string>; // 童年小抉择选了什么（content/kid.ts）
   nextSib?: number | null;   // 弟弟妹妹会在你几岁时出生
   lb?: 'both' | 'one';       // 留守：父母都外出 / 一方外出
   lbWho?: 'dad' | 'mom' | 'both'; // 留守时外出打工的是谁（父母去世时跟着更新，见 family.ts 的 parentGone）

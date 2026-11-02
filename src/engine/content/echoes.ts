@@ -357,7 +357,7 @@ export const ECHO_EVENTS: any[] = [
     if (k === 'piano') return '把家里那架落了灰的钢琴打开，弹了一首小时候练过的曲子，只记得前半段。';
     return '每天早上去游泳。泳池里的年轻人游不过你，你说这是六岁那年学的。';
   } },
-  { id: 'echoLego', a: [30, 60], once: 1, w: 4, c: () => kidPick('kidMoney') === 'buy' && kidsAlive().some(k => k.age >= 5 && k.age <= 10), run: () => {
+  { id: 'echoLego', a: [30, 60], once: 1, w: 4, c: () => kidPick('kidMoney') === 'buy' && (S.flags.kidX?.toy ?? '一套乐高') === '一套乐高' && kidsAlive().some(k => k.age >= 5 && k.age <= 10), run: () => {
     eff({ h: 3 }); return '回老家翻出了当年用压岁钱买的那套乐高，给孩子玩。缺了好几块，孩子还是玩了一整个下午。';
   } },
   { id: 'echoWallet', a: [25, 45], once: 1, w: 2, c: () => kidPick('kidWallet') === 'keep', run: () => {
