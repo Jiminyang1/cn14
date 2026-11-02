@@ -1,0 +1,90 @@
+/* 首页：人生档案的封面。左边是钩子和「出生」，右边是今日人生、用档案号出生；过过人生的，下面是已封存的档案和更新；再往下是附页 */
+.home { max-width: 1280px; margin: 0 auto; padding: 48px 32px 40px; }
+.home-top, .home-mid, .home-low { display: grid; grid-template-columns: minmax(0, 1fr) 460px; gap: 64px; align-items: start; }
+.home-mid { margin-top: 40px; }
+.home-low { margin-top: 56px; }
+
+/* 钩子 */
+.home-hero > .rule { border-top: 1px solid var(--ink); padding-top: 14px; }
+.brand { font-family: var(--serif); font-size: clamp(56px, 9vw, 128px); font-weight: 900; line-height: 1; letter-spacing: -.02em; margin: 10px 0 18px; }
+.home-hero .lead { margin: 0; max-width: 30em; font-size: 17px; color: var(--ink2); }
+.counters { display: flex; gap: 48px; flex-wrap: wrap; margin-top: 24px; }
+.counters b { display: block; font-family: var(--mono); font-size: 30px; font-weight: 500; line-height: 1.2; font-variant-numeric: tabular-nums; }
+.counters span { font-size: 12px; color: var(--muted); }
+.home-cta { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin-top: 30px; }
+.home-cta .stamp-btn { height: 56px; }
+.resume { height: 56px; padding: 0 18px; border: 1px solid var(--rule); border-radius: 4px; background: var(--card); color: var(--ink); cursor: pointer; text-align: left; line-height: 1.35; }
+.resume:hover { border-color: var(--ink); }
+.resume small { display: block; font-size: 12px; color: var(--muted); }
+
+/* 右栏：今日人生、档案号。卡片的上沿对齐左边那条线 */
+.home-side { display: flex; flex-direction: column; gap: 20px; padding-top: 22px; min-width: 0; }
+.home-side .pg { padding: 16px 20px 18px; }
+.baby { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 14px; font-size: 13.5px; color: var(--ink2); }
+.baby-n { flex-basis: 100%; font-family: var(--serif); font-size: 24px; font-weight: 900; letter-spacing: .08em; line-height: 1.35; color: var(--ink); }
+.baby .dots { font-style: normal; }
+.go-row { display: flex; align-items: center; gap: 12px; margin-top: 14px; }
+.go { flex: none; font-family: var(--serif); font-size: 15px; font-weight: 900; letter-spacing: .4em; padding: 7px 10px 7px 16px; color: var(--seal); background: transparent; border: 1.5px solid var(--seal); border-radius: 3px; cursor: pointer; white-space: nowrap; transition: background .15s, color .15s; }
+.go:hover:not(:disabled) { background: var(--seal); color: #fff; }
+.go:disabled { color: var(--muted); border-color: var(--rule); cursor: default; }
+.go-n { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.lives { list-style: none; margin: 12px 0 0; padding: 0; }
+.lives li { display: flex; gap: 12px; align-items: baseline; padding: 6px 0; border-top: 1px solid var(--hair); font-size: 13px; color: var(--ink2); }
+.lives .age { flex: none; width: 5.5em; font-family: var(--serif); color: var(--ink); }
+.fno-f { display: flex; gap: 12px; align-items: center; }
+.fno-f input { flex: 1; min-width: 0; font-size: 17px; letter-spacing: .06em; color: var(--ink); background: transparent; border: 0; border-bottom: 1.5px solid var(--ink); border-radius: 0; padding: 6px 2px; outline: none; }
+.fno-f input::placeholder { color: var(--rule); }
+.fno-f input:focus { border-bottom-color: var(--seal); }
+.fno-f input[aria-invalid] { color: var(--seal); border-bottom-style: dashed; border-bottom-color: var(--seal); }
+.fno .baby { margin-top: 12px; }
+.fno .baby-n { font-size: 18px; }
+
+/* 已封存的档案；今日人生的那几局盖个日子 */
+.past .toc { cursor: default; font-size: 14px; }
+.past .toc .age { width: 6.5em; text-align: right; flex: none; }
+.pday { flex: none; font: 700 11px/1 var(--serif); color: var(--seal); border: 1.5px solid var(--seal); border-radius: 2px; padding: 2px 4px 1px; transform: rotate(-4deg); }
+
+/* 更新：只给老玩家，收起来 */
+.changes { padding-top: 14px; }
+.changes > summary { display: flex; align-items: baseline; gap: 8px; cursor: pointer; list-style: none; font-family: var(--serif); font-size: 15px; font-weight: 700; letter-spacing: .14em; padding-bottom: 7px; border-bottom: 1px solid var(--ink); }
+.changes > summary::-webkit-details-marker { display: none; }
+.changes > summary .no { color: var(--seal); font-size: 14px; font-weight: 900; letter-spacing: 0; }
+.changes > summary small { margin-left: auto; font-size: 12px; font-weight: 400; letter-spacing: 0; color: var(--muted); }
+.changes > summary::after { content: '›'; color: var(--muted); font-size: 16px; transition: transform .15s; }
+.changes[open] > summary::after { transform: rotate(90deg); }
+.changes > summary:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
+.changes ul { margin: 8px 0 0; padding: 0 0 0 1.1em; }
+.changes li { margin: 5px 0; font-size: 13.5px; line-height: 1.6; color: var(--ink2); }
+.changes li::marker { color: var(--seal); }
+
+/* 附页 */
+.home-dist { padding: 16px 20px 18px; }
+.home-dist .seal { width: 88px; height: 88px; right: -20px; bottom: -44px; font-size: 17px; font-weight: 900; background: color-mix(in srgb, var(--card) 60%, transparent); }
+.br { display: grid; grid-template-columns: 7.5em 1fr 3.4em; gap: 12px; align-items: center; font-size: 13px; padding: 3px 0; }
+.br span { font-family: var(--serif); }
+.br i { display: block; height: 7px; background: var(--kraft); width: var(--w); }
+.br b { text-align: right; font-weight: 500; font-family: var(--mono); font-size: 12.5px; }
+.br.other { color: var(--muted); }
+.br.other i { background: var(--rule); }
+.notes3 { display: grid; grid-template-columns: 1fr 1fr; gap: 20px 24px; padding-top: 6px; }
+.notes3 .wide { grid-column: span 2; }
+.notes3 h4 { margin: 0 0 4px; font-size: 14px; }
+.notes3 p { margin: 0; font-size: 13px; color: var(--ink2); }
+.footnote { font-size: 12.5px; color: var(--muted); border-top: 1px solid var(--rule); padding-top: 10px; margin-top: 56px; }
+.footnote b { color: var(--ink); }
+
+@media (max-width: 900px) {
+  .home { padding: 28px 16px 32px; }
+  .home-top, .home-mid, .home-low { grid-template-columns: 1fr; gap: 24px; }
+  .home-mid { margin-top: 28px; }
+  .home-low { margin-top: 40px; }
+  .home-side { padding-top: 0; }
+  .home-dist .seal { right: -6px; bottom: -34px; width: 76px; height: 76px; font-size: 14px; }
+}
+@media (max-width: 640px) {
+  .past .toc { flex-wrap: wrap; row-gap: 0; }
+  .past .toc .lead { display: none; }
+  .past .toc .age { width: auto; }
+  .notes3 { grid-template-columns: 1fr; }
+  .notes3 .wide { grid-column: auto; }
+}
