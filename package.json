@@ -14,7 +14,8 @@
     "replay": "tsx tools/replay.ts",
     "data": "python3 -I tools/build_real.py",
     "pixel": "tsx tools/pixel.ts",
-    "pixelize": "tsx tools/pixelize.ts"
+    "pixelize": "tsx tools/pixelize.ts",
+    "life": "tsx tools/life.ts"
   },
   "dependencies": {
     "react": "^19.3.1",
