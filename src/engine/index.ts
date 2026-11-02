@@ -9,6 +9,7 @@ export * from './personality';
 export * from './focus';
 export * from './mortality';
 export * from './health';
+export * from './farewell';
 export * from './place';
 export * from './career';
 export * from './names';

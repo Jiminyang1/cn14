@@ -20,6 +20,9 @@ import { farFromParents } from '../place';
 import { bothParents, carer, parentsWord } from '../parents';
 import { grownClose } from '../actions';
 
+// 和发小的交情，时间线、小传、标签、离世那一幕都按这两条线说，免得一边写「渐渐走远了」、一边写「做了六十年的朋友」：
+// PAL_LIFE 以上是一辈子的朋友（标签「一辈子的朋友」），PAL_KEPT 以上交情一直还在（走的时候写「做了几十年的朋友」），再低就是走远了
+export const PAL_LIFE = 65, PAL_KEPT = 40;
 /** 一个反复出现的人。close：和你的亲疏（0–100）；fate：这个人这一生大概会怎么走 */
 export interface Pal {
   name: string; sex: Sex; at: number; close: number; alive: boolean;
@@ -267,8 +270,8 @@ export const ECHO_EVENTS: any[] = [
   // 晚年：发小走了
   { id: 'palGone', a: [62, 95], once: 1, w: () => S.age >= 75 ? 3 : 1, c: () => !!pal(), run: () => {
     const p = pal(); p.alive = false; const yrs = S.age - p.at;
-    eff({ h: p.close >= 40 ? -8 : -3, so: -2 });
-    if (p.close >= 40) return { t: `${p.name}走了。你们${p.at}岁认识，做了${yrs}年的朋友。葬礼上你一直在想，那年你们约好要考同一所高中。`, k: 'loss', x: 1 };
+    eff({ h: p.close >= PAL_KEPT ? -8 : -3, so: -2 });
+    if (p.close >= PAL_KEPT) return { t: `${p.name}走了。你们${p.at}岁认识，做了${yrs}年的朋友。葬礼上你一直在想，那年你们约好要考同一所高中。`, k: 'loss', x: 1 };
     return { t: `${p.name}走了，是在老同学群里看到的消息。你翻出了你们小时候的合照，看了很久。`, k: 'loss' };
   } },
 

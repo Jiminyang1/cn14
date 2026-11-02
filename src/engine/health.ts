@@ -8,6 +8,7 @@ import { chance } from './rng';
 import { eff } from './stats';
 import { log, major } from './journal';
 import { MONTHS, calMonth, calYear, perMonth } from './monthly';
+import { deathScene } from './farewell';
 
 declare module './types' {
   // am：确诊在第几个月（年龄 × 12 + 月份，下同）；mo：开始治疗以后过了几个月
@@ -61,15 +62,10 @@ export function die(k) {
   S.phase = 'end'; S.pending = null; S.queue = [];
   // 长到 110 岁（endYear 里）离世时已经过了生日，S.month 也已经归零
   S.death = { age: S.age, cause: k, year: calYear(), month: calMonth() };
-  major(deathText(k), 'death');
+  major(deathScene(k), 'death');
 }
-export function deathText(k) {
-  const a = S.age;
-  if (a === 0) return k === 'perinatal' ? '出生后没多久，你因为早产并发症离开了这个世界。' : `还不满一岁，你因为${CAUSE[k]}离开了这个世界。`;
-  if (k === 'suicide') return `${a}岁那年，你在长久的痛苦里结束了自己的生命。`;
-  if (k === 'old') return `${a}岁，你在睡梦中安静地走了。`;
-  return `${a}岁，你因为${CAUSE[k]}离开了这个世界。`;
-}
+/** 离世那一幕：时间线上的那一条（结局页最上面也是它）。没有的时候（不该发生）退回一句话 */
+export const deathText = (L = S) => L.log.find(e => e.k === 'death')?.t || (L.death ? `${L.death.age}岁，你因为${CAUSE[L.death.cause]}离开了这个世界。` : '');
 
 // ===== 每个月月底 =====
 const MAJOR = ['cancer', 'heart', 'stroke', 'liver', 'resp'];

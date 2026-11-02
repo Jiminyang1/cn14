@@ -19,3 +19,22 @@ test('live tags leave out end-only tags until the life is over', () => {
   }
   expect(seen).toBeGreaterThan(0);
 });
+
+// 稀有度要和实际的出现率对得上（npm run calib -- tags 定的：不到 3% 罕见，3%–12% 少见，其余常见）。
+// 这里只跑 400 局，放宽一些：罕见的不超过 5%，少见的在 1.5%–20%，常见的不少于 8%
+test('tag rarity matches how often tags actually show up', () => {
+  const N = 400, n: Record<string, number> = {};
+  for (let i = 0; i < N; i++) {
+    E.birth(70000 + i * 13, { headless: true });
+    const L = E.S;
+    while (L.phase === 'life') E.runHeadlessYear();
+    for (const t of E.lifeTags(L)) n[t.k] = (n[t.k] || 0) + 1;
+  }
+  const off: string[] = [];
+  for (const [t] of E.TAGS) {
+    const p = (n[t.k] || 0) / N;
+    const ok = t.r === 3 ? p <= 0.05 : t.r === 2 ? p >= 0.015 && p <= 0.2 : p >= 0.08;
+    if (!ok) off.push(`${t.n} r${t.r} ${(p * 100).toFixed(1)}%`);
+  }
+  expect(off).toEqual([]);
+});

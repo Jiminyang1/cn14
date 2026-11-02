@@ -169,5 +169,6 @@ export interface Life {
   auto?: boolean;                                   // 自动抉择（也决定每年的重心）
   forks?: Fork[];                                   // 走过的岔路口（抉择的 fork，结局回顾用；无界面的人生不记）
 }
-/** 一个岔路口：几岁、哪个抉择、选了什么、没选的那几条、结果 */
-export interface Fork { a: number; id: string; title: string; pick: string; alt: string[]; res: string | null }
+/** 一个岔路口：几岁、哪个抉择、选了什么、没选的那几条、结果。
+ *  t：这一年的进度；k、ks：选的、没选的那几条的选项 k；q：顺其自然定下的（没有弹窗）。「另一个你」（game/altlife.ts）靠这几项找到那一次抉择 */
+export interface Fork { a: number; id: string; title: string; pick: string; alt: string[]; res: string | null; t?: number; k?: string; ks?: string[]; q?: 1 }
