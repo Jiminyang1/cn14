@@ -6,7 +6,8 @@ import { CAUSE, S, autoPick, leOf, lifeLine, lifeTags, newLife, placeName, setS,
 import { sink } from './devsink';
 import { applyInput } from './replay';
 import { newRun, pushEvent, type Input, type RunLog } from './runlog';
-import { clearSave, keepRun, loadPast, loadSave, savePast, writeSave } from './storage';
+import { dayKey, daySeed, randomSeed, seedOfFileNo } from './seed';
+import { clearSave, keepRun, loadPast, loadRuns, loadSave, savePast, writeSave } from './storage';
 
 export type Screen = 'home' | 'birth' | 'life' | 'end';
 // 节奏：1× 时一年 40 秒；6 岁以前事情少，自动快一倍（KID_K）。活到平均寿命约 50 分钟，不算做抉择的时间。
@@ -64,11 +65,27 @@ export const game = {
   ended: false,        // 已经进入结局流程
   get run() { return run; },
 
-  bornNow() {
+  /** 出生：随机抽一个种子 */
+  bornNow() { this.born(randomSeed()); },
+  /** 今日人生：今天所有人都出生成同一个婴儿。day 由首页传进来，和它上面写的是同一个婴儿（过了零点也不会对不上） */
+  bornToday(day = dayKey()) { this.born(daySeed(day), day); },
+  /** 用档案号出生：别人那一局的同一个婴儿。抄错了返回 false。抄来的正好是今天的婴儿，也算今日人生 */
+  bornFile(no: string) {
+    const seed = seedOfFileNo(no);
+    if (seed == null) return false;
+    const day = dayKey();
+    this.born(seed, seed === daySeed(day) ? day : undefined);
+    return true;
+  },
+  /** 用这个种子出生。day：今日人生是哪一天的（记在局日志上，往世里标出来） */
+  born(seed: number, day?: string) {
     const old = loadSave(); // 没跑完的上一局要被覆盖了：先留一份
     if (old && old.life.phase === 'life') keepRun({ run: { ...old.run, events: [...old.run.events, { at: new Date().toISOString(), type: 'abandoned' }] }, life: old.life });
-    const seed = (Date.now() ^ Math.floor(Math.random() * 2 ** 31)) | 0;
-    run = newRun(seed, VERSION);
+    // 同一个种子可以开很多局：局 ID 不和浏览器里留着的那几局重复，局日志才分得开
+    const ids = new Set(loadRuns().map(r => r.run.id));
+    if (run) ids.add(run.id);
+    run = newRun(seed, VERSION, id => ids.has(id));
+    if (day) run.day = day;
     engine('newLife', () => newLife(seed));
     this.yearSec = yearSecOf(S); this.pref = { len: lifeMinOf(S) };
     this.speed = 1; S.auto = false;
@@ -142,7 +159,7 @@ export const game = {
     clearSave();
     keepRun({ run, life: S });
     sink.snapshot(run, S);
-    savePast([{ name: S.name, place: placeName(S.home), y0: S.birthYear, y1: d.year, age: d.age, cause: CAUSE[d.cause], tags: lifeTags(S).map(t => t.k), line: lifeLine(S) }, ...loadPast()]);
+    savePast([{ name: S.name, place: placeName(S.home), y0: S.birthYear, y1: d.year, age: d.age, cause: CAUSE[d.cause], tags: lifeTags(S).map(t => t.k), line: lifeLine(S), seed: S.seed, day: run.day }, ...loadPast()]);
     setTimeout(() => this.show('end'), END_DELAY);
   },
   /** 结局页：最后想说的话 */

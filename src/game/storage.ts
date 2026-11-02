@@ -34,7 +34,8 @@ export const loadPref = (): Pref => Object.assign({ len: 25 }, get<Pref>(PREF_KE
 export const savePref = (p: Pref) => set(PREF_KEY, p);
 
 // ===== 过过的人生 =====
-export interface PastLife { name: string; place: string; y0: number; y1: number; age: number; cause: string; words?: string; tags?: string[]; line?: string } // tags：这一生的人生标签（story.ts）；line：一句话说这是什么样的一生
+// tags：这一生的人生标签（story.ts）；line：一句话说这是什么样的一生；seed：种子（档案号由它写出来）；day：今日人生是哪一天的
+export interface PastLife { name: string; place: string; y0: number; y1: number; age: number; cause: string; words?: string; tags?: string[]; line?: string; seed?: number; day?: string }
 export const loadPast = (): PastLife[] => get<PastLife[]>(PAST_KEY) || [];
 export const savePast = (past: PastLife[]) => set(PAST_KEY, past.slice(0, 30));
 
