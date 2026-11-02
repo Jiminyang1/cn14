@@ -75,6 +75,18 @@ export function varyIf(id: string, xs: [unknown, string][]) {
   const i = pick(free); V[id] = (V[id] || 0) | (1 << i);
   return xs[i][1];
 }
+/** 同 vary，每句可以带条件 [条件, 文字]：只从此刻说得通的几句里挑（一句的位置固定，记过的还是那一位）。
+ *  说得通的都用过了，就只把这几句重新放开；一句都说不通是 null（这一次不写） */
+export function varyOk(id: string, xs: (string | [unknown, string])[]): string | null {
+  const V = (S.vary ||= {}), ok = xs.map((x, i) => typeof x === 'string' || x[0] ? i : -1).filter(i => i >= 0);
+  if (!ok.length) return null;
+  let free = ok.filter(i => !(V[id] & (1 << i)));
+  if (!free.length) { for (const i of ok) V[id] &= ~(1 << i); free = ok; }
+  const i = pick(free), x = xs[i]; V[id] = (V[id] || 0) | (1 << i);
+  return typeof x === 'string' ? x : x[1];
+}
+/** varyOk 的说法里，还有没有此刻说得通、又没用过的（事件的权重用它：说法用完了就不再发生，宁少勿重复） */
+export const varyLeft = (id: string, xs: (string | [unknown, string])[]) => xs.some((x, i) => (typeof x === 'string' || x[0]) && !((S.vary?.[id] ?? 0) & (1 << i)));
 /** 第几次：这件事这是第几次发生（从 1 起），并记下这一次。不耗随机数，引擎的结算（档位变了、失业登记）里也能用。
  *  第二次起就写「又」「这次」，让后一次接着前一次（见 AGENTS.md「不重复」） */
 export function nth(id: string) { const N = (S.nth ||= {}); return N[id] = (N[id] || 0) + 1; }

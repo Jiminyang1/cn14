@@ -16,7 +16,7 @@ import { vary } from '../journal';
 import { nowM } from '../calendar';
 import { WHY_N, makePartner, type Love } from '../romance';
 import { hire, isWorking, quitJob } from '../career';
-import { farFromParents } from '../place';
+import { awayFromHome, farFromParents } from '../place';
 import { bothParents, carer, parentsWord } from '../parents';
 import { grownClose } from '../actions';
 
@@ -38,7 +38,10 @@ declare module '../types' {
 
 const ta = (p: Pal) => p.sex === 'M' ? '他' : '她';
 const BIG_CITIES = ['深圳', '上海', '北京', '杭州', '广州', '成都'];
-const HOME_JOBS = ['进了县城的银行', '回镇上的中学当了老师', '考进了老家的派出所', '在老家开了一家小超市', '进了县城的电厂'];
+// 发小留在老家做什么：读过高中的多半读了大学回来，没读的早早工作了。跟着爸妈在城里长大的，发小留在的是那座城市
+const homeJobs = (gao: boolean, home: string, county: string, town: string) => gao
+  ? [`进了${county}的银行`, `回${town}的中学当了老师`, `考进了${home}的派出所`, `进了${county}的电厂`]
+  : [`在${home}开了一家小超市`, `在${town}开了一家修车铺`, `在${town}开了一家快递驿站`, `在${county}的厂里当了班组长`];
 const ppl = () => (S.ppl ||= {});
 const person = (sex: Sex): Pal => ({ name: makeName(sex, chance(0.92) ? '汉族' : S.eth, undefined, S.birthYear).full, sex, at: S.age, close: 60, alive: true });
 const kidPick = (id: string) => S.flags.kid && S.flags.kid[id];
@@ -240,17 +243,26 @@ function bmnLine(r: number): { t: string; who: string } {
 export const ECHO_EVENTS: any[] = [
   // ---- 发小 ----
   // 中考那年：约好的同一所高中
-  { id: 'palZk', a: [15, 17], once: 1, w: 8, c: () => !!pal() && S.done.dec_zhongkao != null && S.age - S.done.dec_zhongkao <= 1, run: () => {
-    const p = pal(), me = S.school === '高中';
+  // 考上了的那个暑假还没开学（S.school 是空的，去哪读记在 toSchool 里）；中考复读的这一年不写，等再考完
+  { id: 'palZk', a: [15, 17], once: 1, w: 8, c: () => !!pal() && S.done.dec_zhongkao != null && S.age - S.done.dec_zhongkao <= 1 && S.school !== '初中', run: () => {
+    const p = pal(), me = S.school === '高中' || S.flags.toSchool?.s === '高中';
     if (me && p.gao) { p.close += 10; eff({ h: 2 }); return `你和${p.name}真的考上了同一所高中。开学那天，你们在校门口拍了一张合照。`; }
     if (me) { p.close -= 10; return `${p.name}没考上高中，去了技校。约好的同一所高中，只剩你一个人去了。`; }
     if (p.gao) { p.close -= 15; eff({ h: -2 }); return `${p.name}考上了高中。开学前${ta(p)}说「周末回来找你玩」。后来周末越来越少。`; }
-    p.close += 5; return `你和${p.name}都没读高中。那个夏天，你们天天骑着车在镇上转，谁也不提以后。`;
+    p.close += 5; return `你和${p.name}都没读高中。那个夏天，你们天天骑着车在${S.loc.kind === 'rural' ? '镇上' : '街上'}转，谁也不提以后。`;
   } },
   // 各奔东西
-  { id: 'palApart', a: [19, 27], once: 1, w: 3, c: () => !!pal(), run: () => {
+  { id: 'palApart', a: [19, 27], once: 1, w: 3, c: () => !!pal() && (S.age >= 22 || !pal().gao || pal().fate === 'abroad' || pal().fate === 'big'), run: () => {
     const p = pal();
-    if (p.fate === 'home') { p.close += 5; return `${p.name}${pick(HOME_JOBS)}。每次你回老家，${ta(p)}都骑着电动车去车站接你。`; }
+    // 跟着爸妈在城里长大的：发小是在那座城市认识的，「回去」的是那里；城里长大的回的是那座城市
+    const c = S.flags.mig && !S.flags.migBack ? (S.fam.dad.wloc || S.fam.mom.wloc)?.city : S.home.kind !== 'rural' ? S.home.city : null; // 城里长大的：没有县城和镇上
+    if (p.fate === 'home') {
+      p.close += 5;
+      const job = pick(c ? homeJobs(!!p.gao, c, c, c) : homeJobs(!!p.gao, '老家', '县城', '镇上'));
+      // 你也在那座城市：不是「回去」，是常见面
+      if (c ? S.loc.city === c : !awayFromHome()) return `${p.name}${job}。你们住得不远，隔一阵就约着吃顿饭，一坐就是一晚上。`;
+      return `${p.name}${job}。每次你回${c || '老家'}，${ta(p)}都骑着电动车去车站接你。`;
+    }
     if (p.fate === 'abroad') { p.close -= 20; return `${p.name}出国了。时差八个小时，你们约好的视频总是对不上时间。`; }
     if (p.fate === 'down') { p.close -= 5; return `${p.name}换了好几份工作，每份都干不长。你们喝酒的时候，${ta(p)}总说「再等等，机会就来了」。`; }
     p.close -= 12;
