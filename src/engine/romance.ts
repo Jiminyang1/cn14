@@ -322,6 +322,7 @@ declare module './types' {
     drag?: number;    // 你选了「就这么拖着」是哪个月：半年后还没缓过来，Ta 会先开口
     tpar?: number;    // 对方家里的态度：1 满意、0 没意见、-1 不太满意（见家长时定下）
     slowed?: number;  // 见家长时选了「先缓一缓」是哪个月（一年以后再见）
+    slowN?: number;   // 和这个人缓过几回（抉择 parents：问两回以后接着缓着，不再问）
     wf?: string;      // 结婚的事，你说要等什么：grad 毕业、job 工作稳定、house 买了房、think 还没想好
     wAt?: number;     // 说「再等等」是哪个月
     w0?: number;      // 第一次说「再等等」是哪个月（Ta 等了多久）
@@ -329,6 +330,7 @@ declare module './types' {
     wedHow?: string;  // 婚礼怎么办的：farm 老家流水席、hotel 酒店、trip 旅行结婚、none 没办（五十岁以后再婚）
     bride?: number;   // 彩礼的行情（按女方老家，认识时定下）
     wq?: WedMark;     // 上一次停下来问你结婚的事时的处境（抉择 marry 的 quiet）
+    lateAsk?: number; // 说了「再等等」、等的事一直没来，已经追问过（抉择 marry 的 quiet：以后隔三年才再提）
     ldrAt?: number;   // 上一次问你「异地」是哪个月
   }
 }
@@ -351,17 +353,20 @@ export function wedTerms(p) {
   return { amt, wh, wantHouse, relent, waited, restless };
 }
 /** 停下来问你结婚的事时的处境：met 你说要等的那件事到了（毕业了、工作满一年、买了房）；house 有房了；
- *  push Ta 等不下去了。这些从无到有，才再问（抉择 marry 的 quiet） */
-export type WedMark = { met: boolean; house: boolean; push: boolean; at?: number }; // at：问你的那个月
+ *  push Ta 等不下去了；late 等的那件事一直没等到（「还没想好」过了一年半，别的三年）。这些从无到有，才再问（抉择 marry 的 quiet）。
+ *  late 是给不知道「行动」里能求婚的玩家的：说了「等买了房再说」却一直没买，原来就再也不问了，Ta 在一旁等着等着就走了 */
+export type WedMark = { met: boolean; house: boolean; push: boolean; late?: boolean; at?: number }; // at：问你的那个月
+export const WAIT_LATE_M = { think: 18, grad: 36, job: 36, house: 36 };
 export function wedMark(p, restless: boolean): WedMark {
   const m = p.wAt != null ? nowM() - p.wAt : 0;
   const met = p.wf === 'grad' ? !S.school && !!p.jk : p.wf === 'job' ? isWorking() && m >= 12 : p.wf === 'house' ? !!S.house : false;
-  return { met, house: !!S.house, push: restless };
+  return { met, house: !!S.house, push: restless, late: !!p.wf && !met && m >= (WAIT_LATE_M[p.wf] ?? 36) };
 }
 // ===== 感情线 =====
 // 每一段感情、每一个没选的人都记下来（S.loves）：回响事件（echoes.ts）接着用，结局页列成一条感情线。
 // kind：love 在一起过、missed 没选的（相亲时选了另一个，或者很投缘却没追）。why：怎么分开的（WHY_N）
-export interface Love { name: string; sex: 'M' | 'F'; at: number; how: string; kind: 'love' | 'missed'; end?: number; why?: string; wed?: number; div?: number; died?: number; with?: string }
+// mar：分开以后听说 Ta 结了婚是几岁（回响 exWed 记，后面「Ta 也是一个人」要接着写「离了婚」）
+export interface Love { name: string; sex: 'M' | 'F'; at: number; how: string; kind: 'love' | 'missed'; end?: number; why?: string; wed?: number; div?: number; died?: number; with?: string; mar?: number }
 declare module './types' { interface Life { loves?: Love[] } }
 export const WHY_N = { parents: '家里不同意', ldr: '异地', cold: '感情淡了', wait: '等不下去了', house: '没有婚房', no: '没走到结婚' };
 export function noteLove(p, kind: 'love' | 'missed' = 'love', withName?: string) {
@@ -446,9 +451,11 @@ function meetParents(d) {
   if (d.par < 0 || d.tpar < 0) { soon('parents'); return; }
   // 谈过不止一个的：第二回上门起换个说法
   const again = nth('meetParents') > 1;
-  log(S.sex === 'M' ? (again ? vary('meetAgain', [`又一次上门见家长。这回你知道该提什么了：两瓶酒、一箱水果。${d.name}的爸妈${d.q >= 4 ? '客客气气，问了问你的工作和房子' : '张罗了一桌菜'}。`,
+  // 还在读书的，人家问的是学什么、以后去哪儿，还问不到工作和房子
+  const asks = S.school ? '问了问你学的什么、毕业以后打算去哪儿' : '问了问你的工作和房子';
+  log(S.sex === 'M' ? (again ? vary('meetAgain', [`又一次上门见家长。这回你知道该提什么了：两瓶酒、一箱水果。${d.name}的爸妈${d.q >= 4 ? '客客气气，' + asks : '张罗了一桌菜'}。`,
       `跟着${d.name}回家见父母。你在楼下转了两圈才敢上去，进门以后才发现，他们比你还紧张。`, `去${d.name}家吃饭。${d.name}的妈妈一直给你夹菜，${d.name}的爸爸一直在问你家里的情况。`])
-    : `第一次去${d.name}家见家长，提了两大袋礼物。${d.q >= 4 ? '对方爸妈话不多，问了问你的工作和房子。' : '对方爸妈留你吃了顿饭，一直往你碗里夹菜。'}`) : meetMyParents(d, again), 'ev');
+    : `第一次去${d.name}家见家长，提了两大袋礼物。${d.q >= 4 ? `对方爸妈话不多，${asks}。` : '对方爸妈留你吃了顿饭，一直往你碗里夹菜。'}`) : meetMyParents(d, again), 'ev');
 }
 // 女方带男朋友回家见父母：父母不在了的，带他去看看父母；还有一方在世的，见那一位
 function meetMyParents(d, again = false) {
@@ -462,7 +469,7 @@ function meetMyParents(d, again = false) {
 // 你搬去别的城市时：还在读书的走不开，说好毕业后过来（毕业时见 partnerYear）；已经工作的，问你怎么办（抉择 ldr）
 export function loveMove() {
   const d = S.fam.dating; if (!d || d.city === S.loc.city) return;
-  if (!d.jk) { d.follow = 1; log(`你去了${S.loc.city}。${d.name}还在读书，说好毕业以后就过来找你。`, 'ev'); return; }
+  if (!d.jk) { const again = d.follow === 1; d.follow = 1; log(again ? `你又搬去了${S.loc.city}。${d.name}还没毕业，说好的还作数：毕业了就过来。` : `你去了${S.loc.city}。${d.name}还在读书，说好毕业以后就过来找你。`, 'ev'); return; }
   d.follow = 0; soon('ldr');
 }
 // 彩礼：各省调查/报道的区间（见 DATA.md，可信度多为中低）；没有数据的省份用农村调查均值 3.86 万

@@ -5,7 +5,7 @@ import { LOAN_RULES, annualPay, rentY } from './housing';
 import { MONTHS, monthOfCal } from './monthly';
 import { S } from './state';
 import { log, noteMoney } from './journal';
-import { homeIncome, homeParents, parentRetired } from './parents';
+import { homeIncome, homeParents, parentRetired, parentsWord } from './parents';
 import { placeCons, placeHp, placeInc, placeLive } from './place';
 import { wan } from './format';
 import { sibsAlive } from './family';
@@ -81,7 +81,9 @@ export function familyMoneyMonth(m: number) {
     S.stats.support = (S.stats.support || 0) + paid;
     if (paid > 0 && S.flags.supportA !== S.age) {
       S.flags.supportA = S.age; S.flags.supportY = (S.flags.supportY || 0) + 1;
-      if (S.flags.supportY === 1) log(S.flags.parWithMe ? `父母的积蓄花完了，养老金不够用。他们跟你住在一起，这个月你贴补了${wan(paid)}。` : `父母的积蓄花完了，养老金不够用。你开始给他们寄生活费，这个月寄了${wan(paid)}。`, 'ev');
+      // 只剩一位在世的，写那一位（原来爸爸走了多年还写「父母」「他们」）
+      const pw = parentsWord() || '爸妈', two = pw === '爸妈', ta = two ? '他们' : pw === '妈妈' ? '她' : '他', who = two ? '爸妈' : pw;
+      if (S.flags.supportY === 1) log(S.flags.parWithMe ? `${who}的积蓄花完了，养老金不够用。${ta}跟你住在一起，这个月你贴补了${wan(paid)}。` : `${who}的积蓄花完了，养老金不够用。你开始给${ta}寄生活费，这个月寄了${wan(paid)}。`, 'ev');
     }
   }
   S.famMoney *= S.famMoney > 0 ? SAVE_INT_M : DEBT_INT_M;

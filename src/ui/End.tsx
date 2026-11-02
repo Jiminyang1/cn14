@@ -2,7 +2,7 @@
 // 人生标签；人生大事、这一生的时间、感情线、同一秒建档的人、材料在后面；履历表、这一生的钱、一生曲线收在最下面的「档案附件」里
 // （见 AGENTS.md「回看这一生」）。
 import { useEffect, useState, type ReactNode } from 'react';
-import { CAUSE, EDU_LV, LT, PBY, S, TAG_N, lifeTime, deathText, forksOf, keyForks, loveLine, inheritedValue, lifeStory, lifeTags, loanBal, mainJob, lifeMajors, netWorth, persWords, shownZ, wan, wanM, type Fork } from '../engine';
+import { CAUSE, EDU_LV, LT, PBY, S, TAG_N, lifeTime, deathText, forksOf, keyForks, loveLine, inheritedValue, lifeStory, lifeTags, loanBal, mainJob, lifeMajors, netWorth, persWords, shownZ, wan, wanM, willAfter, type Fork } from '../engine';
 import { game } from '../game/controller';
 import { ALT_MAX, altOne, byDiff, type AltLife } from '../game/altlife';
 import { loadPast } from '../game/storage';
@@ -13,6 +13,8 @@ import { DocFolder, DocTimeline } from './Docs';
 import { MonthlyLedger } from './Finance';
 import { dots, fileNo } from './util';
 import { FOCUS_C } from './Life';
+import { cardFork, cardInfo, cardPng } from './card';
+import { useCopy } from './FileNo';
 
 const RARE = ['', '', '少见', '罕见'];
 const NO = '一二三四五六七八九十';
@@ -80,6 +82,49 @@ function ForkRow({ f, alts }: { f: Fork; alts: AltLife[] | null | undefined }) {
   );
 }
 
+// ===== 分享 =====
+// 卡片在「另一个你」都算完以后，空闲的时候先画好：点「分享」时马上交给系统的分享（Web Share API 要在点击的那一下调用，
+// 等字体、画图耽误久了会被浏览器拒绝）。不支持分享文件的（电脑上）就下载 PNG
+function useCard(forks: Fork[], alts: Alts) {
+  const [png, setPng] = useState<Blob | null>(null);
+  const ready = forks.every((_, n) => alts[n] !== undefined);
+  const info = () => cardInfo(S, { fork: cardFork(forks, alts), day: game.run?.day });
+  useEffect(() => {
+    if (!ready) return;
+    let live = true;
+    const cancel = idle(() => { cardPng(info()).then(b => { if (live) setPng(b); }, () => {}); });
+    return () => { live = false; cancel(); };
+  }, [ready]); // eslint-disable-line react-hooks/exhaustive-deps
+  return { png, make: () => cardPng(info()) };
+}
+function save(b: Blob, name: string) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(b);
+  a.download = name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+function ShareBtn({ forks, alts }: { forks: Fork[]; alts: Alts }) {
+  const card = useCard(forks, alts);
+  const [busy, setBusy] = useState(false);
+  const share = async () => {
+    let b = card.png;
+    if (!b) { setBusy(true); try { b = await card.make(); } finally { setBusy(false); } }
+    if (!b) return;
+    const name = `14亿分之1-${S.name}-${fileNo(S)}.png`, file = new File([b], name, { type: 'image/png' });
+    if (navigator.canShare?.({ files: [file] })) {
+      try { await navigator.share({ files: [file] }); return; } catch (e) { if ((e as Error).name === 'AbortError') return; }
+    }
+    save(b, name);
+  };
+  return <button className="btn" type="button" disabled={busy} aria-busy={busy} onClick={share}>分享</button>;
+}
+// 复制链接：打开就预填好这个档案号（首页的 ?no=）
+function LinkBtn() {
+  const [done, copy] = useCopy();
+  return <button className="btn" type="button" onClick={() => copy(`${location.origin}${location.pathname}?no=${fileNo(S)}`)}>{done ? '已复制' : '复制链接'}</button>;
+}
+
 export function End() {
   const [words, setWords] = useState('');
   const [allMajors, setAllMajors] = useState(false);
@@ -93,6 +138,7 @@ export function End() {
   const [forks] = useState(() => keyForks(S));
   const alts = useAlts(forks);
   const story = lifeStory(S), tags = lifeTags(S), majors = lifeMajors(S), loves = loveLine(S), walked = forksOf(S).length;
+  const after = willAfter(S); // 晚年立的遗嘱，你走以后怎么样了
   // 收集过的人生标签：所有封存过的档案（这一生在 game.finish 里已经存进去了）
   const seen = new Set(loadPast().flatMap(x => x.tags || []));
   const shownMajors = allMajors ? majors : majors.slice(0, 12);
@@ -106,6 +152,7 @@ export function End() {
           <p className="eyebrow">{S.birthYear}年{S.birthMonth}月 — {d.year}年{d.month ? d.month + '月' : ''} · 享年{d.age}岁</p>
           <div className="end-h">{S.name}</div>
           <p className="end-scene">{deathText(S)}</p>
+          {after && <p className="end-after">{after}</p>}
           <p className="end-odds">同一年在{p.n}出生的{S.sex === 'M' ? '男孩' : '女孩'}里，大约 {Math.round(longer * 100)}% 会活得比{he}更久。</p>
         </div>
         <div className="seal seal-lg stamp-in">档案<br />封存</div>
@@ -169,6 +216,9 @@ export function End() {
       </div>
       <div className="end-actions">
         <button className="stamp-btn" onClick={() => leave(() => game.bornNow())}>再出生一次</button>
+        <button className="btn" onClick={() => leave(() => game.again())}>用这个档案号再来一次</button>
+        <ShareBtn forks={forks} alts={alts} />
+        <LinkBtn />
         <button className="btn" onClick={() => leave(() => game.show('home'))}>回到首页</button>
         <button className="btn" title="局 ID、种子、每一次选择和完整状态，反馈问题时附上" onClick={() => game.exportRun()}>导出这一局的日志</button>
       </div>

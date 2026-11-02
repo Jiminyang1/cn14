@@ -22,10 +22,16 @@ declare module './types' {
     evAt?: number[];                 // 这一年随机事件的位置（生日那个月定好；到了那个月才按当时的处境抽是哪件事）
     decAt?: Record<string, number>;  // 各抉择最近一次排进日程是出生后的第几个月（按月的间隔用，见 content/decisions.ts）
   }
-  interface Flags { kg?: number }    // 幼儿园：1 上了、0 没上（满 3 岁那年 9 月定，见 schoolMonth）；之前是 undefined
+  interface Flags {
+    kg?: number;    // 幼儿园：1 上了、0 没上（满 3 岁那年 9 月定，见 schoolMonth）；之前是 undefined
+    board?: number; // 农村的初中住校（小学毕业那年 9 月定）：住校的不再写「每天骑车上学」，走读的不写「背着口粮去住校」
+  }
 }
 /** 正在上幼儿园（上了幼儿园、还没上小学）。写幼儿园的事件、日常、抉择都要看这个 */
 export const inKg = () => S.flags.kg === 1 && !S.school && S.edu === 0;
+// 去村小的路：平原上是田埂，别处是山路（河南、山东的村子没有山路可走）
+const PLAIN = new Set(['HA', 'SD', 'HE', 'JS', 'TJ', 'BJ', 'SH', 'HL', 'JL', 'LN', 'NM', 'XJ', 'NX', 'AH', 'HB']);
+export const plainHome = () => PLAIN.has(S.home.p);
 
 /** 放进队列，保持按 at 排序（同一时刻的排在已有条目后面） */
 export function enqueue(e: QueueItem) {
@@ -134,10 +140,14 @@ function schoolMonth(m: number) {
     }
     if (!S.school && S.edu === 0 && S.age <= 8 && cy >= entryYear()) {
       S.school = '小学'; S.schoolEnd = cy + 6;
-      major(rural ? '背上新书包，走半个小时的山路去村里的小学。' : '上小学了。开学第一天，门口挤满了拍照的家长。', 'ev', 'primary');
+      major(rural ? (plainHome() ? '背上新书包，沿着田埂走半个小时，去村里的小学。' : '背上新书包，走半个小时的山路去村里的小学。') : '上小学了。开学第一天，门口挤满了拍照的家长。', 'ev', 'primary');
     } else if (S.school === '小学' && cy >= S.schoolEnd) {
       S.school = '初中'; S.schoolEnd = cy + 3; S.edu = 1;
-      log(rural ? (countyMid() ? '小学毕业，去县城读初中，开始住校。每周回家一次。' : '小学毕业，去镇上读初中。') : '小学毕业，上了初中。', 'ev', null, 'middle');
+      // 农村的初中：去县城的住校；说了留在镇上的每天骑车（content/kid.ts 的「县城的初中」）；没问过的多半住校（估计八成五）
+      const town = S.flags.kid?.kidCounty === 'town';
+      S.flags.board = rural && (countyMid() || !town && chance(0.85)) ? 1 : 0;
+      log(!rural ? '小学毕业，上了初中。' : countyMid() ? '小学毕业，去县城读初中，开始住校。每周回家一次。'
+        : S.flags.board ? '小学毕业，去镇上读初中，开始住校。每周回家一次，带一罐家里腌的咸菜。' : town ? '小学毕业，去镇上读初中。' : '小学毕业，去镇上读初中，每天骑车来回，路上二十分钟。', 'ev', null, 'middle');
     }
   }
   if (cm === 1 && S.school === '小学' && cy === S.schoolEnd - 5) reportCard(); // 一年级上学期期末
