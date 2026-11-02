@@ -313,6 +313,8 @@ export function gkAutoApps(ctx) {
     let m = want && ok.includes(want) ? want : null;
     // 名校的冷门专业也值得冲：学校越好，专业冷热看得越淡
     const top = c.tier === '985' ? 2.8 : c.tier === '211' ? 2.4 : 2;
+    // 没有保底的学校（分数刚过线，够得着的只有一两所）：这一所就是指望，挑把握最大的专业
+    if (!m && need < 0.9 && !by('保').length) m = best(c);
     if (!m && need < 0.9) { const u = ms.map(x => P(c, x) * (top - x.heat) * (0.75 + rnd() * 0.5)); m = ms[u.indexOf(Math.max(...u))]; }
     if (!m) m = ok.length ? hot(warm.length ? warm : ok) : best(c);
     used.add(i); apps.push({ i, major: m.n });

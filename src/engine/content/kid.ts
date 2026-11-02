@@ -15,7 +15,7 @@ import { shape } from '../personality';
 import { wan } from '../format';
 import { calMonth, calYear, perMonth } from '../monthly';
 import { entryYear } from '../calendar';
-import { anyParent, bothParents, carer, parentsWord } from '../parents';
+import { anyParent, bothParents, carer, homeWord, parentsWord } from '../parents';
 import { farFromParents, moveTo, placeInc, placeName } from '../place';
 import { kidsAlive } from '../family';
 import { tutorFee } from '../education';
@@ -129,7 +129,7 @@ const KID: KidQ[] = [
   { id: 'kidShoes', a: [10, 13], p: 0.6, m: TERM, st: 2, lite: 1, o: 1, c: () => !!S.school, w: () => S.q <= 3 ? (S.rural ? 0.5 : 0.8) : 0 },
   // 县城的初中、回老家读初中：小学最后一年的春天
   { id: 'kidCounty', a: [10, 13], p: 0.99, m: [3, 4, 5, 6], st: 2, g: 'farm', o: 1, w: () => S.rural && !S.flags.mig ? 1.3 : 0,
-    c: () => rural() && homeRural() && S.school === '小学' && calYear() === S.schoolEnd && !!(parentsWord() || carer()) },
+    c: () => rural() && homeRural() && S.school === '小学' && calYear() === S.schoolEnd && !!(homeWord() || carer()) },
   { id: 'kidMigBack', a: [10, 13], p: 0.99, m: [3, 4, 5, 6], st: 2, o: 1, w: () => S.flags.mig ? 6 : 0,
     c: () => !!S.flags.mig && !S.flags.migBack && bothParents() && !S.flags.parDiv && S.school === '小学' && calYear() === S.schoolEnd && S.loc.city !== S.home.city },
   { id: 'kidCrush', a: [12, 14], p: 0.7, st: 2, c: () => !!S.school, w: () => 1 },
@@ -247,7 +247,7 @@ export const KID_DEC = {
     build: () => {
       const fee = r100(placeInc() * 0.06), pf = r100(placeInc() * 0.15);
       return {
-        title: '兴趣班', body: `${parentsWord()}说${S.school ? '' : '上小学前'}要给你报一个兴趣班，问你想学什么。`, fact: '城镇家庭的课外班开销，常常是孩子教育支出里最大的一块',
+        title: '兴趣班', body: `${homeWord()}说${S.school ? '' : '上小学前'}要给你报一个兴趣班，问你想学什么。`, fact: '城镇家庭的课外班开销，常常是孩子教育支出里最大的一块',
         choices: [
           { k: 'draw', label: '画画', sub: `幸福↑ 学识↑一点 一年约${wan(fee)}`, w: 2, tilt: { e: -0.3 } },
           { k: 'piano', label: '钢琴', sub: `学识↑ 每天练半小时 一年约${wan(pf)}`, w: S.q >= 4 ? 2 : 0.5, tilt: { c: 0.4 } },
@@ -262,12 +262,12 @@ export const KID_DEC = {
       if (k === 'draw') { eff({ h: 1, kn: 0.5, money: -ctx.fee }); return '每个周末去画画班。你画的太阳总是带着一张笑脸。'; }
       if (k === 'piano') { eff({ kn: 1, h: -1, money: -ctx.pf }); return `开始学钢琴。每天练半个小时，${carer()}坐在旁边盯着。`; }
       if (k === 'swim') { eff({ hl: 2, money: -ctx.fee }); return '学会了游泳，呛了好几口水，最后能一口气游二十五米。'; }
-      eff({ h: 1 }); return `${parentsWord() || '家里'}拗不过你，什么班都没报。周末你在楼下玩到天黑。`;
+      eff({ h: 1 }); return `${homeWord() || '家里'}拗不过你，什么班都没报。周末你在楼下玩到天黑。`;
     },
   },
   kidOly: {
     build: () => {
-      const w = parentsWord(), fee = r100(placeInc() * 0.12);
+      const w = homeWord(), fee = r100(placeInc() * 0.12);
       return {
         title: '奥数班', body: `${w}听说小升初要看杯赛证书，给你报了一个奥数班，又问你要不要再加一个，周六周日都排满。`,
         fact: '「双减」以后，不少学科类培训改头换面成了「素质班」和一对一',
@@ -292,7 +292,7 @@ export const KID_DEC = {
     build: () => {
       const fee = tutorFee();
       return {
-        title: '补习班', body: `${parentsWord()}打听到一个${S.school === '高中' ? '高考' : '中考'}补习班，问你要不要去。周末和晚上都要上课。`,
+        title: '补习班', body: `${homeWord()}打听到一个${S.school === '高中' ? '高考' : '中考'}补习班，问你要不要去。周末和晚上都要上课。`,
         fact: '排除家境和原来成绩的影响后，多数研究发现补习对成绩的作用很小或不显著',
         choices: [
           { k: 'yes', label: '去上', sub: `学识↑一点 每年约${wan(fee)} 周末没了`, w: (rural() ? 0.4 : 1) * (S.q >= 5 ? 2.5 : S.q === 4 ? 1.2 : S.q === 3 ? 0.6 : 0.2), tilt: { c: 0.4 } },
@@ -305,13 +305,13 @@ export const KID_DEC = {
       const asked = kidDeck().includes('tutor');
       if (k === 'no') return asked ? '你说不用了，周末还是自己在家写作业。' : null;
       S.flags.tutor = calYear(); eff({ money: -tutorFee(), h: -1 });
-      return asked ? '报了补习班。每周六上午、周三晚上去，坐在一屋子同样背着书包的人中间。' : `${parentsWord()}给你报了一个补习班。每周六上午、周三晚上去，坐在一屋子同样背着书包的人中间。`;
+      return asked ? '报了补习班。每周六上午、周三晚上去，坐在一屋子同样背着书包的人中间。' : `${homeWord()}给你报了一个补习班。每周六上午、周三晚上去，坐在一屋子同样背着书包的人中间。`;
     },
   },
   kidShoes: {
     quiet: q('kidShoes'),
     build: () => {
-      const w = parentsWord() || carer(), boy = S.sex === 'M', price = rural() ? (S.q <= 1 ? 300 : 450) : S.q <= 1 ? 600 : 900;
+      const w = homeWord() || carer(), boy = S.sex === 'M', price = rural() ? (S.q <= 1 ? 300 : 450) : S.q <= 1 ? 600 : 900;
       return {
         title: '那双球鞋', body: `班里的${boy ? '男生' : '女生'}都在穿一款${boy ? '篮球鞋' : '白色的运动鞋'}，一双要${price}块。你跟${w}提了一句，${ta(w)}问了价钱，半天没说话。`,
         choices: [
@@ -353,7 +353,7 @@ export const KID_DEC = {
   kidCounty: {
     fork: true,
     build: () => {
-      const fee = r100(placeInc(S.home) * 0.25), sib = schoolSib(), w = parentsWord() || carer();
+      const fee = r100(placeInc(S.home) * 0.25), sib = schoolSib(), w = homeWord() || carer();
       const body = `小学快毕业了。县城的初中来乡里招生：去那边读要住校，学费加生活费一年约${wan(fee)}；镇上的初中离家近，不用花什么钱。`
         + (sib && S.q <= 3 ? `${w}算了一晚上的账：家里还要供${sib.rel}${sib.age > S.age ? '读书' : '以后上学'}，两个人都去县城，供不起。` : '');
       return {
@@ -417,7 +417,7 @@ export const KID_DEC = {
       mark('kidTongue', k); const X = kx(); X.lang = ctx.lang; X.gma = ctx.g;
       if (k === 'both') { eff({ so: 1, h: 1, kn: -0.5 }); return `你跟着${ctx.g}说${ctx.lang}，越说越溜。${ctx.g}高兴，吃饭的时候总多给你夹一筷子菜。`; }
       eff({ kn: 1, h: -1 });
-      return `你在家也说普通话。${ctx.g}跟你说话，要${parentsWord() || '大人'}在旁边翻译，后来${ta(ctx.g)}跟你说的话就少了。`;
+      return `你在家也说普通话。${ctx.g}跟你说话，要${homeWord() || '大人'}在旁边翻译，后来${ta(ctx.g)}跟你说的话就少了。`;
     },
   },
   kidNY: {
@@ -445,7 +445,7 @@ export const KID_DEC = {
   },
   kidSummer: {
     build: () => {
-      const w = parentsWord(), fare = r100(placeInc(S.home) * 0.03), g = carer();
+      const w = homeWord(), fare = r100(placeInc(S.home) * 0.03), g = carer();
       return {
         title: '暑假', body: `${w}打电话来，问你暑假要不要去${bothParents() ? '他们' : S.fam.mom.alive ? '她' : '他'}打工的城市。`,
         choices: [
@@ -457,7 +457,7 @@ export const KID_DEC = {
     apply: (k, ctx) => {
       mark('kidSummer', k); kx().gma = ctx.g; kx().city = workCity()?.city || kx().city;
       shape(k === 'go' ? { r: 0.06, a: -0.04 } : { a: 0.12, r: -0.15 });
-      if (k === 'go') { eff({ h: 1, money: -ctx.fare }); return `坐了一夜的火车到了城里。${parentsWord()}白天上班，你一个人在出租屋里看电视，晚上${bothParents() ? '一家人' : '两个人'}挤在一张床上。`; }
+      if (k === 'go') { eff({ h: 1, money: -ctx.fare }); return `坐了一夜的火车到了城里。${homeWord()}白天上班，你一个人在出租屋里看电视，晚上${bothParents() ? '一家人' : '两个人'}挤在一张床上。`; }
       eff({ so: 1, h: -1 }); return `留在了家里。暑假里，你和${ctx.g}一起去地里，晚上坐在院子里乘凉。`;
     },
   },
@@ -467,7 +467,7 @@ export const KID_DEC = {
       const L = workCity(); if (!L) return null;
       const fee = r100(placeInc(L) * 0.15), g = carer();
       return {
-        title: '去城里上学', body: `快上小学了。${parentsWord()}在${L.city}打工这几年攒下了一点钱，说可以把你接过去上学。没有${L.city}的户口，要办一摞证明，借读、租房一年多花约${wan(fee)}。${g}嘴上说「去吧去吧」，晚上一直没睡着。`,
+        title: '去城里上学', body: `快上小学了。${homeWord()}在${L.city}打工这几年攒下了一点钱，说可以把你接过去上学。没有${L.city}的户口，要办一摞证明，借读、租房一年多花约${wan(fee)}。${g}嘴上说「去吧去吧」，晚上一直没睡着。`,
         choices: [
           { k: 'go', label: '跟爸妈去城里', sub: `天天见到爸妈 一年多花约${wan(fee)} 中考多半还要回老家考`, w: 1.3, tilt: { r: 0.4, e: 0.2 } },
           { k: 'stay', label: `留在${g}身边`, sub: `${g}不用一个人过 还是留守（幸福↓ 学识↓）`, w: 1, tilt: { a: 0.4, r: -0.3 } },
@@ -479,10 +479,10 @@ export const KID_DEC = {
       if (k === 'go') {
         const F = S.flags; F.lb = undefined; F.lbWho = undefined; F.mig = 1;
         moveTo(ctx.L); eff({ money: -ctx.fee, h: 3 }); shape({ e: 0.08, n: -0.06 });
-        return `八月底，你跟着${parentsWord()}去了${ctx.L.city}。出租屋在城中村，楼和楼挨得很近，白天也要开灯。${ctx.g}送你们到车站，在站台上站了很久。`;
+        return `八月底，你跟着${homeWord()}去了${ctx.L.city}。出租屋在城中村，楼和楼挨得很近，白天也要开灯。${ctx.g}送你们到车站，在站台上站了很久。`;
       }
       eff({ so: 1 }); shape({ a: 0.08, n: 0.05 });
-      return `你留在了老家。开学那天，是${ctx.g}送你去的学校。${parentsWord()}在电话里说，等你大一点再说。`;
+      return `你留在了老家。开学那天，是${ctx.g}送你去的学校。${homeWord()}在电话里说，等你大一点再说。`;
     },
   },
   kidMigBack: {
@@ -490,7 +490,7 @@ export const KID_DEC = {
     build: () => {
       const fee = r100(placeInc() * 0.3), g = S.flags.carer || (homeRural() ? '奶奶' : '外婆');
       return {
-        title: '回老家读书', body: `小学快毕业了。没有${S.loc.city}的户口，公办初中进不去，以后中考还得回${placeName(S.home)}考。${parentsWord()}商量了好几个晚上：送你回老家读初中，跟着${g}过；还是留在这边读民办，一年学费约${wan(fee)}。`,
+        title: '回老家读书', body: `小学快毕业了。没有${S.loc.city}的户口，公办初中进不去，以后中考还得回${placeName(S.home)}考。${homeWord()}商量了好几个晚上：送你回老家读初中，跟着${g}过；还是留在这边读民办，一年学费约${wan(fee)}。`,
         choices: [
           { k: 'home', label: '回老家读初中', sub: `早点适应老家的课本（学识↑） 家里省下学费 见不到爸妈（幸福↓）`, w: S.q <= 2 ? 2 : 1.2, tilt: { a: 0.3, r: -0.2 } },
           { k: 'stay', label: `留在${S.loc.city}读民办`, sub: `跟爸妈在一起 一年学费约${wan(fee)} 中考多半还要回去`, w: 1.2, tilt: { r: 0.2, n: 0.2 } },
@@ -502,7 +502,7 @@ export const KID_DEC = {
       if (k === 'home') {
         const F = S.flags; F.lb = 'both'; F.lbWho = 'both'; F.carer = ctx.g; F.migBack = 1; // 中考不用再回去考（decisions.ts 的 zhongkao）
         moveTo(S.home); eff({ kn: 1, h: -3 }); shape({ n: 0.08 });
-        return `九月，你回到了${placeName(S.home)}，跟着${ctx.g}过。老家的同学听你说话，笑你「一股城里腔」。${parentsWord()}留在了${ctx.city}。`;
+        return `九月，你回到了${placeName(S.home)}，跟着${ctx.g}过。老家的同学听你说话，笑你「一股城里腔」。${homeWord()}留在了${ctx.city}。`;
       }
       eff({ money: -ctx.fee * 3, h: 1 });
       return `你留在${ctx.city}，读了一所民办初中。班上一半的同学和你一样，户口都不在这里。`;
@@ -535,7 +535,7 @@ export const KID_DEC = {
   kidSign: {
     quiet: q('kidSign'),
     build: () => {
-      const lb2 = S.flags.lb === 'both', w = carer(), far = parentsWord() || '爸妈', gp = !lb2 && S.fam.gp ? (homeRural() ? '爷爷' : '外公') : null;
+      const lb2 = S.flags.lb === 'both', w = carer(), far = homeWord() || '爸妈', gp = !lb2 && S.fam.gp ? (homeRural() ? '爷爷' : '外公') : null;
       const choices = lb2 ? [
         { k: 'honest', label: `打视频给${far}，让${ta(far)}看分数`, sub: '隔着屏幕挨一顿骂（幸福↓） 错题有人管了（学识↑）', w: 1, tilt: { c: 0.4, a: 0.2 } },
         { k: 'grand', label: `拿给${w}签`, sub: `${w}不识几个字，签了个「阅」 错题没人管`, w: 2, tilt: { a: -0.1 } },
@@ -680,7 +680,7 @@ export const KID_DEC = {
 
 // ===== 回响 =====
 // 每道题至少一条，落在 12–55 岁（60 岁以后的晚年回响在别处）。窄的窗口（孩子三岁、初一那年）权重高或者按月判定，宽的窗口权重低一些
-const pw0 = () => parentsWord();
+const pw0 = () => homeWord();
 const TOY_THAT: Record<string, string> = { 一套乐高: '那套乐高', 一个游戏机: '那个游戏机', 一双新球鞋: '那双球鞋', 一大堆漫画书: '那套漫画书' };
 const working = () => isWorking() && S.indep;
 export const KID_ECHOES: any[] = [
@@ -724,7 +724,8 @@ export const KID_ECHOES: any[] = [
     const sub = S.loc.kind === 'big' || S.loc.kind === 'capital', on = sub ? '在地铁上' : '在公交车上';
     return kx().wait ? `${on}捡到一个钱包。你在原地等了一会儿，失主果然跑了回来，跟当年那个塞给你橘子的阿姨一样，翻着钱包直说谢谢。` : `${on}捡到一个钱包。你想起小时候在路边傻等到天黑的那一回，这次直接交给了${sub ? '站务员' : '司机'}。`;
   } },
-  { id: 'echoMoney', a: [18, 40], once: 1, w: 3, c: () => !!kp('kidMoney') && (kp('kidMoney') !== 'save' || S.indep) && (kp('kidMoney') !== 'give' || !pw0() || S.age <= 26), run: () => {
+  { id: 'echoMoney', a: [18, 40], once: 1, w: 3, c: () => !!kp('kidMoney') && (kp('kidMoney') !== 'save' || S.indep && !(S.debt > 0) && S.money > placeInc() * 0.3) && // 存定期要手上有闲钱、不欠债
+    (kp('kidMoney') !== 'give' || !pw0() || S.age <= 26), run: () => {
     const k = kp('kidMoney');
     if (k === 'save') return '你办了人生第一张定期存单。柜员问你存多久，你说先存三年。你从小就这样，钱存着才踏实。小时候那个小猪存钱罐，一直没舍得砸。';
     if (k === 'buy') return `在二手平台上刷到当年用压岁钱买的${TOY_THAT[kx().toy] || '那套乐高'}，同一款，标价比当年还贵。你看了很久，没有买。`;

@@ -58,10 +58,11 @@ const leftBehind = () => !!S.flags.lb && S.age < 16;
 // 留守时在外打工的是谁（父母去世时 family.ts 的 parentGone 会跟着改）
 const outW = () => S.flags.lbWho === 'both' ? '爸妈' : S.flags.lbWho === 'dad' ? '爸爸' : '妈妈';
 // 小时候在身边的父母：在世，而且不在外打工
-const momHome = () => mom() && !(leftBehind() && S.flags.lbWho !== 'dad');
+// 父母离了婚的：不跟着生活的那一位也不在身边
+const momHome = () => mom() && !(leftBehind() && S.flags.lbWho !== 'dad') && !(S.flags.parDiv && S.flags.parDivWith === 'dad');
 // 留守长大的：十六岁以后不算留守了（leftBehind），可在家读书的那几年，在外打工的妈妈也还没回来
 const momOut = () => !!S.flags.lb && S.flags.lbWho !== 'dad' && !S.indep && S.age <= 18;
-const dadHome = () => dad() && !(leftBehind() && S.flags.lbWho !== 'mom');
+const dadHome = () => dad() && !(leftBehind() && S.flags.lbWho !== 'mom') && !(S.flags.parDiv && S.flags.parDivWith !== 'dad');
 const homeW = () => momHome() && dadHome() ? (S.flags.parDiv ? null : '爸妈') : momHome() ? '妈妈' : dadHome() ? '爸爸' : null;
 // 孩子：「孩子们」要两个以上
 const nKids = () => kidsAlive().length;
@@ -164,7 +165,7 @@ const SPRING: DayItem = {
       [S.age >= 25 && S.age < 50 && S.indep, '给亲戚家的小孩包压岁钱，一个两百。孩子转身就交给了大人，跟你小时候一模一样。'],
       [old() && (S.flags.grandkids || 0) >= 2 && gkAge() >= 8, '你学会了在家族群里发红包。除夕夜发了一个，看着孙辈们抢，一个人对着手机笑。'],
       [S.age >= 6 && S.age < 18, '除夕夜说好要守岁，你撑到十一点就在沙发上睡着了。'],
-      [S.age >= 6 && S.age < 14 && dad(), '贴春联的时候，你负责递胶带，爸爸在梯子上问“正不正”。'],
+      [S.age >= 6 && S.age < 14 && dadHome(), '贴春联的时候，你负责递胶带，爸爸在梯子上问“正不正”。'],
       // 二十出头还轮不到「谁结婚了」（法定婚龄男 22、女 20）；跟着爸妈在城里长大的，老同学不在镇上
       [S.age >= 18 && S.age < 22, `大年初二，几个老同学约在${oldHaunt()}。有人在读大学，有人已经上班了，聊着聊着，话题就岔开了。`],
       [S.age >= 22 && S.age < 30, `大年初二，几个老同学约在${oldHaunt()}，聊着聊着就聊到了谁结婚了。`],

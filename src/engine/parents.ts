@@ -99,6 +99,8 @@ export const FAM_HOUSE_N = { self: '农村自建房', own: '自有住房', rent:
 export const custodian = (): 'mom' | 'dad' | null => S.flags.parDiv && S.flags.parDivWith ? S.flags.parDivWith : null;
 /** 「家里」算哪几位父母：没离婚是两位；离婚以后只算你跟着的那一位，另一位另过、只给抚养费 */
 export const homeParents = (): ('mom' | 'dad')[] => { const w = custodian(); return w ? [w] : ['mom', 'dad']; };
+/** 跟你一起过日子的父母怎么称呼：离了婚、两人都在世的，是你跟着的那一位（原来离了婚还写「爸妈在旁边翻译」「爸妈一笔一笔记在礼簿上」）；否则同 parentsWord */
+export const homeWord = () => { const w = custodian(); return w && bothParents() ? (w === 'dad' ? '爸爸' : '妈妈') : parentsWord(); };
 /** 不跟你过的那一位每年给的抚养费：未满 18 岁的孩子（你和弟弟妹妹都跟着同一位）每人按 Ta 到手收入的两成（family.ts 的 supportOf） */
 export function childSupport() {
   const w = custodian(); if (!w) return 0;

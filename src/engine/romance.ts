@@ -464,7 +464,7 @@ function meetMyParents(d, again = false) {
 // 你搬去别的城市时：还在读书的走不开，说好毕业后过来（毕业时见 partnerYear）；已经工作的，问你怎么办（抉择 ldr）
 export function loveMove() {
   const d = S.fam.dating; if (!d || d.city === S.loc.city) return;
-  if (!d.jk) { d.follow = 1; log(`你去了${S.loc.city}。${d.name}还在读书，说好毕业以后就过来找你。`, 'ev'); return; }
+  if (!d.jk) { const again = d.follow === 1; d.follow = 1; log(again ? `你又搬去了${S.loc.city}。${d.name}还没毕业，说好的还作数：毕业了就过来。` : `你去了${S.loc.city}。${d.name}还在读书，说好毕业以后就过来找你。`, 'ev'); return; }
   d.follow = 0; soon('ldr');
 }
 // 彩礼：各省调查/报道的区间（见 DATA.md，可信度多为中低）；没有数据的省份用农村调查均值 3.86 万

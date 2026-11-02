@@ -42,7 +42,7 @@ declare module '../types' {
 }
 import { chance, clamp, gauss, pick, ri, wpick } from '../rng';
 import { eff } from '../stats';
-import { bothParents, carer, parentsWord } from '../parents';
+import { bothParents, carer, homeWord, parentsWord } from '../parents';
 import { divorce, rural } from './events';
 import { ECHO_DEC, meetCrush } from './echoes';
 import { LATE_DEC, lateMonth } from './late';
@@ -378,7 +378,7 @@ export const DEC = {
   // 收下的礼，以后亲戚家的孩子考上了要还回去（回响 feastBack），自己的孩子考上时会想起这一回（kidFeast）
   feast: {
     build: () => {
-      const T = S.flags.toSchool, u = S.flags.uni, rur = S.home.kind === 'rural', inc = placeInc(S.home), pw = parentsWord();
+      const T = S.flags.toSchool, u = S.flags.uni, rur = S.home.kind === 'rural', inc = placeInc(S.home), pw = homeWord();
       if (!T || !pw) return null;
       const good = !!u && ['985', '211', 'ben1'].includes(u.tier), zhuan = T.s === '大专', debt = (S.famDebt || 0) > inc * 0.5;
       const n = rur ? ri(15, 30) : ri(6, 12);
