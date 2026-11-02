@@ -123,9 +123,13 @@ function ptFuneral() {
   const t = taP(p.sex), yrs = S.age - p.marriedAt, grown = kidsAlive().filter(k => !k.ex && k.age >= 18), small = kidsAlive().find(k => !k.ex && k.age < 12);
   const out = [`${p.name}的葬礼上，遗像是你挑的：${yrs >= 15 ? '你们结婚那年拍的，那时候' + t + '笑得最好看' : '去年过年拍的，' + t + '还嫌自己胖了'}。`];
   out.push(S.age >= 50 ? '你买了一块双人的墓地。立碑的时候，你的名字也先刻了上去，描的是红字。' : '你在墓前站了很久，不知道以后的日子该怎么过。');
+  // 之后的日子看住在哪儿：住养老院的、和孩子住在一起的，没有「家里的东西一样也没动」「孩子陪你住了一个月」
+  const inHome = S.flags.oldLive === 'home', withKid = S.flags.oldLive === 'kid' || !!S.flags.grandHelp && !S.late?.gk?.same;
   if (small) out.push(`${small.name}还小，问你${t}什么时候回来。`);
-  else if (grown.length) out.push(`${grown.length >= 2 ? '孩子们轮流' : grown[0].name}陪你住了一个月。`);
-  out.push(pick([`家里的东西你一样也没动，${t}的牙刷还插在杯子里。`, '吃饭的时候，你还是习惯摆两副碗筷，摆好了才想起来。', `晚上你还是只睡床的一边，另一边留给${t}。`]));
+  else if (grown.length && !inHome && !withKid) out.push(`${grown.length >= 2 ? '孩子们轮流' : grown[0].name}陪你住了一个月。`);
+  if (inHome) out.push(pick([`养老院那间屋里，${t}的床空了出来。护工问要不要换个小一点的房间，你说不用。`, `${t}的床头柜你没让人收拾，老花镜、药盒，都还摆在原来的地方。`, `晚上你还是面朝${t}那张床睡，听不见${t}打呼噜，反倒睡不着。`]));
+  else if (withKid) out.push(pick(['那天晚上，你一个人在孩子家的阳台上坐到很晚。孩子们进进出出，说话都放轻了。', '吃饭的时候，你还是习惯给旁边的位子夹一筷子菜，夹了才想起来。', `晚上你一个人在屋里，把${t}的旧衣服叠了又拆、拆了又叠。`]));
+  else out.push(pick([`家里的东西你一样也没动，${t}的牙刷还插在杯子里。`, '吃饭的时候，你还是习惯摆两副碗筷，摆好了才想起来。', `晚上你还是只睡床的一边，另一边留给${t}。`]));
   eff({ money: -Math.round(placeInc() * 0.3 / 100) * 100 });
   return { t: out.join(''), k: 'loss' };
 }
@@ -335,11 +339,7 @@ export const ECHO_EVENTS: any[] = [
     eff({ h: 3 });
     return { t: `有一年过年，${who}没再提结婚的事。临走时往你包里塞了两罐自己做的辣酱，说：“你自己过得好就行。”`, k: 'good' };
   } },
-  // 老了以后：几个一个人过的老朋友搭伙
-  { id: 'soloOld', a: [60, 82], once: 1, w: 4, c: () => !!S.flags.noWed, run: () => {
-    eff({ h: 3, so: 2 });
-    return { t: '和几个同样一个人过的老同学搭起了伙，每周轮流做东吃一顿饭。说好了，以后住同一家养老院。', k: 'good' };
-  } },
+  // 老了以后几个一个人过的老同学搭伙：在 late.ts（soloOld），后面住养老院、搭伙的人走了都接着写
 
   // ---- 晚年再婚（五十岁以后，不办酒席的那种）：子女点不点头、房子以后留给谁 ----
   { id: 'lateWed', a: [50, 90], once: 1, w: 10, c: () => married() && S.fam.partner.wedHow === 'none' && S.age - S.fam.partner.marriedAt <= 3 && (S.flags.divorced != null || S.flags.widowed != null), run: () => {

@@ -6,7 +6,10 @@
 // · 房子留给谁（will）：两个以上成年的孩子、或者再婚的老伴和孩子，名下有房。留给儿子 / 照顾你的那个 / 平分 / 先不立，
 //   孩子们的亲疏跟着变，几年以后在你面前看得出来；
 // · 趁还走得动（lasttrip）：去看发小、去当年没去成的那座城市、回出生的地方，还是哪儿也不去；
-// · 身后事（grave，八十岁以后）：和老伴葬在一起 / 回去葬在爸妈旁边 / 树葬，不给孩子添麻烦。
+// · 身后事（grave，八十岁以后）：和老伴葬在一起 / 回去葬在爸妈旁边 / 树葬，不给孩子添麻烦；
+// · 谁来签字（guard，一个人过的晚年：没有老伴、没有常来往的孩子）：住院时没有家属签字，引出意定监护：托付给侄子外甥 / 老朋友 / 社区，
+//   还是到时候再说。以后住院、离世那一幕里，在床边的就是这个人。
+// 九十岁以后（快进的十年）留几件有分量的事：四世同堂、九十大寿、那一桌老同学就剩你了、百岁。
 // 回响事件和 echoes.ts 的一样排进每年的随机事件位置（events.ts 并进 EVENTS）；抉择由 decisions.ts 并进 DEC，
 // 状态触发的两个（带孙辈、老伴走后）每个月开始时由 lateMonth 判定，事件引出的三个（遗嘱、远行、身后事）由事件 soon() 排进来。
 import type { Kid, Sex } from '../types';
@@ -20,8 +23,11 @@ import { kidsAlive, sibsAlive } from '../family';
 import { kidClose } from '../actions';
 import { awayFromHome, placeInc } from '../place';
 import { makePartner, soon } from '../romance';
+import { makeName } from '../names';
+import { calYear } from '../monthly';
 import { goHomeOld } from '../turns';
 import { liquidBalance } from '../accounts';
+import { PAL_KEPT } from './echoes';
 
 declare module '../types' {
   interface Life { late?: Late }
@@ -31,7 +37,11 @@ declare module '../types' {
   }
 }
 /** 第一个孙辈。of：是哪个孩子的孩子；care：带孙辈的抉择选了什么（go 去孩子那边、back 送回来、pay 出钱请保姆、no 不带） */
-interface GK { nick: string; sex: Sex; of: string; ofSex: Sex; bornM: number; at: number; care?: 'go' | 'back' | 'pay' | 'no'; apart?: number; done?: number }
+// same：孩子就在本地，每天坐公交过去带、晚上回自己家（不算和子女住，daily.ts 的 withKids）
+interface GK { nick: string; sex: Sex; of: string; ofSex: Sex; bornM: number; at: number; care?: 'go' | 'back' | 'pay' | 'no'; apart?: number; done?: number; same?: number }
+/** 一个人过的晚年里认识的人：搭伙吃饭的老同学（soloOld）、意定监护托付的侄子外甥（guard）。gone：走的时候你几岁 */
+// call：Ta 怎么叫你（侄子外甥叫你「姑」「舅」……）；rel：Ta 是你的什么人；sib：Ta 是哪一位兄弟姐妹家的
+interface Mate { name: string; sex: Sex; at: number; alive: boolean; gone?: number; call?: string; rel?: string; sib?: string }
 interface Late {
   gk?: GK;
   wid?: { at: number; m: number };                         // 丧偶：几岁、出生后第几个月（这个文件第一次看到的那个月）
@@ -40,6 +50,8 @@ interface Late {
   will?: { k: string; at: number; to?: string; by?: string }; // 遗嘱：怎么立的、几岁、房子给了谁、没拿到的那一位
   trip?: { k: string; at: number; place: string; pal?: string }; // 趁还走得动：去了哪儿（stay 是没去，place 是最想去的那个地方）
   grave?: { k: string; at: number };                       // 身后事：葬在哪儿
+  mate?: Mate;                                             // 搭伙的老同学（soloOld）
+  guard?: { k: string; at: number; who?: Mate };           // 谁来签字（意定监护）：kin 侄子外甥、pal 老朋友、org 社区或养老院、none 没定
 }
 const late = () => (S.late ||= {});
 const doneAge = (id: string) => S.done['dec_' + id];
@@ -53,6 +65,8 @@ const pal = () => S.ppl?.pal?.alive ? S.ppl.pal : null;
 const rural = () => S.loc.kind === 'rural';
 const NUM = ['', '一', '两', '三', '四', '五'];
 const homeW = () => rural() ? '村口' : '楼下';
+/** 一个人过的晚年：没有在世的老伴，也没有常来往、成了年的孩子（很少联系的不算），没和孩子住 */
+const lonely = () => !ptNow() && !S.fam.dating && S.flags.oldLive !== 'kid' && !kidsAlive().some(k => !k.ex && k.age >= 18 && kidClose(k) >= 25);
 
 // ===== 孙辈 =====
 const NICK: Record<Sex, string[]> = { M: ['豆豆', '乐乐', '壮壮', '小宝', '浩浩', '多多', '果果', '球球'], F: ['朵朵', '妞妞', '糖糖', '贝贝', '安安', '甜甜', '小雨', '果果'] };
@@ -102,11 +116,12 @@ function gkAsk() {
 // 老伴走后：五十五岁以后丧偶、还是一个人，五个月以后（丧事、七七都过了）
 function widowAsk() {
   const w = late().wid; if (!w || doneAge('widow') != null) return false;
+  // 只在走后的头三年里问：原来不封顶，和孩子同住的晚年，孩子先走、搬出来一个人住以后（老伴已经走了七年），又弹出「老伴走后」
   return w.at >= 55 && !S.fam.married && !S.fam.dating && !S.cand && !!S.fam.partner && !S.fam.partner.alive
-    && nowM() - w.m >= 5 && S.flags.oldLive == null;
+    && nowM() - w.m >= 5 && nowM() - w.m <= 36 && S.flags.oldLive == null;
 }
 /** 晚年的岔路口最近两年里问过没有：遗嘱、远行由事件引出，别和别的岔路口挤在同一年 */
-const lateBusy = () => ['gkcare', 'widow', 'will', 'lasttrip', 'grave'].some(id => doneAge(id) != null && S.age - doneAge(id) < 2);
+const lateBusy = () => ['gkcare', 'widow', 'will', 'lasttrip', 'grave', 'guard'].some(id => doneAge(id) != null && S.age - doneAge(id) < 2);
 
 // ===== 遗嘱：谁有得分 =====
 /** 名下的房子（自己住的，或者继承来的）：估价 */
@@ -170,6 +185,7 @@ export const LATE_DEC = {
       if (k === 'go') {
         S.flags.grandHelp = 1; tie(kd, 8); eff({ hl: -3, so: c.same ? -1 : -3, h: 3 });
         if (c.ptStay) g.apart = S.age;
+        if (c.same) g.same = 1;
         if (c.same) return `每天早上七点出门，坐四站公交去${kd.name}家，晚上洗完碗再回来。${g.nick}会叫的第一个人，是「${gp}」。`;
         return `拎着两个大包去了${c.city}，住进了${kd.name}家的次卧。${c.ptStay ? `${p.name}送你到车站，说：「我一个人饿不着。」` : p ? `${p.name}也跟着去了，老两口挤在一间屋里。` : ''}${g.nick}会叫的第一个人，是「${gp}」。`;
       }
@@ -189,17 +205,18 @@ export const LATE_DEC = {
     build: () => {
       const p = S.fam.partner; if (!p || p.alive || S.fam.married) return null;
       const k = closest(), many = grown().length >= 2, t = ta(p.sex), mo = nowM() - late().wid.m + 1;
-      const there = !!S.flags.grandHelp && k; // 退休以后已经搬去孩子那边了
+      // 退休以后已经搬去孩子那边了（本地每天过去带孙辈的不算：晚上还回自己家）
+      const there = !!S.flags.grandHelp && !late().gk?.same && k;
       const ch: any[] = [there ? { k: 'stay', label: `接着住在${k.name}家`, sub: '有人照应 · 住在别人家，凡事要看脸色', w: 3, tilt: { a: 0.2 } } : { k: 'stay', label: '守着这个家', sub: '一个人住，自在，也冷清', w: 2.5, tilt: { n: 0.2, c: 0.2 } }];
       if (k && !there) { const c = kidClose(k); ch.push({ k: 'kid', label: `搬去和${k.name}住`, sub: c < 35 ? `${k.name}很少联系，没提过这件事` : `有人照应 · 住在别人家，凡事要看脸色`, off: c < 35, w: 2 * clamp(c / 70, 0.3, 1.5), tilt: { a: 0.3 } }); }
       if (awayFromHome() && !S.flags.disabled) {
         const s = sibsAlive()[0], pl = pal();
         ch.push({ k: 'home', label: `回${S.home.city}去`, sub: `${pl && pl.fate === 'home' ? `${pl.name}还在那边 · ` : s ? `${s.rel}还在那边 · ` : ''}离孩子远了`, w: 1.2, tilt: { r: -0.3 } });
       }
-      ch.push({ k: 'love', label: '再找个老伴', sub: k ? `${many ? '孩子们' : k.name}未必同意` : '找个能说话的人', w: 0.6, tilt: { e: 0.4, r: 0.2 } });
+      if (S.age <= 85) ch.push({ k: 'love', label: '再找个老伴', sub: k ? `${many ? '孩子们' : k.name}未必同意` : '找个能说话的人', w: 0.6, tilt: { e: 0.4, r: 0.2 } });
       return {
         title: '老伴走后',
-        body: `${p.name}走了${mo >= 12 ? '一年' : `${mo}个月`}了。${pick([`${t}的拖鞋还摆在门口，你一直没收。`, '晚上屋里太静，你把电视开着，人坐在阳台上。', `做饭还是习惯做两个人的，剩下的那一份，第二天热了自己吃。`])}${k ? `${many ? '孩子们' : k.name}打电话来，问你以后怎么打算。` : '往后的日子，就剩你一个人了。'}`,
+        body: `${p.name}走了${mo >= 24 ? '两年多' : mo >= 12 ? '一年多' : `${mo}个月`}了。${pick([`${t}的拖鞋还摆在门口，你一直没收。`, '晚上屋里太静，你把电视开着，人坐在阳台上。', `做饭还是习惯做两个人的，剩下的那一份，第二天热了自己吃。`])}${k ? `${many ? '孩子们' : k.name}打电话来，问你以后怎么打算。` : '往后的日子，就剩你一个人了。'}`,
         choices: ch.slice(0, 4), ctx: { kid: k?.name, there },
       };
     },
@@ -220,7 +237,7 @@ export const LATE_DEC = {
         G.look = nowM() + ri(4, 14); eff({ so: 2, h: 1 });
         return `${kd ? `你跟${kd.name}说想再找个伴，${ta(kd.sex)}半天没说话。` : ''}你报了老年大学的${pick(['合唱团', '书法班', '交谊舞班', '摄影班'])}，每周去两次。`;
       }
-      if (c.there) { G.alone.k = 'kid'; eff({ so: 1 }); return `${kd ? kd.name : '孩子'}说：「${me()}，你就安心住着。」你把${p.name}的照片摆在了次卧的床头。`; }
+      if (c.there) { G.alone.k = 'kid'; S.flags.oldLive = 'kid'; S.done.dec_oldcare ??= S.age; eff({ so: 1 }); return `${kd ? kd.name : '孩子'}说：「${me()}，你就安心住着。」你把${p.name}的照片摆在了次卧的床头。`; }
       eff({ so: -2 });
       return `${p.name}的东西，你一样一样收进了柜子里，只留下${p.sex === 'M' ? '他的茶杯' : '她的老花镜'}，还放在原来的地方。`;
     },
@@ -322,6 +339,36 @@ export const LATE_DEC = {
     },
   },
 
+  // 谁来签字（意定监护）：一个人过的晚年，没有老伴、没有常来往的孩子。托付给侄子外甥（欠一份人情）、老朋友（Ta 也老了）、
+  // 社区或养老院（按规矩来，没有人情），还是到时候再说。以后住院（decisions.ts 的 careBy）、离世那一幕（farewell.ts）在床边的就是这个人
+  guard: {
+    fork: true,
+    build: () => {
+      if (!lonely()) return null;
+      const kin = kinOpt(), p = pal(), m = late().mate?.alive ? late().mate : null, home = S.flags.oldLive === 'home';
+      const fr = p && p.close >= PAL_KEPT ? p : m, dec = DECADE[Math.floor(S.age / 10)];
+      const ch: any[] = [];
+      if (kin) ch.push({ k: 'kin', label: `托付给${kin.sib}家的${kin.rel}${kin.name}`, sub: `逢年过节才见一面 · ${ta(kin.sex)}自己也有一家子要顾`, w: 2, tilt: { a: 0.2 } });
+      if (fr) ch.push({ k: 'pal', label: `和${fr.name}互相托付`, sub: `${fr === p ? `认识${S.age - fr.at}年了` : '搭伙吃了这些年的饭'} · ${ta(fr.sex)}也是${dec}十多岁的人了`, w: 1.5, tilt: { e: 0.2, a: 0.2 } });
+      ch.push({ k: 'org', label: home ? '托给养老院' : '和社区签意定监护', sub: '去公证处，一条一条写清楚 · 没有人情，也不欠人情', w: 1.3, tilt: { c: 0.3, e: -0.2 } });
+      ch.push({ k: 'none', label: '不想这些，到时候再说', sub: '下回住院，还是麻烦社区', w: 1, tilt: { n: 0.2, c: -0.3 } });
+      return {
+        title: '谁来签字',
+        body: `${S.age}岁了。出院那天，${home ? '护工推着你回了养老院' : '你一个人办手续、拿药、打车回家'}。一路上都在想：下一回，要是自己签不了字了呢？`,
+        fact: '《民法典》第三十三条：成年人可以事先书面指定，自己失去行为能力以后由谁来当监护人（意定监护），一般到公证处办',
+        choices: ch, ctx: { kin, fr: fr ? { name: fr.name, sex: fr.sex, at: fr.at, alive: true } : null, pal: !!fr && fr === p },
+      };
+    },
+    apply: (k, c) => {
+      const G = late();
+      G.guard = { k, at: S.age };
+      if (k === 'kin' && c.kin) { const w: Mate = c.kin; G.guard.who = w; eff({ h: 2 }); return `去公证处签了意定监护，监护人一栏写的是${w.name}。${ta(w.sex)}在电话里说：「${w.call}，你放心。」`; }
+      if (k === 'pal' && c.fr) { G.guard.who = c.fr; eff({ h: 3, so: 2 }); return `你和${c.fr.name}说好了：谁先签不了字，另一个就去签。两个人去公证处一人签了一份，出来在门口的小馆子吃了碗面，谁都没提那张纸上写的是什么。`; }
+      if (k === 'org') { eff({ h: 1 }); return `去公证处签了意定监护，托给了${S.flags.oldLive === 'home' ? '养老院' : '社区'}。工作人员把条款一条一条念给你听：住院谁签字、存折放在哪儿、后事怎么办。你一条一条点头。`; }
+      return '你把出院小结塞进抽屉里。「到时候再说吧。」';
+    },
+  },
+
   // 身后事：葬在哪儿。老伴、爸妈、孩子，三头只能顾一头
   grave: {
     fork: true,
@@ -347,6 +394,21 @@ export const LATE_DEC = {
   },
 };
 
+// ===== 谁来签字：一个人过的晚年能托付给谁 =====
+/** 侄子外甥：结过婚的兄弟姐妹家的孩子（家里没记这些孩子的名字，问到时起一个）。Ta 怎么叫你，看是哥哥弟弟还是姐姐妹妹家的、你比 Ta 爸妈大还是小 */
+function kinOpt(): Mate | null {
+  const b = S.fam.sibs.filter(x => x.married != null).sort((x, y) => Number(y.alive) - Number(x.alive))[0];
+  if (!b) return null;
+  const sex: Sex = chance(0.6) ? 'M' : 'F', bro = b.sex === 'M', older = b.rel === '哥哥' || b.rel === '姐姐';
+  const call = bro ? (S.sex === 'M' ? (older ? '叔' : '大伯') : '姑') : (S.sex === 'M' ? '舅' : older ? '小姨' : '大姨');
+  const rel = bro ? (sex === 'M' ? '侄子' : '侄女') : (sex === 'M' ? '外甥' : '外甥女');
+  const name = makeName(sex, S.eth, bro ? S.surname || undefined : undefined, calYear() - Math.max(25, S.age - 28), [S.name]).full;
+  return { name, sex, at: S.age, alive: true, call, rel, sib: b.rel };
+}
+/** 托付过的老朋友还在不在：发小（echoes.ts 的 S.ppl.pal）或者搭伙的老同学（mate） */
+const frAlive = (w: Mate) => S.ppl?.pal?.name === w.name ? S.ppl.pal.alive : late().mate?.name === w.name ? late().mate.alive : false;
+const DECADE = ['', '', '', '', '', '', '六', '七', '八', '九', '一百'];
+
 /** 身后事的几条路：老伴（墓地买好了的写清楚）、爸妈那边（都走了才说得上）、树葬 */
 function graveOpts() {
   const o: { k: string; label: string; sub: string; w: number; tilt?: any }[] = [], p = S.fam.partner, F = S.fam;
@@ -354,9 +416,9 @@ function graveOpts() {
   if (wed) o.push({ k: 'pt', label: `和${p.name}葬在一起`, sub: p.alive ? '买一块双人墓' : S.flags.widowed >= 50 ? '墓地早就买好了，碑上已经刻了你的名字' : `${p.name}的墓在${S.loc.city}`, w: 2.5, tilt: { a: 0.2 } });
   if (!F.mom.alive && !F.dad.alive) {
     const away = awayFromHome(), r = S.home.kind === 'rural';
-    o.push({ k: 'par', label: away ? `回${S.home.city}，葬在爸妈旁边` : '葬在爸妈旁边', sub: `${wed ? `离${p.name}远了 · ` : ''}${away ? `孩子们清明得回一趟${S.home.city}` : r ? '后山上，挨着祖坟' : '和爸妈在一个公墓'}`, w: r ? 2 : 1.2, tilt: { r: -0.2 } });
+    o.push({ k: 'par', label: away ? `回${S.home.city}，葬在爸妈旁边` : '葬在爸妈旁边', sub: `${wed ? `离${p.name}远了 · ` : ''}${away ? (kidsAlive().length ? `孩子们清明得回一趟${S.home.city}` : `回到${S.home.city}，离开了几十年的地方`) : r ? '后山上，挨着祖坟' : '和爸妈在一个公墓'}`, w: r ? 2 : 1.2, tilt: { r: -0.2 } });
   }
-  o.push({ k: 'green', label: '树葬，不立碑', sub: '不给孩子添麻烦 · 以后清明没有坟可上', w: 0.8, tilt: { r: 0.3, a: 0.2 } });
+  o.push({ k: 'green', label: '树葬，不立碑', sub: kidsAlive().length ? '不给孩子添麻烦 · 以后清明没有坟可上' : '不给谁添麻烦 · 世上不再有一块刻着你名字的碑', w: 0.8, tilt: { r: 0.3, a: 0.2 } });
   return o;
 }
 
@@ -373,11 +435,13 @@ function taleOf(): string | null {
   return null;
 }
 /** 听你讲的那个人 */
+// 事件的条件里也要调用，不用随机数：护工姓什么按年龄定
 function listener() {
   const g = late().gk;
   if (g && gkAge(g) >= 10) return g.nick;
+  const p = ptNow(); if (p) return p.name; // 听了几十年的人
   const k = closest(); if (k && kidClose(k) >= 40) return k.name;
-  return S.flags.oldLive === 'home' ? `护工小${pick(['王', '李', '张', '刘', '陈'])}` : null;
+  return S.flags.oldLive === 'home' && S.age - (S.done.dec_oldcare ?? S.age) >= 2 ? `护工小${['王', '李', '张', '刘', '陈'][S.age % 5]}` : null;
 }
 /** 孙辈问起你小时候：从童年的小抉择（S.flags.kid）、留守、农村里挑 */
 function kidTales(n: string): string[] {
@@ -408,6 +472,9 @@ export const LATE_EVENTS: any[] = [
     g.done = S.age;
     if (g.care === 'go') {
       S.flags.grandHelp = undefined;
+      // 每天坐公交过去的：不用再去了；老伴走后说好接着住在孩子家的（widow 的 there，oldLive 是 kid）：不搬走
+      if (g.same) { eff({ h: -2, so: 2 }); return `${g.nick}上小学了，放学有${k.name}接，用不着你天天过去了。头几天早上你还是七点就醒，穿好了衣服，才想起来不用出门。`; }
+      if (S.flags.oldLive === 'kid') { eff({ h: -1 }); return `${g.nick}上小学了，用不着天天接送了。你还住在${k.name}家，只是白天屋里空了，你在阳台上一坐就是一下午，等着四点半${ta(g.sex)}放学进门。`; }
       const back = g.apart && p ? `${p.name}在车站等你，比你走的时候瘦了一圈。` : '';
       g.apart = undefined; eff({ h: -2, so: 2 });
       return `${g.nick}上小学了，用不着天天接送了。你收拾东西回了家。走的那天，${g.nick}抱着你的腿不撒手，${k.name}掰了好几次才掰开。${back}`;
@@ -485,19 +552,22 @@ export const LATE_EVENTS: any[] = [
   { id: 'tripMiss', a: [74, 105], once: 1, w: 4, c: () => { const T = late().trip; return T?.k === 'stay' && S.age - T.at >= 3; }, run: () => {
     const T = late().trip; eff({ h: -2 });
     if (T.pal && S.ppl?.pal && !S.ppl.pal.alive) return `${T.pal}走了以后，你常想起那年说好要去${T.place}看${ta(S.ppl.pal.sex)}。「明年吧」，你说过好几回。`;
+    if (T.place === S.home.city) return `腿脚一年不如一年，回${T.place}的那一趟，终究没成行。电视里一放${T.place}的新闻，你就把声音开大一点。`;
     return `腿脚一年不如一年，那趟${T.place}，终究没去成。电视里一放${T.place}，你就把声音开大一点。`;
   } },
 
   // ---- 身后事（grave）：一件事引出来，几年以后去看那块地 ----
-  { id: 'graveCall', a: [80, 96], once: 1, w: 3, c: () => doneAge('grave') == null && !lateBusy() && S.flags.oldLive !== 'home' && graveOpts().length >= 2, run: () => {
+  { id: 'graveCall', a: [80, 96], once: 1, w: 3, c: () => doneAge('grave') == null && !lateBusy() && graveOpts().length >= 2, run: () => {
     soon('grave');
     const pl = S.ppl?.pal;
+    // 住养老院的：身后事是从同屋的老人身上想起来的
+    if (S.flags.oldLive === 'home') return pick([`${ptNow() ? '隔壁屋' : '同屋'}的老人夜里走了。第二天一早，那张床就换上了新床单。`, '养老院里又办了一回后事。护工收拾遗物的时候，你在门口看了很久：一个人一辈子，装了两个纸箱。']);
     return pl && !pl.alive && S.done.palGone != null ? `清明去给${pl.name}上坟。${ta(pl.sex)}的墓碑上落满了灰，你用袖子擦了擦，在旁边坐了很久。` : pick(['清明去给爸妈上坟，下山的时候腿软，歇了三回。', '老同学群里又少了一个人。你翻着群成员，数了数还剩几个。']);
   } },
   { id: 'graveBack', a: [82, 110], once: 1, w: 5, c: () => { const G = late().grave; return !!G && G.k !== 'none' && S.age - G.at >= 2; }, run: () => {
     const G = late().grave, p = S.fam.partner, k = closest();
     if (G.k === 'pt' && p) return p.alive ? `你和${p.name}去公墓挑了一块双人墓，朝南。${p.name}嫌贵，你说：「一辈子就买这一回。」` : S.flags.widowed >= 50 ? `去${p.name}的墓前坐了一下午，把碑上你自己名字的红字，又描了一遍。` : `去${p.name}的墓前坐了一下午，跟${ta(p.sex)}说：「再等等。」`;
-    if (G.k === 'par') return `${k ? `${k.name}陪你` : '你'}回了一趟${S.home.city}，在爸妈的坟边看好了一块地。你在那儿站了很久，说：「这儿向阳。」`;
+    if (G.k === 'par') return `${k ? `${k.name}陪你` : '你'}${awayFromHome() ? `回了一趟${S.home.city}` : S.home.kind === 'rural' ? '上了一趟后山' : '去了一趟公墓'}，在爸妈的坟边看好了一块地。你在那儿站了很久，说：「这儿向阳。」`;
     return k ? `${k.name}说以后清明不知道去哪儿看你。你说：「想我了，就去那棵树底下站一会儿。」` : null;
   } },
 
@@ -529,7 +599,71 @@ export const LATE_EVENTS: any[] = [
     return chance(0.5) ? `你又讲起了${t}。${n}说这个故事听了不下二十遍了，还是搬了个小板凳，坐着听你讲完。`
       : `你又讲起了${t}，讲到一半，忘了讲到哪儿了。${n}接着往下讲，一个字都没差。`;
   } },
+
+  // ---- 一个人过的晚年 ----
+  // 不打算结婚的人：几个一个人过的老同学搭伙（原来在 echoes.ts，结了婚的也会遇到；搭伙的人现在有了名字，后来住养老院、走了都接得上）
+  { id: 'soloOld', a: [60, 82], once: 1, w: 4, c: () => !!S.flags.noWed && !S.fam.married && !S.fam.dating, run: () => {
+    const sex: Sex = chance(0.6) ? S.sex : S.sex === 'M' ? 'F' : 'M';
+    const m = late().mate = { name: makeName(sex, S.eth, undefined, S.birthYear, [S.name]).full, sex, at: S.age, alive: true };
+    eff({ h: 3, so: 2 });
+    return { t: `和几个同样一个人过的老同学搭起了伙，每周轮流做东吃一顿饭，张罗的是${m.name}。说好了，以后住同一家养老院。`, k: 'good' };
+  } },
+  // 当年说好住同一家养老院：住进去的头两年
+  { id: 'mateHome', a: [62, 105], once: 1, w: 12, c: () => !!late().mate && S.flags.oldLive === 'home' && S.age - (S.done.dec_oldcare ?? S.age) <= 2, run: () => {
+    const m = late().mate;
+    if (m.alive) { eff({ h: 4, so: 3 }); return { t: `住进养老院那天，${m.name}在门口等你。当年说好住同一家，${ta(m.sex)}先来了半年，把隔壁那间屋给你占着。`, k: 'good' }; }
+    eff({ h: -2 }); return `当年说好住同一家养老院的那几个老同学，最后只来了你一个。${m.name}${S.age - (m.gone ?? S.age) >= 2 ? '前几年' : '前些日子'}就走了。`;
+  } },
+  { id: 'mateGone', a: [75, 105], once: 1, w: 1, c: () => { const m = late().mate; return !!m && m.alive && S.age - m.at >= 6; }, run: () => {
+    const m = late().mate; m.alive = false; m.gone = S.age; eff({ h: -4, so: -2 });
+    if (S.flags.oldLive === 'home' && S.done.mateHome != null) return { t: `${m.name}走了。隔壁那间屋，第二天就住进了新人。搭伙吃饭那些年，${ta(m.sex)}总说自己做的红烧肉最好吃，其实是你做的好吃，你一直没跟${ta(m.sex)}说。`, k: 'loss' };
+    return { t: `${m.name}走了。每周轮流做东的那顿饭，从四个人吃到三个人，又吃到两个人。这个星期轮到你做东，你还是做了两个人的菜。`, k: 'loss' };
+  } },
+  // 谁来签字（guard）：住院时没有家属签字，引出来；几年以后看得出托付得怎么样
+  { id: 'guardCall', a: [66, 88], once: 1, w: 2, c: () => doneAge('guard') == null && !lateBusy() && lonely(), run: () => {
+    soon('guard');
+    const h = S.flags.oldLive === 'home';
+    return pick([`做白内障手术，护士拿来一张知情同意书，问家属在哪儿。你说没有家属。最后是${h ? '养老院的院长' : '社区的人'}赶来签的字。`, '夜里突然头晕得站不住，你自己打了120。急诊的医生问：「家里人呢？」你说：「就我一个。」']);
+  } },
+  { id: 'guardBack', a: [68, 105], once: 1, w: 5, c: () => { const g = late().guard; return !!g && S.age - g.at >= 2; }, run: () => {
+    const g = late().guard, w = g.who, sur = ['王', '李', '张', '刘', '陈'][S.age % 5];
+    if (g.k === 'kin' && w) { eff({ h: 3 }); return { t: `${w.name}每个月来一趟，拎一箱牛奶，坐半个小时就走。有一回你住院，听见${ta(w.sex)}在走廊上打电话：「我${w.call}住院了，这几天我走不开。」你在病房里听着，心里一热。`, k: 'good' }; }
+    if (g.k === 'pal' && w) {
+      if (frAlive(w)) { eff({ h: 2 }); return `${w.name}住院了，这回换你去签的字。你拄着拐杖站在护士站，一笔一画写自己的名字。${ta(w.sex)}躺在床上笑：「这下扯平了。」`; }
+      eff({ h: -3 }); return { t: `${w.name}先走了。那份公证书还压在你的抽屉里，监护人那一栏上的名字，再也签不了字了。`, k: 'loss' };
+    }
+    if (g.k === 'org') return S.flags.oldLive === 'home' ? `养老院的社工小${sur}每个星期来你屋里坐一会儿，问你药吃了没有，存折上的钱够不够。临走总说：「有事按铃。」`
+      : `社区的小${sur}每个月来一次，量血压，看看冰箱里还有没有吃的。走的时候总说：「有事打这个电话。」你把那个号码抄在了日历上。`;
+    eff({ h: -2 }); return '又住了一回院。还是社区的人来签的字，这回换了个年轻人，不认识你，签完就走了。';
+  } },
+
+  // ---- 九十岁以后：快进过去的十年里，留几件有分量的事 ----
+  // 四世同堂：第一个孙辈也当了爸妈
+  { id: 'ggk', a: [75, 110], once: 1, w: 6, c: () => { const g = late().gk; return !!g && gkAge(g) >= 27; }, run: () => {
+    const g = late().gk; eff({ h: 5, so: 2 });
+    return { t: `${g.nick}的孩子出生了。满月那天，${g.nick}抱着孩子来看你，让孩子叫「太${gpW(g)}」。孩子当然还不会叫。你把孩子接过来，手抖得厉害：${g.nick}刚生下来的时候，也是这么小一点。`, k: 'good' };
+  } },
+  { id: 'ninety', a: [90, 90], once: 1, w: 30, run: () => {
+    const ks = kidsAlive().filter(k => !k.ex && k.age >= 18), p = ptNow(), pl = pal(), n = S.flags.grandkids || 0, four = S.done.ggk != null;
+    eff({ h: 4, so: 2 });
+    const old = pl && pl.close >= PAL_KEPT ? `${pl.name}也来了，拄着拐杖坐在你旁边。两个九十岁的人，你看我，我看你，笑出了声。` : '';
+    if (S.flags.oldLive === 'home') return { t: `九十岁生日。养老院给这个月过生日的老人一起过，你坐在最中间，院长说你是院里年纪最大的。${ks.length ? `${ks[0].name}${ks[0].age >= 60 ? '一早就' : '请了假'}赶来，给你剥了一个橘子，一瓣一瓣递到你手里。` : '大家鼓掌，你也跟着鼓掌。'}${old}`, k: 'good' };
+    if (ks.length) return { t: `九十大寿。${ks.length >= 2 ? '孩子们' : ks[0].name}在饭店订了${n >= 2 ? '三' : '两'}桌，${n ? '孙辈们一个一个上来给你拜寿' : '亲戚们一个一个上来敬酒'}。蛋糕上插着「9」和「0」两根蜡烛，你吹了三回才吹灭。${p ? `${p.name}坐在你旁边，抢着替你切蛋糕。` : ''}拍全家福的时候，${four ? '四代人站了三排' : '一家人挤成两排'}，你坐在最中间，不知道该往哪儿看。${old}`, k: 'good' };
+    return { t: `九十岁生日。${rural() ? '村里' : '社区'}的人提着蛋糕上门，说九十岁以上的老人每个月有一笔高龄津贴。临走拍了张照片，说要贴在宣传栏上。${p ? `你和${p.name}换了身干净衣服，并排坐着，对着镜头笑了笑。` : '你换了件干净衣服，对着镜头笑了笑。'}${old}`, k: 'good' };
+  } },
+  // 最后一个：毕业五十年那一桌老同学（oldReunion），就剩你了
+  { id: 'lastOne', a: [86, 110], once: 1, w: 5, c: () => !pal() && S.edu >= 1, run: () => {
+    eff({ h: -3 });
+    if (S.done.oldReunion != null) return { t: '当年「毕业五十年」的那次聚会，说好五年以后再聚。后来又聚过两回，一回比一回少。今年清明，班长的儿子打来电话，说他爸走了。那一桌人，就剩你了。', k: 'loss' };
+    return { t: '老同学群里很久没有人说话了。你点开群成员一个一个往下翻，最后在群里发了一句「还有人吗」。到晚上，也没有人回。', k: 'loss' };
+  } },
+  { id: 'hundred', a: [100, 100], once: 1, w: 40, run: () => {
+    const ks = kidsAlive().filter(k => !k.ex), four = S.done.ggk != null;
+    eff({ h: 5 });
+    const hang = S.flags.oldLive === 'home' ? `院长把匾挂在了养老院的大厅里${ks.length ? `，${ks.length >= 2 ? '孩子们' : ks[0].name}在匾底下陪你拍了张照` : ''}` : ks.length ? `${ks.length >= 2 ? '孩子们' : ks[0].name}把匾挂在了${rural() ? '堂屋' : '客厅'}正中间` : '匾挂在了你的床头';
+    return { t: `一百岁。${rural() ? '镇上' : '区里'}的干部敲着锣送来一块「寿」字匾和一个红包，${hang}。${four ? '四代人挤了一屋子，最小的那个问你，' : '有人问你，'}一百岁是什么感觉。你想了想，说：「就是一觉一觉睡过来的。」`, k: 'good', x: 1 };
+  } },
 ];
 
 /** 回响事件属于哪个领域（events.ts 的 EV_DOM）：格子放在那里，这类事更常遇到 */
-export const LATE_DOM: Record<string, string> = { gkAsk: 'family', aloneLife: 'family', oldReunion: 'social', oldTale: 'family' };
+export const LATE_DOM: Record<string, string> = { gkAsk: 'family', aloneLife: 'family', oldReunion: 'social', oldTale: 'family', soloOld: 'social' };
