@@ -105,6 +105,8 @@ function company(k: string, a: number): string {
     if (N.pt) return say([`${N.pt.name}接到电话的时候，还在等你回家吃饭。`, `${N.pt.name}赶到的时候，你已经说不出话了。`]);
     if (N.par && a < 50) return `${N.par}白发人送黑发人，在灵前哭得站不起来。`;
     if (N.closeKids.length) return say([`${names(N.closeKids)}连夜赶回来，没能见上最后一面。`, `${names(N.closeKids)}接到电话就往回赶，到家的时候，你已经走了。`, `${names(N.closeKids)}赶到医院的时候，你已经闭上了眼睛。`]);
+    // 很少联系的孩子：也来了，只是晚了
+    if (N.kids.length) return `${names(N.kids)}接到电话，第二天才赶到。后事是${N.kids.length > 1 ? '他们' : taW(N.kids[0])}办的。`;
     const G = guardian();
     if (G?.k === 'kin') return `${G.w.name}接到电话连夜赶来，后事都是${taW(G.w)}办的。`;
     if (N.sibs.length) return `是${N.sibs[0].rel}来替你办的后事。`;

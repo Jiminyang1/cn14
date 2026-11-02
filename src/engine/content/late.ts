@@ -48,7 +48,7 @@ interface Late {
   alone?: { k: string; at: number; pt: string };           // 老伴走后怎么过的；pt：走了的是谁
   look?: number;                                           // 想再找个老伴：到这个月介绍一个人
   will?: { k: string; at: number; to?: string; by?: string }; // 遗嘱：怎么立的、几岁、房子给了谁、没拿到的那一位
-  trip?: { k: string; at: number; place: string; pal?: string }; // 趁还走得动：去了哪儿（stay 是没去，place 是最想去的那个地方）
+  trip?: { k: string; at: number; place: string; pal?: string; of?: string }; // 趁还走得动：去了哪儿（stay 是没去，place 是最想去的那个地方，of 是那是哪一种）
   grave?: { k: string; at: number };                       // 身后事：葬在哪儿
   mate?: Mate;                                             // 搭伙的老同学（soloOld）
   guard?: { k: string; at: number; who?: Mate };           // 谁来签字（意定监护）：kin 侄子外甥、pal 老朋友、org 社区或养老院、none 没定
@@ -319,7 +319,7 @@ export const LATE_DEC = {
     },
     apply: (k, c) => {
       const G = late(), o: Trip[] = c.o, t = o.find(x => x.k === k), pl = pal(), p = ptNow();
-      if (k === 'stay') { G.trip = { k, at: S.age, place: o[0].place, pal: o[0].k === 'pal' ? pl?.name : undefined }; return '想了想，哪儿也没去。「明年吧，明年天暖和了再说。」'; }
+      if (k === 'stay') { G.trip = { k, at: S.age, place: o[0].place, pal: o[0].k === 'pal' ? pl?.name : undefined, of: o[0].k }; return '想了想，哪儿也没去。「明年吧，明年天暖和了再说。」'; }
       G.trip = { k, at: S.age, place: t.place, pal: k === 'pal' ? pl?.name : undefined };
       eff({ money: -c.x, hl: -2, h: 5 });
       const we = p ? `你和${p.name}` : '你';

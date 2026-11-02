@@ -217,6 +217,7 @@ export const storyMoments = (L: Life) => lifeMoments(L).filter(m => m.w >= STORY
 function lateLine(L: Life, he: string): string {
   const G = L.late; if (!G) return '';
   const out: [number, string][] = [], g = G.gk, T = G.trip, A = G.alone, W = G.guard?.who, M = G.mate;
+  const bc = T?.k === 'city' ? (L.forks || []).find(f => f.id === 'bigcity') : null; // 当年没去成的那座城市
   if (g && (g.care === 'go' || g.care === 'back') && L.done.dec_gkcare != null) {
     const w = g.ofSex === 'M' ? (g.sex === 'M' ? '孙子' : '孙女') : (g.sex === 'M' ? '外孙' : '外孙女');
     const city = L.fam.kids.find(k => k.name === g.of)?.city;
@@ -225,8 +226,8 @@ function lateLine(L: Life, he: string): string {
     out.push([L.done.dec_gkcare, g.care === 'back' ? `${L.done.dec_gkcare}岁那年，${g.of}把${w}${g.nick}送回来，${he}${till}。`
       : `${L.done.dec_gkcare}岁那年，${he}${g.same || !city ? `每天去${g.of}家` : `去${city}`}帮着带${w}${g.nick}，${till}。`]);
   }
-  if (T) out.push([T.at, T.k === 'stay' ? (T.place === L.home.city ? `${he}一直想回${T.place}看看，到最后也没回去。` : `${he}一直想去${T.place}，到最后也没去成。`)
-    : `${T.at}岁那年，${he}${T.k === 'bj' ? '去北京看了一次升旗' : T.k === 'pal' && T.pal ? `去${T.place}看了${T.pal}` : T.k === 'home' ? `回了一趟${T.place}` : T.k === 'uni' ? `回${T.place}看了一眼母校` : `去了一趟${T.place}`}。`]);
+  if (T) out.push([T.at, T.k === 'stay' ? (T.place === L.home.city || T.of === 'uni' ? `${he}一直想回${T.place}看看，到最后也没回去。` : T.of === 'pal' && T.pal ? `${he}一直想去${T.place}看${T.pal}，到最后也没去成。` : `${he}一直想去${T.place}，到最后也没去成。`)
+    : `${T.at}岁那年，${he}${T.k === 'bj' ? '去北京看了一次升旗' : T.k === 'pal' && T.pal ? `去${T.place}看了${T.pal}` : T.k === 'home' ? `回了一趟${T.place}` : T.k === 'uni' ? `回${T.place}看了一眼母校` : bc ? `去了一趟${T.place}，${bc.a}岁那年没去成的地方` : `去了一趟${T.place}`}。`]);
   if (A && (A.k === 'home' || A.k === 'kid') && L.fam.partner?.name === A.pt) out.push([A.at, A.k === 'home' ? `${A.pt}走后，${he}回了${L.home.city}。` : `${A.pt}走后，${he}搬去和孩子一起住。`]);
   if (W && G.guard.k === 'kin') out.push([G.guard.at, `晚年的事，${he}托付给了${W.sib}家的${W.rel}${W.name}。`]);
   else if (W && G.guard.k === 'pal') out.push([G.guard.at, `${he}和${W.name}说好了：谁先签不了字，另一个就去签。`]);

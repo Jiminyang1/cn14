@@ -124,7 +124,7 @@ function careBy() {
   if (pt && kids.length) return `${pt.name}和孩子们轮流${pt.retired || S.age >= 65 ? '' : '请假'}来陪床。`;
   if (pt) return pt.retired || S.age >= 65 ? `${pt.name}天天守在床边，夜里就趴在床沿上睡。` : `${pt.name}请了长假，天天守在床边。`;
   // 孩子自己也退休了的（你九十多岁），不是「请了假」
-  if (kids.length) return kids.length > 1 ? `孩子们轮流${kids.every(k => k.age >= 60) ? '' : '请假'}来陪床。` : kids[0].age >= 60 ? `${kids[0].name}天天来陪床，${kids[0].sex === 'M' ? '他' : '她'}自己也是六十多岁的人了。` : `${kids[0].name}请了假来陪床。`;
+  if (kids.length) return kids.length > 1 ? `孩子们轮流${kids.every(k => k.age >= 60) ? '' : '请假'}来陪床。` : kids[0].age >= 60 ? `${kids[0].name}天天来陪床，${kids[0].sex === 'M' ? '他' : '她'}自己也是${'六七八九'[Math.min(3, Math.floor(kids[0].age / 10) - 6)]}十多岁的人了。` : `${kids[0].name}请了假来陪床。`;
   if (S.age < 60 && parentsWord()) return `${parentsWord()}赶来，轮流守在床边。`;
   const g = S.late?.guard, w = g?.who;
   if (g?.k === 'kin' && w) return `${w.name}请了假来陪床，签字也是${w.sex === 'M' ? '他' : '她'}签的。`;
