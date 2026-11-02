@@ -79,6 +79,11 @@ export const game = {
     this.born(seed, seed === daySeed(day) ? day : undefined);
     return true;
   },
+  /** 同一个婴儿再过一遍：结局页「用这个档案号再来一次」。今日人生的那一局，再来一次也还记成那一天的今日人生 */
+  again() {
+    const seed = run?.seed ?? S.seed;
+    this.born(seed, run?.day ?? (seed === daySeed(dayKey()) ? dayKey() : undefined));
+  },
   /** 用这个种子出生。day：今日人生是哪一天的（记在局日志上，往世里标出来） */
   born(seed: number, day?: string) {
     const old = loadSave(); // 没跑完的上一局要被覆盖了：先留一份

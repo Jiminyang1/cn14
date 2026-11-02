@@ -15,6 +15,7 @@ import { YearHost, openYear, perMonth } from './Year';
 import { Account, ArchiveTabs, Basic, Body } from './Sidebar';
 import { TimelineFinance, statementAge } from './Finance';
 import { cnNum, fileNo } from './util';
+import { FileNo } from './FileNo';
 
 // ===== 页头：档案号、播放控制（▶、倍速、快进）、更多（自动抉择、离开）；「行动」在三、计划上 =====
 function Menu() {
@@ -47,7 +48,7 @@ function Header() {
   return (
     <header className="lhead">
       <span className="brand-s">14亿分之<span>1</span></span>
-      <span className="ftab"><b>人生档案</b><span className="mono">{fileNo(S)}</span></span>
+      <span className="ftab"><b>人生档案</b><FileNo no={fileNo(S)} /></span>
       <span className="lid">立档 {S.birthYear}.{String(S.birthMonth).padStart(2, '0')}</span>
       <div className="ctrls">
         <button className={'ctl' + (game.paused ? ' on' : '')} type="button" aria-label={game.paused ? '继续' : '暂停'} title="暂停/继续" onClick={() => game.togglePause()}>{game.paused ? <PlayIcon /> : <PauseIcon />}</button>

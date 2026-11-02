@@ -4,6 +4,7 @@ import { BIRTH_TOTAL, LT, PBY, S, famIncome, leOf, placeName, wan } from '../eng
 import { game } from '../game/controller';
 import { Photo } from './Photo';
 import { Ib } from './TipLayer';
+import { FileNo } from './FileNo';
 import { QW, dots, fileNo, sexW } from './util';
 import './birth.css';
 
@@ -36,13 +37,15 @@ export function BirthCert() {
     : rank === 1 ? `你是这五个人里起点最高的。起点最低的${low.name}，生在${where(low)}，${Q_SAY[low.q - 1]}。`
     : rank === five.length ? `你是这五个人里起点最低的。起点最高的${top.name}，生在${where(top)}，${Q_SAY[top.q - 1]}。`
     : `起点最高的${top.name}生在${where(top)}，${Q_SAY[top.q - 1]}；起点最低的${low.name}生在${where(low)}，${Q_SAY[low.q - 1]}。`;
+  // 今日人生：名字旁边盖一个小红章，几月几号的
+  const day = game.run?.day ? game.run.day.slice(5).replace('-', '.') : null;
   const grow = S.flags.lb === 'both' ? `留守，由${S.flags.carer}带大` : S.flags.lb ? '一方父母外出打工' : S.flags.mig ? '随父母在外地' : '和父母在一起';
   return (
     <div className="wrap narrow">
       <div className="form-doc">
-        <span className="doc-no">档案号 {fileNo(S)}</span>
+        <span className="doc-no">档案号 <FileNo no={fileNo(S)} /></span>
         <h2 className="form-title">出生登记表</h2>
-        <div className="nm">{S.name}</div>
+        <div className="nm">{S.name}{day && <span className="day-stamp">今日人生 {day}</span>}</div>
         <div className="fate">
           <span className="fate-k">你抽到的是</span>
           <p className="fate-t">{fate}</p>

@@ -264,5 +264,55 @@ export function lifeStory(L: Life): string[] {
   if (mo) out.push(mo);
   return out;
 }
+// ===== 你走以后：那套房子 =====
+// 晚年立的遗嘱（content/late.ts 的 S.late.will）要到你走以后才见分晓。结局页离世那一幕下面写一句：
+// 只从这一生走完时的状态推（房子还在不在、谁走在了前面、孩子们和你亲不亲），不抽随机数
+const NUM_W = ['', '一', '两', '三', '四', '五'];
+const ta = (sex: string) => sex === 'M' ? '他' : '她';
+const andJoin = (ns: string[]) => ns.length <= 2 ? ns.join('和') : `${ns.slice(0, -1).join('、')}和${ns[ns.length - 1]}`;
+export function willAfter(L: Life): string | null {
+  const W = L.late?.will;
+  if (!W || !L.death || !L.house && !L.inheritedHomes?.length) return null; // 房子早就不在了，遗嘱也就没什么可分的
+  const P = L.fam.partner, ptAlive = !!P && P.alive && L.fam.married, isPt = (n?: string) => !!n && P?.name === n;
+  const kid = (n?: string) => n ? L.fam.kids.find(k => k.name === n) : undefined;
+  const live = L.fam.kids.filter(k => k.alive && !k.ex && k.age >= 18);
+  const close = (n?: string) => kid(n)?.close ?? 70;
+  // 再婚的老伴和前一位生的孩子之间（遗嘱上写的是老伴或孩子、另一边是老伴）
+  if (W.k === 'pt' && isPt(W.to)) {
+    const by = kid(W.by);
+    if (ptAlive) return `房子按遗嘱归了${W.to}。${by?.alive ? `${W.by}办完丧事就走了，后来再没进过那个门。` : ''}`;
+    return by?.alive ? `遗嘱上写的是${W.to}，可${W.to}走在了你前面，房子最后还是归了${W.by}。` : null;
+  }
+  if ((W.k === 'kid' || W.k === 'live') && isPt(W.by)) {
+    if (!kid(W.to)?.alive) return null;
+    if (!ptAlive) return `房子按遗嘱归了${W.to}。`;
+    return W.k === 'live' ? `房子按遗嘱归了${W.to}；${W.by}登记过居住权，照旧住在那里。` : `房子按遗嘱归了${W.to}。${W.by}收拾好自己的东西，搬了出去。`;
+  }
+  if (W.k === 'none' && isPt(W.by)) {
+    const k = live[0];
+    if (!k) return null;
+    return ptAlive ? `没有遗嘱。${W.by}和${k.name}按法定继承各分了一份，房子挂出去卖了。` : `没有遗嘱，房子归了${k.name}。`;
+  }
+  // 几个孩子之间
+  if (W.k === 'son' || W.k === 'carer') {
+    const to = kid(W.to), by = kid(W.by);
+    if (!to) return null;
+    if (!to.alive) return `遗嘱上写的是${W.to}，可${W.to}走在了你前面，房子最后按法定继承分了。`;
+    if (!by?.alive) return `房子按遗嘱归了${W.to}。`;
+    return `房子按遗嘱归了${W.to}。` + (close(W.by) >= 60 ? `${W.by}没说什么，陪着${W.to}把后事办完了。` : `葬礼上，${W.by}和${W.to}站在灵堂两头。`);
+  }
+  if (W.k === 'equal') return live.length >= 2 ? `房子按遗嘱卖了，${andJoin(live.map(k => k.name))}一人一份。` : live.length ? `房子按遗嘱卖了，${live[0].name}拿了${ta(live[0].sex)}的那一份。` : null;
+  if (W.k === 'none') {
+    if (ptAlive && live.length) return `没有遗嘱。房子先给${P.name}住着，孩子们说以后再商量。`;
+    if (live.length === 1) return `没有遗嘱，房子归了${live[0].name}。`;
+    if (live.length < 2) return null;
+    // 孩子们和你的亲疏差得多（有人一直在跑、有人很少回来），就谈不拢
+    const cs = live.map(k => close(k.name)), far = Math.max(...cs) - Math.min(...cs) >= 20;
+    const ns = andJoin(live.slice(0, 3).map(k => k.name));
+    return far ? `没有遗嘱。${ns}为了那套房子打了一年多官司。` : `没有遗嘱。${ns}商量着把房子卖了，钱分成了${NUM_W[live.length] || live.length}份。`;
+  }
+  return null;
+}
+
 /** 首页和结局页用的一句话：这一生是什么样的人生（取最少见的一个标签） */
 export const lifeLine = (L: Life) => { const t = lifeTags(L).sort((a, b) => b.r - a.r)[0]; return t ? t.n : JOBS[L.job]?.n || ''; };

@@ -319,6 +319,7 @@ textarea { font: 15px/1.7 var(--sans); color: var(--ink); width: 100%; min-heigh
 .form-doc { position: relative; background: var(--card); border-radius: 2px 6px 6px 6px; padding: 24px 26px 26px; box-shadow: var(--shadow); }
 .form-doc::before { content: ''; position: absolute; left: 0; top: 0; width: 44px; height: 3px; background: var(--kraft); }
 .form-doc .doc-no { position: absolute; right: 22px; top: 18px; font-family: var(--mono); font-size: 12px; color: var(--muted); }
+.day-stamp { display: inline-block; margin-left: 14px; vertical-align: 8px; font: 700 12px/1 var(--serif); letter-spacing: .05em; color: var(--seal); border: 1.5px solid var(--seal); border-radius: 2px; padding: 4px 6px 3px; transform: rotate(-5deg); white-space: nowrap; }
 .form-title { font-family: var(--serif); font-size: 20px; text-align: center; letter-spacing: .4em; border-bottom: 1px solid var(--ink); padding-bottom: 8px; margin-bottom: 4px; }
 .form-doc .nm { font-family: var(--serif); font-size: 34px; font-weight: 900; margin: 10px 0 6px; }
 .ftable { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 18px; margin: 14px 0; }
@@ -346,6 +347,7 @@ table.cmp th { font-weight: 500; font-family: var(--serif); color: var(--muted);
 .end-h { font-family: var(--serif); font-size: clamp(38px, 8vw, 60px); font-weight: 900; margin: 4px 0; }
 /* 离世那一幕：结局页最上面的一段 */
 .end-scene { font-family: var(--serif); font-size: 17px; line-height: 1.9; margin: 10px 0 12px; max-width: 31em; }
+.end-after { font-family: var(--serif); font-size: 15px; line-height: 1.8; color: var(--ink2); margin: -4px 0 12px; max-width: 34em; }
 .end-odds { font-size: 13px; color: var(--muted); margin: 0; }
 .sealed .seal-lg { right: 30px; top: 46px; bottom: auto; font-size: 22px; }
 .help { background: var(--seal-soft); padding: 10px 14px; font-size: 14px; }
@@ -380,6 +382,14 @@ table.cmp th { font-weight: 500; font-family: var(--serif); color: var(--muted);
 .tp-rows dt { font-family: var(--serif); color: var(--muted); }
 .tp-notes { margin: 8px 14px 0; padding-left: 1.1em; font-size: 12.5px; color: var(--muted); }
 .tp-src { margin: 8px 14px 0; font-size: 11.5px; color: var(--muted); border-top: 1px dotted var(--rule); padding-top: 6px; }
+
+/* 档案号：点一下复制，「已复制」叠在号码上 */
+.fileno { position: relative; font: inherit; font-family: var(--mono); font-variant-numeric: tabular-nums; color: inherit; background: none; border: 0; border-bottom: 1px dashed transparent; padding: 0; cursor: pointer; }
+.fileno:hover { border-bottom-color: currentColor; }
+.fileno:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.fileno.done > span { visibility: hidden; }
+.fileno > i { position: absolute; inset: 0; display: grid; place-items: center; font-style: normal; font-family: var(--sans); color: var(--seal); white-space: nowrap; }
+.ftab .fileno > i { color: inherit; font-weight: 700; }
 
 /* 局 ID：点一下复制 */
 .runid { font: 11.5px var(--mono); color: var(--muted); background: none; border: 1px dashed var(--rule); border-radius: 3px; padding: 0 6px; cursor: pointer; }

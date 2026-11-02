@@ -53,3 +53,30 @@ test('the story mentions the rarest moments, and the childhood friend reads the 
     if (story.includes('渐渐走远了')) expect(E.lifeTags(L).map(t => t.k)).not.toContain('pal');
   }
 });
+
+// 晚年立的遗嘱，你走以后怎么样了：只从走完时的状态推（谁还在、亲疏），同样的状态总是同一句；写在离世那一幕下面
+test('the will is settled after you die, from the state alone', () => {
+  const L = finish(919);
+  const kid = (name: string, sex: 'M' | 'F', close: number, alive = true) => ({ name, sex, close, alive, age: 50, bornAt: 30 }) as unknown as E.Kid;
+  L.house = L.house || { city: '成都', p: '四川', v: 2e6, paid: 2e6, at: 40 };
+  L.fam.kids = [kid('大军', 'M', 80), kid('小芳', 'F', 40)];
+  L.fam.married = false;
+  const say = (will: object) => { (L as { late?: object }).late = { will }; return E.willAfter(L); };
+  expect(say({ k: 'son', at: 76, to: '大军', by: '小芳' })).toBe('房子按遗嘱归了大军。葬礼上，小芳和大军站在灵堂两头。');
+  expect(say({ k: 'equal', at: 76 })).toContain('大军和小芳一人一份');
+  // 没立遗嘱、孩子们和你的亲疏差得多：谈不拢
+  expect(say({ k: 'none', at: 76 })).toContain('打了一年多官司');
+  L.fam.kids[1].close = 75;
+  expect(say({ k: 'none', at: 76 })).toContain('商量着把房子卖了');
+  // 写的那个孩子走在了你前面
+  L.fam.kids[0].alive = false;
+  expect(say({ k: 'son', at: 76, to: '大军', by: '小芳' })).toContain('走在了你前面');
+  // 房子早就不在了：不写
+  const h = L.house;
+  L.house = null; L.inheritedHomes = [];
+  expect(say({ k: 'equal', at: 76 })).toBeNull();
+  L.house = h; L.fam.kids[0].alive = true;
+  const line = say({ k: 'equal', at: 76 }), html = renderToStaticMarkup(<End />);
+  expect(html.indexOf(line)).toBeGreaterThan(html.indexOf(E.deathText(L)));
+  expect(html.indexOf(line)).toBeLessThan(html.indexOf('生平'));
+});
