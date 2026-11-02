@@ -2,30 +2,38 @@
 //   npm run life -- <种子>            完整时间线：抉择弹窗（● 选中，✕ 不能选）、★ 人生大事、〈〉 脚注，最后是结局回顾
 //   npm run life -- <种子> --brief    只打印弹窗和人生大事
 //   npm run life -- dup [局数]        跑很多局（默认 12），统计：每种弹窗弹了几次、一局里重复出现的同一句话、每十年的抉择数、标签
+// 结局回顾和结局页一样：离世那一幕、小传、3–5 个岔路口（每个带「另一个你」：换一条路重走出来的一生）、标签。
 // 判断好不好玩，靠真的去读（见 AGENTS.md「测试和校准」）。
 import * as E from '../src/engine';
+import { applyInput } from '../src/game/replay';
+import { newRun } from '../src/game/runlog';
+import { altLives } from '../src/game/altlife';
 
 const argv = process.argv.slice(2);
 const flag = (f: string) => argv.includes(f);
 
 type Pop = { a: number; id: string; title: string; choices: { label: string; sub?: string; off?: boolean; k: string }[]; pick: string };
 
+// 和界面上开着「自动抉择」一样：每个弹窗先抽签、再按抽中的选，两条都记进局日志（「另一个你」要用它重放）
 function live(seed: number) {
   E.newLife(seed);
   const L = E.S;
   L.auto = false;
+  const run = newRun(seed, 'life');
   const pops: Pop[] = [];
   let g = 0;
   while (L.phase === 'life' && g++ < 200000) {
     const P = L.pending;
     if (P && P.type === 'dec') {
-      const k = E.autoPick(P.d);
+      const here = { a: L.age, t: L.t }, k = E.autoPick(P.d);
+      run.inputs.push({ ...here, type: 'draw', id: P.id, k });
       pops.push({ a: L.age, id: P.id, title: P.d.title, choices: P.d.choices.map(c => ({ label: c.label, sub: c.sub, off: c.off, k: c.k })), pick: k });
-      E.resolveDec(P.id, P.d, k);
+      const inp = { ...here, type: 'decide' as const, id: P.id, k };
+      run.inputs.push(inp); applyInput(inp);
     } else if (P) L.pending = null;
     else E.tick(0.37);
   }
-  return { L, pops };
+  return { L, pops, run };
 }
 
 const strip = (t: string) => t.replace(/\d+(\.\d+)?/g, '#');
@@ -39,7 +47,7 @@ if (argv[0] === 'dup') {
   const tagN = new Map<string, number>();
   let majors = 0, entries = 0, foot = 0, forks = 0;
   for (const seed of seeds) {
-    const { L, pops } = live(seed);
+    const { L, pops, run } = live(seed);
     const seenPop = new Set<string>();
     for (const p of pops) { popN.set(p.title, (popN.get(p.title) || 0) + 1); seenPop.add(p.title); decade[Math.min(11, Math.floor(p.a / 10))]++; }
     for (const t of seenPop) popLives.set(t, (popLives.get(t) || 0) + 1);
@@ -51,8 +59,8 @@ if (argv[0] === 'dup') {
     }
     for (const [s, c] of cnt) if (c >= 2) { const d = dupIn.get(s) || { n: 0, lives: 0 }; d.n += c; d.lives++; dupIn.set(s, d); }
     for (const t of E.lifeTags(L)) tagN.set(t.n, (tagN.get(t.n) || 0) + 1);
-    forks += E.forksOf(L).length;
-    console.log(`种子 ${seed}：${L.name} ${L.death.age}岁 ${E.CAUSE[L.death.cause]}　条目${L.log.length} 大事${L.log.filter(e => e.x).length} 弹窗${pops.length} 岔路口${E.forksOf(L).length}`);
+    forks += E.keyForks(L).length;
+    console.log(`种子 ${seed}：${L.name} ${L.death.age}岁 ${E.CAUSE[L.death.cause]}　条目${L.log.length} 大事${L.log.filter(e => e.x).length} 弹窗${pops.length} 岔路口${E.keyForks(L).length}/${E.forksOf(L).length}　时刻：${E.storyMoments(L).map(m => m.k).join(' ') || '—'}`);
   }
   console.log(`\n共 ${n} 局：条目 ${entries}（每局 ${(entries / n).toFixed(0)}），大事每局 ${(majors / n).toFixed(1)}，脚注每局 ${(foot / n).toFixed(1)}，岔路口每局 ${(forks / n).toFixed(1)}`);
   console.log('\n--- 弹窗（总次数 / 出现在几局）---');
@@ -65,7 +73,7 @@ if (argv[0] === 'dup') {
   console.log([...tagN].sort((a, b) => b[1] - a[1]).map(([t, c]) => `${t} ${c}`).join('　'));
 } else {
   const seed = +(argv[0] || 77);
-  const { L, pops } = live(seed);
+  const { L, pops, run } = live(seed);
   const brief = flag('--brief');
   console.log(`===== 种子 ${seed}：${L.name} ${L.sex === 'M' ? '男' : '女'} ${L.eth} 出生 ${L.born}${L.rural ? '（农村）' : ''} 家境${L.q} 学历${E.EDU_LV[L.edu]} ${L.death.age}岁 ${E.CAUSE[L.death.cause]}　条目${L.log.length} 大事${L.log.filter(e => e.x).length} 弹窗${pops.length}\n`);
   const log = [...L.log].reverse();
@@ -83,8 +91,15 @@ if (argv[0] === 'dup') {
     lastA = e.a;
   }
   console.log('\n===== 结局回顾 =====');
-  console.log(E.lifeStory(L).join("\n"));
-  console.log('\n标签：' + E.lifeTags(L).map(t => `${t.n}（${t.d}）`).join('　'));
-  console.log('\n岔路口：');
-  for (const f of E.forksOf(L)) console.log(`  ${f.a}岁 ${f.title} —— ${f.pick}${f.alt && f.alt.length ? '　没选：' + f.alt.join(' / ') : ''}`);
+  console.log(E.deathText(L));
+  console.log('\n' + E.lifeStory(L).join('\n'));
+  console.log(`\n岔路口（${E.keyForks(L).length} / 走过 ${E.forksOf(L).length}）：`);
+  for (const f of E.keyForks(L)) {
+    console.log(`  ${f.a}岁 ${f.title} —— ${f.pick}${f.alt && f.alt.length ? '　没选：' + f.alt.join(' / ') : ''}`);
+    // 几条路走出来一样的（比如两条路都没找到工作），合成一行
+    const by = new Map<string, string[]>();
+    for (const x of altLives(run, f, L)) by.set(x.line, [...(by.get(x.line) || []), x.label]);
+    for (const [line, ls] of by) console.log(`        另一个你（${ls.join(' / ')}）：${line}`);
+  }
+  console.log('\n标签：' + E.lifeTags(L).map(t => `${t.n}${t.r > 1 ? '·' + ['', '', '少见', '罕见'][t.r] : ''}`).join('　'));
 }

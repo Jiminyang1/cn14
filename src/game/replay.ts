@@ -27,8 +27,8 @@ export function applyInput(inp: Input, replaying = false) {
   tickTo(S.t);
 }
 
-/** 推进到 a 岁、这一年的进度 t；遇到抉择或离世就停 */
-function reach(a: number, t: number) {
+/** 推进到 a 岁、这一年的进度 t；遇到抉择或离世就停（「另一个你」也用，game/altlife.ts） */
+export function reach(a: number, t: number) {
   for (let guard = 0; S.phase === 'life' && !S.pending && (S.age < a || (S.age === a && S.t < t)); guard++) {
     if (guard > 1e5) throw new ReplayError('推进不动了');
     tickTo(S.age < a ? 1 : t);

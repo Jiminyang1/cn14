@@ -1,0 +1,66 @@
+// 另一个你：回到岔路口换一条路重走。同样的输入跑两次结果一样；跑完当前这一生（S）一位都没变；岔路口之前的那段人生和原来一模一样
+import { expect, test } from 'vitest';
+import * as E from '../src/engine';
+import { applyInput } from '../src/game/replay';
+import { newRun, type RunLog } from '../src/game/runlog';
+import { altLine, altLives, altRun } from '../src/game/altlife';
+
+const stable = (v: unknown) => JSON.stringify(v, (_k, x) => x && typeof x === 'object' && !Array.isArray(x) ? Object.fromEntries(Object.keys(x).sort().map(k => [k, x[k]])) : x);
+
+// 和界面上开着「自动抉择」一样玩完一生：每个弹窗先抽签、再选，两条都记进局日志；中间改几次格子
+function play(seed: number): RunLog {
+  E.newLife(seed);
+  const L = E.S;
+  L.auto = false;
+  const run = newRun(seed, 'test');
+  const input = (inp: Parameters<typeof applyInput>[0]) => { run.inputs.push(inp); applyInput(inp); };
+  for (let g = 0; L.phase === 'life' && g < 200000; g++) {
+    const P = L.pending, here = { a: L.age, t: L.t };
+    if (P && P.type === 'dec') {
+      const k = E.autoPick(P.d);
+      run.inputs.push({ ...here, type: 'draw', id: P.id, k });
+      input({ ...here, type: 'decide', id: P.id, k });
+    } else if (g % 97 === 0 && L.age >= 18 && E.slotN() && E.focusList().length) input({ ...here, type: 'slot', i: 0, k: E.focusList()[g % E.focusList().length] });
+    else E.tick(0.37);
+  }
+  return run;
+}
+
+test('another you: deterministic, leaves the current life untouched, same life up to the fork', () => {
+  let ran = 0;
+  for (const seed of [222, 77, 31337]) {
+    const run = play(seed), me = E.S, before = stable(me);
+    const forks = E.keyForks(me);
+    expect(forks.length).toBeGreaterThanOrEqual(3);
+    expect(forks.length).toBeLessThanOrEqual(5);
+    const f = forks[0], k = f.ks[0];
+    const a1 = altRun(run, f, k), a2 = altRun(run, f, k);
+    expect(a1).not.toBeNull();
+    expect(E.S).toBe(me);
+    expect(stable(me)).toBe(before);
+    expect(stable(a1)).toBe(stable(a2));
+    expect(a1).not.toBe(me);
+    expect(a1.phase).toBe('end');
+    // 那一次抉择换成了另一条路
+    const g = a1.forks.find(x => x.id === f.id && x.a === f.a && x.t === f.t);
+    expect(g?.k).toBe(k);
+    // 岔路口之前的时间线和这一生一样
+    const early = (L: E.Life) => L.log.filter(e => e.a < f.a).map(e => e.t);
+    expect(early(a1)).toEqual(early(me));
+    // 说成一行，最后是几岁走的
+    const { line } = altLine(a1, me);
+    expect(line).toMatch(new RegExp(`${a1.death.age}岁.*离世。$`));
+    ran++;
+  }
+  expect(ran).toBe(3);
+});
+
+test('every listed fork can be walked the other way', () => {
+  const run = play(919), me = E.S;
+  for (const f of E.keyForks(me)) {
+    const xs = altLives(run, f, me);
+    expect(xs.length, `${f.a}岁 ${f.title}`).toBeGreaterThan(0);
+    for (const x of xs) expect(f.alt).toContain(x.label);
+  }
+  expect(E.S).toBe(me);
+});

@@ -34,12 +34,12 @@ npm run replay -- <局ID>   # 重放某一局（见下面「排查问题」）
   - `family.ts` / `parents.ts` / `romance.ts` 兄弟姐妹与孩子、父母、恋爱婚姻
   - `accounts.ts` / `budget.ts` 现金与欠款、家庭生活预算；`household.ts` / `finance.ts` / `housing.ts` 父母家的账、自己的账、公积金与房贷（规则见 [财务模型](docs/finance.md)）
   - `content/events.ts` 随机事件 `EVENTS`；`content/decisions.ts` 抉择 `DEC`；`content/daily.ts` 日常（年节、生活片段、状态节点）；`content/echoes.ts` 回响（发小、初恋、童年选择后来的回声）
-  - `story.ts` 回看这一生：小传、人生标签、人生大事、岔路口、这一生的时间（结局页用）
+  - `story.ts` 回看这一生：小传（连同这一生最少见的几件事 `MOMENTS`）、人生标签、人生大事、岔路口（结局页挑 3–5 个，`keyForks`）、这一生的时间（结局页用）；`farewell.ts` 离世那一幕
   - `focus.ts` 年度时间安排：1–2 个格子，效果、领域事件倾向、一辈子的时间账
   - `data.ts` 省份等估计值；`real.generated.ts` 由 `tools/build_real.py` 从 `research/*.json` 生成（见 DATA.md）
-- `src/game/`：推进循环、速度、存档（localStorage，带格式版本，格式不兼容时需重新开始）、局日志与重放；`seed.ts` 种子从哪来：档案号（种子的可逆写法，带校验位）、今日人生（按本地日期，今天所有人出生成同一个婴儿）
+- `src/game/`：推进循环、速度、存档（localStorage，带格式版本，格式不兼容时需重新开始）、局日志与重放；`seed.ts` 种子从哪来：档案号（种子的可逆写法，带校验位）、今日人生（按本地日期，今天所有人出生成同一个婴儿）；`altlife.ts`「另一个你」：用这一局的种子和输入回到岔路口，换一条路不开界面重走一遍
 - `src/ui/`：React 组件（首页、出生登记表、一生、弹窗、结局、「怎么算的」卡片）
-- `tools/calib/`：校准脚本，`npm run calib -- sim 3000`
+- `tools/calib/`：校准脚本，`npm run calib -- sim 3000`；`npm run calib -- tags` 统计人生标签、小传里少见的时刻各有多少人生遇到（定标签的稀有度）
 
 大事记默认只加载当前及前两岁的记录，点击底部“加载更早记录”每次再加载六年。旧记录仍完整保存在存档中，已经手动加载的年份会继续保留。更新记录或进入下一岁时不强制回顶部；往下滚动后，底部才显示悬浮的“回到最新”按钮，点击后回到顶部并隐藏。列表末尾预留空间，避免遮挡加载按钮。
 

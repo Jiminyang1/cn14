@@ -8,7 +8,8 @@ import { pick } from './rng';
 declare module './types' {
   // y、m：写下时是公历哪年哪月（和页头的「X年X月」一致）
   interface Doc { m: number }
-  interface LogEntry { y: number; m: number; x?: 1 } // x：人生大事（见 major）
+  // x：人生大事（见 major）；id：是哪个事件、抉择（抉择是 dec_ 加抉择名）写下的，小传挑少见的时刻用（story.ts 的 MOMENTS）
+  interface LogEntry { y: number; m: number; x?: 1; id?: string }
   interface Life {
     vary?: Record<string, number>; // 反复发生的事已经用过哪几种说法（位掩码，见 vary）
     nth?: Record<string, number>;  // 反复发生的事已经发生过几次（见 nth）
@@ -46,9 +47,12 @@ export function major(t: string, k = 'ev', pic: string | null = null, f: string 
 // 事件、抉择里顺带发生的事（例如换工作时公积金封存）先记在这里，等事件本身的文字写完再写，时间线上的先后才对
 let later: [string, string][] = [];
 export function logLater(t: string, k = 'ev') { later.push([t, k]); }
-/** 把事件、抉择的结果写进时间线。x：记成人生大事（事件的 big、抉择的 fork，或者结果自己带 x） */
-export function out(r, kind = 'ev', x = false) {
-  if (r) { if (typeof r === 'string') log(r, kind, null, null, x); else log(r.t, r.k || kind, r.f || null, r.pic || null, x || !!r.x); }
+/** 把事件、抉择的结果写进时间线。x：记成人生大事（事件的 big、抉择的 fork，或者结果自己带 x）；id：写在条目上，见 LogEntry.id */
+export function out(r, kind = 'ev', x = false, id: string | null = null) {
+  if (r) {
+    if (typeof r === 'string') log(r, kind, null, null, x); else log(r.t, r.k || kind, r.f || null, r.pic || null, x || !!r.x);
+    if (id) S.log[0].id = id;
+  }
   const l = later; later = [];
   for (const [t, k] of l) log(t, k);
 }

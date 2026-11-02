@@ -1,8 +1,10 @@
-// 档案封存：回看这一生。先是小传、人生标签、人生大事、走过的岔路口、同一秒建档的人；
-// 履历表、这一生的钱、一生曲线、证件、自述收在最下面的「档案附件」里（见 AGENTS.md「回看这一生」）。
-import { useState } from 'react';
-import { CAUSE, EDU_LV, LT, PBY, S, TAG_N, lifeTime, deathText, forksOf, loveLine, inheritedValue, lifeStory, lifeTags, loanBal, mainJob, lifeMajors, netWorth, persWords, shownZ, wan, wanM } from '../engine';
+// 档案封存：回看这一生。按分量排：最上面是离世那一幕，然后是小传、3–5 个岔路口（每个带「另一个你」：换一条路重走出来的一生）、
+// 人生标签；人生大事、这一生的时间、感情线、同一秒建档的人、材料在后面；履历表、这一生的钱、一生曲线收在最下面的「档案附件」里
+// （见 AGENTS.md「回看这一生」）。
+import { useEffect, useState, type ReactNode } from 'react';
+import { CAUSE, EDU_LV, LT, PBY, S, TAG_N, lifeTime, deathText, forksOf, keyForks, loveLine, inheritedValue, lifeStory, lifeTags, loanBal, mainJob, lifeMajors, netWorth, persWords, shownZ, wan, wanM, type Fork } from '../engine';
 import { game } from '../game/controller';
+import { ALT_MAX, altOne, byDiff, type AltLife } from '../game/altlife';
 import { loadPast } from '../game/storage';
 import { Cell } from './BirthCert';
 import { RunId } from './RunId';
@@ -13,6 +15,70 @@ import { dots, fileNo } from './util';
 import { FOCUS_C } from './Life';
 
 const RARE = ['', '', '少见', '罕见'];
+const NO = '一二三四五六七八九十';
+
+function EndSec({ no, title, meta, className, children }: { no: number; title: string; meta?: ReactNode; className?: string; children: ReactNode }) {
+  return (
+    <section className={'end-sec' + (className ? ' ' + className : '')}>
+      <div className="sec"><span className="no">{NO[no - 1]}</span><h3>{title}</h3>{meta != null && <small>{meta}</small>}</div>
+      {children}
+    </section>
+  );
+}
+
+// 「另一个你」：每一条没走的路在浏览器空闲的时候走一遍（一条约几十毫秒），不卡住页面；一个岔路口的几条都走完了再一起显示，
+// 最不一样的那条排在前面。只在结局页打开时算一次；引擎在算的时候临时换掉全局的 S，算完换回来（game/altlife.ts）
+type Alts = Record<number, AltLife[] | null>; // null：这一局对不上，算不出来
+const idle = (f: () => void) => {
+  const w = window as Window & { requestIdleCallback?: (f: () => void, o?: { timeout: number }) => number; cancelIdleCallback?: (id: number) => void };
+  if (w.requestIdleCallback) { const id = w.requestIdleCallback(f, { timeout: 1000 }); return () => w.cancelIdleCallback?.(id); }
+  const id = window.setTimeout(f, 30); return () => window.clearTimeout(id);
+};
+function useAlts(forks: Fork[]): Alts {
+  const [alts, setAlts] = useState<Alts>({});
+  useEffect(() => {
+    const run = game.run, me = S;
+    // 没有局日志、或者这个岔路口没记下别的选项：不显示「另一个你」
+    const none = forks.map((_, n) => [n, null] as const).filter(([n]) => !run || !me?.death || !forks[n].ks?.length);
+    if (none.length) setAlts(a => ({ ...a, ...Object.fromEntries(none) }));
+    if (!run || !me?.death) return;
+    const todo = forks.flatMap((f, n) => Array.from({ length: Math.min(ALT_MAX, f.ks?.length || 0) }, (_, i) => [n, i] as const));
+    const got: AltLife[][] = forks.map(() => []);
+    let j = 0, cancel = () => {};
+    const step = () => {
+      if (j >= todo.length || S !== me) return;
+      const [n, i] = todo[j++], x = altOne(run, forks[n], i, me);
+      if (x) got[n].push(x);
+      if (j >= todo.length || todo[j][0] !== n) { const r = byDiff(got[n]); setAlts(a => ({ ...a, [n]: r.length ? r : null })); }
+      cancel = idle(step);
+    };
+    cancel = idle(step);
+    return () => cancel();
+  }, [forks]);
+  return alts;
+}
+
+function ForkRow({ f, alts }: { f: Fork; alts: AltLife[] | null | undefined }) {
+  const [sel, setSel] = useState<string | null>(null);
+  const shown = alts ? alts.find(x => x.k === sel) || alts[0] : null;
+  const byLabel = new Map((alts || []).map(x => [x.label, x]));
+  return (
+    <li>
+      <div className="fk-h"><span className="mono">{f.a}岁</span><b>{f.title}</b></div>
+      <p className="fk-pick"><span className="chop">定</span>{f.pick}</p>
+      {f.res && <p className="fk-res">{f.res}</p>}
+      <div className="fk-alt">
+        <span>没走的路</span>
+        {f.alt.map(l => {
+          const x = byLabel.get(l);
+          return x ? <button key={l} type="button" className={'fk-road' + (x === shown ? ' on' : '')} aria-pressed={x === shown} onClick={() => setSel(x.k)}>{l}</button>
+            : <span key={l} className="fk-road off">{l}</span>;
+        })}
+      </div>
+      {alts !== null && <p className="fk-other" aria-live="polite"><b>另一个你</b>{shown ? shown.line : <span className="fk-wait">……</span>}</p>}
+    </li>
+  );
+}
 
 export function End() {
   const [words, setWords] = useState('');
@@ -24,11 +90,14 @@ export function End() {
   // 出生地以出生登记表为准：随迁子女出生在父母打工的城市，不是户口所在的老家（S.home）
   const bornAt = S.docs.find(x => x.k === 'birth').rows.find(r => r[0] === '出生地')[1];
   const cashflow = S.cashflow;
-  const story = lifeStory(S), tags = lifeTags(S), majors = lifeMajors(S), forks = forksOf(S), loves = loveLine(S);
+  const [forks] = useState(() => keyForks(S));
+  const alts = useAlts(forks);
+  const story = lifeStory(S), tags = lifeTags(S), majors = lifeMajors(S), loves = loveLine(S), walked = forksOf(S).length;
   // 收集过的人生标签：所有封存过的档案（这一生在 game.finish 里已经存进去了）
   const seen = new Set(loadPast().flatMap(x => x.tags || []));
   const shownMajors = allMajors ? majors : majors.slice(0, 12);
   const time = lifeTime(S), timeAll = time.reduce((t, x) => t + x.y, 0);
+  let no = 0;
   return (
     <div className="wrap narrow">
       <div className="folder sealed">
@@ -36,67 +105,50 @@ export function End() {
         <div className="folder-body">
           <p className="eyebrow">{S.birthYear}年{S.birthMonth}月 — {d.year}年{d.month ? d.month + '月' : ''} · 享年{d.age}岁</p>
           <div className="end-h">{S.name}</div>
-          <p className="end-cause">{deathText(d.cause)}</p>
-          <p>同一年在{p.n}出生的{S.sex === 'M' ? '男孩' : '女孩'}里，大约 {Math.round(longer * 100)}% 会活得比{he}更久。</p>
+          <p className="end-scene">{deathText(S)}</p>
+          <p className="end-odds">同一年在{p.n}出生的{S.sex === 'M' ? '男孩' : '女孩'}里，大约 {Math.round(longer * 100)}% 会活得比{he}更久。</p>
         </div>
         <div className="seal seal-lg stamp-in">档案<br />封存</div>
       </div>
       {d.cause === 'suicide' && <p className="help">如果你也正在经历很难熬的时候，请拨打全国心理援助热线 <b>12356</b>，或者告诉身边一个你信任的人。</p>}
 
-      <div className="end-sec end-story">
-        <h4>{S.name}的一生</h4>
+      <EndSec no={++no} title="生平" className="end-story">
         {story.map((s, i) => <p key={i}>{s}</p>)}
-      </div>
+      </EndSec>
 
-      {timeAll >= 3 && <div className="end-sec">
-        <h4>这一生的时间<small className="end-small">六岁以后的空闲时间放在了哪里</small></h4>
-        <div className="tbar" role="img" aria-label={time.map(t => `${t.n}${Math.round(t.y)}年`).join('，')}>
-          {time.map(t => <span key={t.k} style={{ width: `${t.y / timeAll * 100}%`, background: FOCUS_C[t.k] || 'var(--muted)' }} />)}
-        </div>
-        <div className="tlegend">{time.map(t => <span key={t.k}><i style={{ background: FOCUS_C[t.k] || 'var(--muted)' }} />{t.n} {Math.round(t.y)}年</span>)}</div>
-      </div>}
+      {forks.length > 0 && <EndSec no={++no} title="岔路口" meta={walked > forks.length ? `走过 ${walked} 个 · 列 ${forks.length} 个` : null}>
+        <ul className="forks">
+          {forks.map((f, i) => <ForkRow key={i} f={f} alts={alts[i]} />)}
+        </ul>
+      </EndSec>}
 
-      {tags.length > 0 && <div className="end-sec">
-        <h4>人生标签<small className="end-small">你已经见过 {seen.size} / {TAG_N} 种</small></h4>
+      {tags.length > 0 && <EndSec no={++no} title="人生标签" meta={`见过 ${seen.size} / ${TAG_N} 种`}>
         <div className="tags">
           {tags.map(t => <span key={t.k} className={'tag r' + t.r} title={t.d}><b>{t.n}</b>{RARE[t.r] && <i>{RARE[t.r]}</i>}{t.d && <small>{t.d}</small>}</span>)}
         </div>
-      </div>}
+      </EndSec>}
 
-      {majors.length > 0 && <div className="end-sec">
-        <h4>人生大事</h4>
+      {majors.length > 0 && <EndSec no={++no} title="人生大事" meta={`${majors.length} 件`}>
         <ol className="majors">
           {shownMajors.map((e, i) => <li key={i} className={e.k}><span className="mono">{e.a}岁</span><p>{e.t}</p></li>)}
         </ol>
         {majors.length > shownMajors.length && <button className="btn" type="button" onClick={() => setAllMajors(true)}>还有 {majors.length - shownMajors.length} 件</button>}
-      </div>}
+      </EndSec>}
 
-      {(S.docs || []).length > 0 && <div className="end-sec">
-        <h4>档案里的 {(S.docs || []).length} 份材料<small className="end-small">按拿到时的年纪排开，点一份翻开</small></h4>
-        <DocTimeline />
-      </div>}
+      {timeAll >= 3 && <EndSec no={++no} title="这一生的时间" meta="六岁以后的空闲时间">
+        <div className="tbar" role="img" aria-label={time.map(t => `${t.n}${Math.round(t.y)}年`).join('，')}>
+          {time.map(t => <span key={t.k} style={{ width: `${t.y / timeAll * 100}%`, background: FOCUS_C[t.k] || 'var(--muted)' }} />)}
+        </div>
+        <div className="tlegend">{time.map(t => <span key={t.k}><i style={{ background: FOCUS_C[t.k] || 'var(--muted)' }} />{t.n} {Math.round(t.y)}年</span>)}</div>
+      </EndSec>}
 
-      {loves.length > 0 && <div className="end-sec">
-        <h4>感情线</h4>
+      {loves.length > 0 && <EndSec no={++no} title="感情线">
         <ol className="loveline">
           {loves.map((l, i) => <li key={i} className={l.k}><span className="mono">{l.a}岁</span><b>{l.name}</b><span>{l.t}</span></li>)}
         </ol>
-      </div>}
+      </EndSec>}
 
-      {forks.length > 0 && <div className="end-sec">
-        <h4>岔路口</h4>
-        <ul className="forks">
-          {forks.map((f, i) => <li key={i}>
-            <div className="fk-h"><span className="mono">{f.a}岁</span><b>{f.title}</b></div>
-            <p className="fk-pick"><span className="chop">定</span>{f.pick}</p>
-            {f.res && <p className="fk-res">{f.res}</p>}
-            <p className="fk-alt">没走的路：{f.alt.join(' / ')}</p>
-          </li>)}
-        </ul>
-      </div>}
-
-      <div className="sheet end-sec">
-        <h4 className="sheet-title">同一秒建档的人</h4>
+      <EndSec no={++no} title="同一秒建档的人">
         <table className="cmp">
           <thead><tr><th></th><th>出生</th><th>学历</th><th>工作</th><th>享年</th></tr></thead>
           <tbody>
@@ -105,7 +157,11 @@ export function End() {
           </tbody>
         </table>
         <p className="small muted" style={{ margin: 0 }}>没有人选择过自己在哪里出生。</p>
-      </div>
+      </EndSec>
+
+      {(S.docs || []).length > 0 && <EndSec no={++no} title="档案里的材料" meta={`${(S.docs || []).length} 份`}>
+        <DocTimeline />
+      </EndSec>}
 
       <div className="end-sec">
         <h4>最后，你想对{he}说一句话吗？</h4>

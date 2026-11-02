@@ -344,11 +344,14 @@ table.cmp th { font-weight: 500; font-family: var(--serif); color: var(--muted);
 .sealed { position: relative; }
 .sealed .folder-body { padding-bottom: 40px; }
 .end-h { font-family: var(--serif); font-size: clamp(38px, 8vw, 60px); font-weight: 900; margin: 4px 0; }
-.end-cause { font-family: var(--serif); font-size: 18px; }
+/* 离世那一幕：结局页最上面的一段 */
+.end-scene { font-family: var(--serif); font-size: 17px; line-height: 1.9; margin: 10px 0 12px; max-width: 31em; }
+.end-odds { font-size: 13px; color: var(--muted); margin: 0; }
 .sealed .seal-lg { right: 30px; top: 46px; bottom: auto; font-size: 22px; }
 .help { background: var(--seal-soft); padding: 10px 14px; font-size: 14px; }
 .end-sec { margin-top: 24px; }
 .end-sec > h4 { font-size: 15px; letter-spacing: .1em; padding-bottom: 6px; border-bottom: 1px solid var(--ink); }
+.end-sec > .sec { margin-bottom: 12px; }
 .end-actions { display: flex; gap: 14px; flex-wrap: wrap; align-items: center; margin-top: 26px; }
 
 /* 「怎么算的」：小 i 图标，点击弹出说明卡片 */
@@ -479,6 +482,7 @@ table.cmp th { font-weight: 500; font-family: var(--serif); color: var(--muted);
 }
 @media (max-width: 640px) {
   .seal-lg { width: 80px; height: 80px; right: 12px; bottom: auto; top: 40px; font-size: 14px; }
+  .end-scene { margin-top: 22px; font-size: 16px; }
   .ftable { grid-template-columns: 1fr 1fr; }
   .ftable .wide { grid-column: span 2; }
   .peers { grid-template-columns: 1fr; }
@@ -554,13 +558,24 @@ table.cmp th { font-weight: 500; font-family: var(--serif); color: var(--muted);
 .loveline li.wed b { color: var(--seal); }
 .loveline li.missed, .loveline li.crush { color: var(--ink2); }
 .loveline li.missed b, .loveline li.crush b { font-weight: 500; }
-.forks li { padding: 10px 12px; border: 1px solid var(--line); border-radius: 4px; background: var(--card); }
+.forks li { padding: 12px 0 14px; border-top: 1px solid var(--hair); }
+.forks li:first-child { border-top: 0; padding-top: 2px; }
 .fk-h { display: flex; gap: 10px; align-items: baseline; }
 .fk-h .mono { font-size: 12px; color: var(--muted); }
 .fk-h b { font-family: var(--serif); }
 .fk-pick { margin: 6px 0 2px; }
 .fk-res { margin: 0 0 4px; font-family: var(--serif); font-size: 13px; color: var(--ink2); }
-.fk-alt { margin: 0; font-size: 13px; color: var(--muted); }
+.fk-alt { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 8px 0 0; font-size: 12.5px; color: var(--muted); }
+.fk-alt > span:first-child { margin-right: 4px; }
+.fk-road { font: inherit; color: var(--ink2); background: transparent; border: 1px solid var(--rule); border-radius: 2px; padding: 2px 9px; min-height: 28px; cursor: pointer; }
+.fk-road:hover { border-color: var(--ink2); }
+.fk-road:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.fk-road.on { color: var(--seal); border-color: var(--seal); background: var(--seal-soft); }
+.fk-road.off { cursor: default; border-style: dashed; display: inline-flex; align-items: center; }
+/* 另一个你：换一条路重走出来的一生 */
+.fk-other { margin: 10px 0 0; padding-left: 12px; border-left: 2px solid var(--kraft); font-family: var(--serif); font-size: 14.5px; line-height: 1.8; }
+.fk-other b { font: 700 12px var(--sans); color: var(--seal); letter-spacing: .08em; margin-right: 10px; }
+.fk-wait { color: var(--muted); }
 .tbar { display: flex; height: 14px; border-radius: 2px; overflow: hidden; background: var(--tint); }
 .tbar span { display: block; height: 100%; }
 .tlegend { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 8px; font-size: 12.5px; color: var(--ink2); }
