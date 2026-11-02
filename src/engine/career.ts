@@ -4,7 +4,7 @@ import { endJobDoc, jobDoc, retireDoc, retirePension } from './docs';
 import { fexp } from './fmath';
 import { PBY } from './data';
 import { S } from './state';
-import { log, logLater, major, noteMoney } from './journal';
+import { log, logLater, major, noteMoney, nth } from './journal';
 import { wan } from './format';
 import { chance, clamp, gauss, wpick } from './rng';
 import { eff } from './stats';
@@ -199,12 +199,18 @@ export function gradJob(big) {
 export function quitJob(why = '离职', c: 'gray' | 'red' = 'gray') {
   if (isWorking()) { S.flags.lastJob = S.job; endJobDoc(why, c); }
   S.job = 'seeking';
-  if (S.hpfOn) { S.hpfOn = false; if (S.hpf > 0) logLater(`公积金账户封存了，余额${wan(S.hpf)}还在，照样计息；找到交公积金的工作后接着缴。`); }
+  if (S.hpfOn) { S.hpfOn = false; if (S.hpf > 0) logLater(nth('hpfSeal') === 1 ? `公积金账户封存了，余额${wan(S.hpf)}还在，照样计息；找到交公积金的工作后接着缴。` : `公积金又封存了，账上还有${wan(S.hpf)}。`); }
 }
+// 考了三回以后还在考的：一回一个样子
+const CIVIL_LATE = [(n: number) => `第${n}次没考上。你没跟家里说，第二天照常早起去图书馆。`, () => '又落榜了。考场上认识的那几个人，有的考上了，有的不考了。',
+  () => '成绩出来，还是差一点。复习资料从头又翻了一遍，书边都卷了。', () => '没考上。家里人在电话里说：「要不就算了吧。」你没接话。'];
 export function civilTry() {
   S.flags.civilAt = nowM();
   const p = clamp(0.07 + (S.st.kn - 60) / 120 + (S.edu >= 6 ? 0.05 : 0) + (S.edu >= 7 ? 0.05 : 0) + tierK() * 0.3, 0.03, 0.4);
   if (chance(p)) { hire('civil', homeCity()); S.flags.civilRetry = 0; eff({ h: 6 }); return { t: `考上了！在${S.loc.city}当了公务员。家里人逢人就说。`, k: 'good', f: '2026年度国考过审371.8万人，约98人竞争一个岗位' }; }
-  quitJob(); S.flags.civilRetry = 1; eff({ h: -4 }); return { t: '没考上。进面试的名单上没有你的名字。', k: 'bad' };
+  // 没考上：再考的，第二回起接着前一回写
+  const n = nth('civilFail');
+  quitJob(); S.flags.civilRetry = 1; eff({ h: -4 });
+  return { t: n === 1 ? '没考上。进面试的名单上没有你的名字。' : n === 2 ? '又没考上。这回差得不多，进面试的最后一名只比你高了几分。' : n === 3 ? '还是没考上。这几年的准考证收在一个信封里，已经有厚厚一沓了。' : CIVIL_LATE[(n - 4) % CIVIL_LATE.length](n), k: 'bad' };
 }
 export const gig = () => { hireInCity(chance(0.5) ? 'rider' : 'driver'); return `开始${S.job === 'rider' ? '送外卖' : '跑网约车'}，每天在路上跑十个小时。`; };

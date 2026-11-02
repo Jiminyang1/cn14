@@ -11,6 +11,8 @@ declare module './types' {
   interface LogEntry { y: number; m: number; x?: 1 } // x：人生大事（见 major）
   interface Life {
     vary?: Record<string, number>; // 反复发生的事已经用过哪几种说法（位掩码，见 vary）
+    nth?: Record<string, number>;  // 反复发生的事已经发生过几次（见 nth）
+    evN?: Record<string, number>;  // 每个随机事件这一生发生过几次（lifecycle.ts 的 fire 记，事件的 max 看它）
     moves?: Move[];                // 大笔进出（年终小结里写来源，见 noteMoney）
   }
 }
@@ -27,7 +29,11 @@ export function addDoc(k: string, title: string, rows: [string, string][], v?: s
 
 // ===== 记录 =====
 // pic：给这条记录配一张像素插画（场景名见 ui/pixel/scenes.ts），只在人生的几个关口用
+// f：脚注（一条真实的统计、规定）。同一条脚注一生只挂一次：第二次再读到「高血压患病率」「心理援助热线」就是噪音了。
+// 抉择下面的脚注是自动抉择的理由（「性子内向」），每次都写
+const footKey = (f: string) => f.replace(/[\d.,]+/g, '#');
 export function log(t, k = 'ev', f = null, pic: string | null = null, x = false) {
+  if (f && k !== 'choice') { const fk = footKey(f); if (S.log.some(e => e.f && e.k !== 'choice' && footKey(e.f) === fk)) f = null; }
   const m = curM(), y = calYear(m), cm = calMonth(m);
   const e: LogEntry = pic ? { a: S.age, y, m: cm, t, k, f, pic } : { a: S.age, y, m: cm, t, k, f };
   if (x) e.x = 1;
@@ -56,6 +62,13 @@ export function vary(id: string, xs: string[]) {
   const i = pick(free); V[id] = (V[id] || 0) | (1 << i);
   return xs[i];
 }
+/** 第几次：这件事这是第几次发生（从 1 起），并记下这一次。不耗随机数，引擎的结算（档位变了、失业登记）里也能用。
+ *  第二次起就写「又」「这次」，让后一次接着前一次（见 AGENTS.md「不重复」） */
+export function nth(id: string) { const N = (S.nth ||= {}); return N[id] = (N[id] || 0) + 1; }
+/** 按次数挑说法：第 n 次用第 n 句；都用过了是 null（这件事不再写，宁可不写也不一字不差地重复） */
+export const nthOf = (id: string, xs: string[]): string | null => xs[nth(id) - 1] ?? null;
+/** 随机事件这一次是这一生里的第几次（从 1 起，lifecycle.ts 的 fire 在 run 之前记好） */
+export const evTimes = (id: string) => S.evN?.[id] || 0;
 
 // ===== 大笔进出 =====
 // 年终小结写清楚这一年钱的大进大出是哪来的（公积金提取、继承、买房、陪嫁……），不然现金突然多了、少了一大块，看不出原因。

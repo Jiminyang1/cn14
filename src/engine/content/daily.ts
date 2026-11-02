@@ -7,7 +7,7 @@ import { chance2, pick2, rnd2 } from '../rng';
 import { log } from '../journal';
 import { awayFromHome, farFromParents } from '../place';
 import { JOBS, isWorking } from '../career';
-import { kidsAlive, sibsAlive } from '../family';
+import { gkAge, kidsAlive, sibsAlive } from '../family';
 import { anyParent, bothParents, carer, dadAlive as dad, momAlive as mom, parentRetired, parentsWord } from '../parents';
 import { inKg } from '../schedule';
 import { loanBal } from '../housing';
@@ -46,6 +46,10 @@ const famW = () => S.flags.parDiv && bothParents() ? null : parentsWord();
 const pron = (w: string) => w === '爸妈' ? '他们' : w === '爸爸' ? '他' : '她';
 const apart = () => farFromParents() && anyParent();   // 和爸妈分隔两地（打电话、回家过年才说得通）
 const withParents = () => !!S.flags.parWithMe && anyParent() && S.age >= 18;
+// 晚年和子女住在一起：搬去和子女同住（oldLive）、退休后搬去子女家带孙辈（grandHelp）都算。写「孩子回来」「一个人」「寄给孩子」之前先看这个
+const withKids = () => S.flags.oldLive === 'kid' || !!S.flags.grandHelp;
+// 一个人住：没有在世的配偶，不和子女、父母同住，不住养老院，家里也没有没成年的孩子
+const alone = () => !married() && !withKids() && !S.flags.oldLive && !withParents() && !kidsAlive().some(k => k.age < 18 && !k.ex);
 const noParents = () => !S.fam.mom.alive && !S.fam.dad.alive;
 const leftBehind = () => !!S.flags.lb && S.age < 16;
 // 留守时在外打工的是谁（父母去世时 family.ts 的 parentGone 会跟着改）
@@ -77,18 +81,18 @@ const flush = () => S.money > 50e4;
 const broke = () => S.indep && (S.debt || 0) > S.money;
 const city = () => S.loc.city;
 
-/** 从满足条件的几句里挑一句：[条件, 文字] 或直接文字。25 年内写过的句子不再选；都写过了就这次不写（日常是底色，宁少勿重复） */
-const REPEAT_GAP = 25;
-// 判断重复时忽略数字（岁数、年份），否则「53岁生日……」和「54岁生日……」会被当成两句话
-const key = (s: string) => { const t = s.replace(/\d+/g, "#"); let h = 0x811c9dc5; for (let i = 0; i < t.length; i++) { h ^= t.charCodeAt(i); h = Math.imul(h, 16777619); } return '~' + (h >>> 0).toString(36); };
+/** 从满足条件的几句里挑一句：[条件, 文字] 或直接文字。每一句一生只写一次；都写过了就这次不写（日常是底色，宁少勿重复，见 AGENTS.md「不重复」）。
+ *  年节这种年年有的，靠一句句随年纪、处境变：小时候抢红包，长大了在群里发红包，老了看孙辈抢 */
+// 记的是「哪一条的第几句」，不是写出来的字：「53岁生日，以前每年都是刘家豪记着……」和三十年后再婚又丧偶的
+// 「85岁生日，以前每年都是刘一鸣记着……」是同一句话，换了名字、岁数、你/你们也不能再写一遍
+let cur = '';
 function say(...xs: (string | [unknown, string])[]): string | null {
-  const ok = xs.filter(x => typeof x === 'string' || x[0]).map(x => typeof x === 'string' ? x : x[1]);
-  if (!ok.length) return null;
   const used = (S.dayDone ||= {});
-  const fresh = ok.filter(t => used[key(t)] == null || S.age - used[key(t)] >= REPEAT_GAP);
+  const fresh: [string, string][] = [];
+  xs.forEach((x, i) => { const k = `${cur}.${i}`; if ((typeof x === 'string' || x[0]) && used[k] == null) fresh.push([k, typeof x === 'string' ? x : x[1]]); });
   if (!fresh.length) return null;
-  const t = pick2(fresh);
-  used[key(t)] = S.age;
+  const [k, t] = pick2(fresh);
+  used[k] = S.age;
   return t;
 }
 
@@ -127,22 +131,30 @@ const SPRING: DayItem = {
       // 老家在农村、人在外面，家里还有人
       [kidsAlive().some(k => k.age >= 2 && k.age < 12) && awayFromHome() && S.home.kind === 'rural' && anyParent(), '带着孩子回老家过年。孩子不习惯旱厕和冷屋子，哭了好几回。'],
       [youngKids(), '孩子收到一堆红包，你又一个个原样包了回去。'],
-      // 孩子回来过年：不和孩子住在一起（S.flags.oldLive）才说得上「回来」
-      [old() && grownKids() && !S.flags.oldLive, gk >= 2 ? '孩子们都回来了，屋子里一下子满了。你从早忙到晚，累，但高兴。' : '孩子回来过年了，屋子里一下子热闹起来。你从早忙到晚，累，但高兴。'],
-      [old() && grownKids() && !S.flags.oldLive, `${gk >= 2 ? '孩子们' : '孩子'}说今年工作忙，不回来过年了。你炖了一锅肉，吃了三天。`],
+      // 孩子回来过年：不和孩子住在一起（withKids）、不住养老院才说得上「回来」
+      [old() && grownKids() && !withKids() && !S.flags.oldLive, gk >= 2 ? '孩子们都回来了，屋子里一下子满了。你从早忙到晚，累，但高兴。' : '孩子回来过年了，屋子里一下子热闹起来。你从早忙到晚，累，但高兴。'],
+      [old() && grownKids() && !withKids() && !S.flags.oldLive, `${gk >= 2 ? '孩子们' : '孩子'}说今年工作忙，不回来过年了。你炖了一锅肉，吃了三天。`],
+      [old() && withKids(), '在子女家过年。年夜饭你想下厨，被推出了厨房，只好坐在客厅里剥蒜。'],
       [old() && widowed(), '老伴走后的春节格外安静。你照着老习惯，多摆了一副碗筷。'],
-      [old() && nKids() === 0 && !married() && !S.flags.oldLive, '一个人过年。邻居送来一盘饺子，你们在门口聊了很久。'],
+      [old() && nKids() === 0 && alone(), '一个人过年。邻居送来一盘饺子，你们在门口聊了很久。'],
       [S.age >= 30 && together(), '爸妈又老了一些。吃完年夜饭，你发现爸爸已经靠在沙发上睡着了。'],
       [S.age >= 30 && !bothParents() && dad(), '爸爸又老了一些。吃完年夜饭，你发现他已经靠在沙发上睡着了。'],
       [S.age >= 30 && !bothParents() && mom(), '妈妈又老了一些。吃完年夜饭，她坐在沙发上看春晚，看着看着就睡着了。'],
-      [S.age >= 18, '除夕夜，家族群里的红包一个接一个，你抢到的加起来不到五块钱。'],
+      // 红包：小时候被收走（上面），年轻时在群里抢，后来轮到你发，老了看孙辈抢
+      [S.age >= 18 && S.age < 30, '除夕夜，家族群里的红包一个接一个，你抢到的加起来不到五块钱。'],
+      [S.age >= 30 && S.age < 55 && working(), '家族群里轮到你发红包了。两百块分成二十个，几秒钟就被抢光了，下面刷了一排「谢谢老板」。'],
+      [S.age >= 25 && S.age < 50 && S.indep, '给亲戚家的小孩包压岁钱，一个两百。孩子转身就交给了大人，跟你小时候一模一样。'],
+      [old() && (S.flags.grandkids || 0) >= 2 && gkAge() >= 8, '你学会了在家族群里发红包。除夕夜发了一个，看着孙辈们抢，一个人对着手机笑。'],
       [S.age >= 6 && S.age < 18, '除夕夜说好要守岁，你撑到十一点就在沙发上睡着了。'],
       [S.age >= 6 && S.age < 14 && dad(), '贴春联的时候，你负责递胶带，爸爸在梯子上问“正不正”。'],
       [S.age >= 18 && S.age < 30, `大年初二，几个老同学约在${S.home.kind === 'rural' ? '镇上的饭馆' : '以前常去的那家饭馆'}，聊着聊着就聊到了谁结婚了。`],
       // 七天假是上班的人才有；最后一天收拾行李，说明人在外地
       [S.age >= 22 && S.age < 60 && unit() && awayFromHome(), '七天假：前三天走亲戚，后三天在床上躺着，最后一天收拾行李。'],
       [S.age >= 22 && working() && !!pw && S.money > 0, `给${pw}包了个红包，${pron(pw)}推辞了半天才收下。`],
-      [S.age >= 30 && S.age < 60, '大年三十，一家人边包饺子边看春晚，小品一个也没记住。'],
+      // 春晚：小时候守着看（上面），中年边包饺子边看，后来认识的演员越来越少
+      [S.age >= 30 && S.age < 50 && !alone(), '大年三十，一家人边包饺子边看春晚，小品一个也没记住。'],
+      [S.age >= 50 && S.age < 75, '春晚里的演员，你认识的越来越少了。看到一个老面孔出来，你对着电视说了一句：「他也老了。」'],
+      [S.age >= 75, '春晚还开着，你在沙发上睡着了。醒来的时候，电视里已经在唱《难忘今宵》。'],
       [S.age >= 40 && S.age < 65 && married(), '年夜饭在你们家做，一大家子十几口人，你在厨房里忙了一整天。'],
       [rural() && S.age >= 18, '村里过年的人越来越少，很多房子的门一年只开这几天。'],
       [old(), '正月里来拜年的人来来往往，你常常记不清谁是谁家的孩子了。'],
@@ -187,7 +199,7 @@ const HOLIDAYS: (DayItem & { id: string; m: number[] })[] = [
       [S.age >= 18 && apart() && mom(), '端午节，妈妈寄来一箱自己包的粽子，快递路上压扁了几个。'],
       [S.age >= 18 && unit(), `端午节${unitW()}发了一盒粽子，你转手送给了楼下的保安。`],
       // 给孩子寄：孩子成年了、不住在一起
-      [old() && gk > 0 && !S.flags.oldLive, gk >= 2 ? '端午节包了一大锅粽子，给几个孩子各寄了一袋。' : '端午节包了一大锅粽子，给孩子寄了一大袋。'],
+      [old() && gk > 0 && !S.flags.oldLive && !withKids(), gk >= 2 ? '端午节包了一大锅粽子，给几个孩子各寄了一袋。' : '端午节包了一大锅粽子，给孩子寄了一大袋。'],
     );
   } },
   { id: 'summer', m: [7, 8], ok: () => S.age >= 6 && S.age < 18 && student(), text: () => {
@@ -219,8 +231,8 @@ const HOLIDAYS: (DayItem & { id: string; m: number[] })[] = [
       [withParents() && !!pw, `中秋节，${pw}跟${us}一起过。饭后一家人在楼下散步，老人走得慢，${us}也放慢了脚步。`],
       [unit(), `中秋节${unitW()}发了月饼礼盒，盒子很大，月饼很小。`],
       [married() && youngKids(), '中秋晚上带着孩子下楼看月亮，孩子问月亮上有没有人。'],
-      [old() && gk >= 2 && S.flags.oldLive !== 'kid', '中秋节，孩子们打来视频电话，屏幕里一家家的人轮流跟你说话。'],
-      [old() && gk === 1 && S.flags.oldLive !== 'kid', '中秋节，孩子打来视频电话，问你月饼吃了没有。'],
+      [old() && gk >= 2 && !withKids(), '中秋节，孩子们打来视频电话，屏幕里一家家的人轮流跟你说话。'],
+      [old() && gk === 1 && !withKids(), '中秋节，孩子打来视频电话，问你月饼吃了没有。'],
     );
   } },
   { id: 'national', m: [10], ok: () => S.age >= 6, text: () => say(
@@ -233,7 +245,7 @@ const HOLIDAYS: (DayItem & { id: string; m: number[] })[] = [
   { id: 'double11', m: [11], ok: () => S.age >= 16 && S.age < 70, text: () => say(
     '双十一凑满减凑到半夜，第二天发现买的东西大部分用不上。',
     [poor() || broke(), '双十一购物车里放了很多东西，最后只买了一包纸巾。'],
-    [married() && youngKids(), '双十一给孩子囤了一年的纸尿裤和奶粉。'],
+    [married() && kidsAlive().some(k => k.age < 3), '双十一给孩子囤了一年的纸尿裤和奶粉。'],
     [old() && grownN() > 0, '跟着孩子学会了网购，买了一个按摩仪，用了两次。'],
   ) },
   { id: 'winter', m: [12, 1], ok: () => true, text: () => say(
@@ -246,7 +258,7 @@ const HOLIDAYS: (DayItem & { id: string; m: number[] })[] = [
     '流感季，家里人轮流发烧，一屋子的咳嗽声。',
     '第一场雪下来的那天，朋友圈里全是雪景。',
     '冬至吃了饺子，说是吃了不冻耳朵。',
-    [office() && !!JOBS[S.job].priv, '年底冲业绩，周末也在加班。'],
+    [office() && !!JOBS[S.job].priv, '十二月了，离年度指标还差一截。周末也泡在公司里。'],
     [S.age >= 30 && S.age < 60, '天一冷，膝盖就开始隐隐作痛。'],
   ) },
 ];
@@ -259,7 +271,9 @@ const BIRTHDAY: DayItem = {
     [S.age < 12 && leftBehind(), `${S.age}岁生日，${carer()}给你煮了一碗长寿面，卧了两个鸡蛋。`],
     [S.age >= 12 && S.age < 18, `${S.age}岁生日，朋友们凑钱买了一个小蛋糕，奶油抹了一脸。`],
     [S.age >= 18 && single() && S.age < 40, `${S.age}岁生日，一个人点了外卖。手机上收到几条祝福，大多是银行和商家发的。`],
-    [S.age >= 18 && married(), `${S.age}岁生日，${S.fam.partner?.sex === 'M' ? '他' : '她'}订了一家餐厅，你们吃到很晚。`],
+    [S.age >= 18 && S.age < 45 && married(), `${S.age}岁生日，${S.fam.partner?.sex === 'M' ? '他' : '她'}订了一家餐厅，你们吃到很晚。`],
+    [S.age >= 40 && married(), `${S.age}岁生日，${S.fam.partner?.name}做了一桌菜，买了一个小蛋糕，只插了一根蜡烛。`],
+    [S.age >= 50 && widowed() && alone(), `${S.age}岁生日。以前每年都是${S.fam.partner?.name}记着，今年没人提，你自己煮了一碗面。`],
     [S.age >= 18 && apart() && mom(), `${S.age}岁生日，妈妈一大早打来电话，第一句是“吃面了没有”。`],
     [S.age >= 18 && mom() && !apart() && (withParents() || S.age < 30 && !awayFromHome()), `${S.age}岁生日，妈妈一早煮了一碗长寿面，卧了两个鸡蛋。`],
     [S.age % 10 === 0 && S.age >= 30, `${S.age}岁了。你对着镜子看了一会儿，发现了几根白头发。`],
@@ -293,7 +307,7 @@ const FRAG: Record<string, DayItem> = {
   // 上班
   commuteBig: { ok: () => office() && big(), text: () => say('早高峰的地铁挤不上去，你等了三趟。', '通勤单程一个半小时，你在地铁上刷完了一整部剧。', [renting(), '房东说下个月房租要涨三百。'], '加班到十点，楼下的便利店成了你的食堂。') },
   commute: { ok: () => office() && !big(), text: () => say('每天骑电动车上下班，下雨天一身湿。', '周一的例会开了两个小时，讲的和上周差不多。', '同事离职了，他的活分到了你头上。', '年终奖比去年少了一些，大家都没说什么。', `${unitW() === '公司' ? '公司' : '单位'}团建去爬山，领导走在最前面，大家只好跟着。`, '工作群里的消息半夜还在响。') },
-  factory: { ok: () => ['factory', 'migrant', 'skilled'].includes(S.job), text: () => say('流水线换了新的机器，产量指标又涨了。', '宿舍里有人走了，又来了新人，你已经记不住名字。', '这个月加班多，工资条上的数字好看了一点。', '厂门口的小饭馆换了老板，菜少了，价钱没变。') },
+  factory: { ok: () => ['factory', 'migrant', 'skilled'].includes(S.job), text: () => say('流水线换了新的机器，产量指标又涨了。', [!S.house && !married(), '宿舍里有人走了，又来了新人，你已经记不住名字。'], '这个月加班多，工资条上的数字好看了一点。', '厂门口的小饭馆换了老板，菜少了，价钱没变。') },
   site: { ok: () => S.job === 'build', text: () => say('工地换到了城市另一头，每天坐一个小时的车。', '工头说这个月的钱下个月一起结。', '工友们在工棚里一起看手机里的家人。') },
   rider: { ok: () => S.job === 'rider' || S.job === 'driver', text: () => say('平台又调了规则，同样跑一天，到手少了一些。', [S.job === 'rider', '电动车的电池不行了，换一块要一千多。'], [S.job === 'driver', '车该保养了，换了机油和刹车片，一个星期白跑。'], [S.job === 'rider', '有一单送晚了，被顾客投诉，那一单白跑了。'], [S.job === 'driver', '一个乘客给了差评，这个月的奖励没了。'], '在路边等单的时候，和同行聊起各自老家的事。') },
   farmer: { ok: () => S.job === 'farmer', text: () => say('今年雨水好，地里的收成还不错。', '化肥又涨价了，算下来一亩地挣不了几个钱。', '村里的年轻人都出去了，农忙时只能请邻村的人帮忙。', '赶集时卖了几筐菜，换回了一袋米和一桶油。') },
@@ -307,7 +321,7 @@ const FRAG: Record<string, DayItem> = {
   marriedLife: { ok: () => married() && S.age < 65, text: () => say(`你和${S.fam.partner.name}为了谁洗碗吵了一架，第二天谁都不记得了。`, `结婚纪念日，${S.fam.partner.name}记得，你忘了。`, [unit() && ptUnit(), `晚饭后和${S.fam.partner.name}在小区里走了几圈，说了说各自单位的事。`], [ptWorks(), `${S.fam.partner.name}加班到很晚，你留了一盏灯。`]) },
   baby: { ok: () => kidsAlive().some(k => k.age < 3), text: () => { const us = married() ? '你们' : '你'; return say(`孩子半夜哭醒好几次，${us}${married() ? '轮流' : '一次次'}抱着在屋里走。`, '孩子会叫“爸爸”“妈妈”了，全家人高兴了一整天。', `孩子发烧，${us}在儿童医院的走廊里坐了一夜。`); } },
   parenting: { ok: () => schoolKids(), text: () => say('家长群里每天几十条消息，你只敢在深夜一条条看。', '孩子的期末成绩出来了，你忍着没发火。', '每天早上送孩子上学，路上堵得要命。', '给孩子报了兴趣班，孩子坚持了两个月。', '孩子进入了青春期，关上房门不太跟你说话了。') },
-  kidsAway: { ok: () => grownKids() && S.age >= 45 && !S.flags.oldLive, text: () => say('孩子在外地工作，一个月打一次电话，每次都说“挺好的”。', [kidsAlive().some(k => k.age >= 22 && !k.married), '孩子带对象回家吃饭，你提前三天就开始准备菜。'], `孩子说想买房，${married() ? '你们' : '你'}把存折翻出来算了一晚上。`) },
+  kidsAway: { ok: () => grownKids() && S.age >= 45 && !S.flags.oldLive && !withKids(), text: () => say('孩子在外地工作，一个月打一次电话，每次都说“挺好的”。', [kidsAlive().some(k => k.age >= 22 && !k.married), '孩子带对象回家吃饭，你提前三天就开始准备菜。'], `孩子说想买房，${married() ? '你们' : '你'}把存折翻出来算了一晚上。`) },
   // 父母老了：只看还在世的那一位（去世的父母年龄停在去世那年）
   parentsAging: { ok: () => S.age >= 30 && (mom() && S.fam.mom.age >= 60 || dad() && S.fam.dad.age >= 60), text: () => {
     const pw = famW(), lp = parentsWord();
@@ -330,13 +344,14 @@ const FRAG: Record<string, DayItem> = {
     '算了一下这一年的开销，钱都不知道花到哪里去了。',
   ) },
   health: { ok: () => S.age >= 35 && !old(), text: () => say('体检报告上多了几个向上的箭头，你决定少吃点夜宵。', '颈椎不舒服，去推拿了几次。', '办了一张健身卡，去了四次。', '开始戒烟、戒酒、早睡，坚持了一个月。') },
-  weekend: { ok: () => S.age >= 18 && S.age < 60 && !student(), text: () => say('周末去爬了一次山，下山时腿一直发抖。', [anyParent(), `换了一部新手机，旧的给了${parentsWord()}。`], '在网上看了很多讨论房价的帖子，越看越焦虑。', '在路上偶遇多年不联系的老同学，加了微信，之后再没聊过。', '小区门口新开了一家早餐店，你成了常客。', '因为一点小事和邻居吵了一架，后来在电梯里碰见都有点尴尬。', '夏天热得睡不着，空调开了一整夜，电费单吓了你一跳。', '周末大扫除，翻出了一箱以前的旧东西，坐在地上看了一下午。') },
+  weekend: { ok: () => S.age >= 18 && S.age < 60 && !student(), text: () => say('周末去爬了一次山，下山时腿一直发抖。', [anyParent(), `换了一部新手机，旧的给了${parentsWord()}。`], '在网上看了很多讨论房价的帖子，越看越焦虑。', '在路上偶遇多年不联系的老同学，加了微信，之后再没聊过。', '小区门口新开了一家早餐店，你成了常客。', '因为一点小事和邻居吵了一架，后来在电梯里碰见都有点尴尬。', '夏天热得睡不着，空调开了一整夜，电费单吓了你一跳。', '周末收拾储物间，翻出了一箱以前的旧东西，坐在地上看到天黑。') },
   // 老年
   oldMorning: { ok: () => old() && S.age < 85, text: () => say('每天早上去菜市场，和几个摊主都成了熟人。', '在公园里看人下棋，看了一上午，一句话没说。', '跟着短视频学做菜，做出来的和视频里不太一样。', '老同学群里每天都有人转发养生文章。', '在阳台上种了几盆花，每天浇水。', '学会了用手机付钱，去菜市场再也不用带零钱。', '早上跟着一群老人在公园里打太极。', [awayFromHome(), '给老家的亲戚打电话，聊着聊着就聊到了以前的人。'], '每天晚上准时看新闻和天气预报。') },
-  oldGrand: { ok: () => old() && (S.flags.grandkids || 0) > 0, text: () => say('孙辈来住了几天，家里热闹了。他们走后，屋里一下子空了。', '孙辈教你用手机拍照，你学了好几遍。', '每天接孙辈放学，在校门口和别的老人聊天。') },
+  // 孙辈「来住几天」只对不住在一起的人说得通
+  oldGrand: { ok: () => old() && (S.flags.grandkids || 0) > 0 && S.flags.oldLive !== 'home', text: () => { const g = gkAge(); return say([!withKids() && g >= 3, '孙辈来住了几天，家里热闹了。他们走后，屋里一下子空了。'], [g >= 7, '孙辈教你用手机拍照，你学了好几遍。'], [g >= 6 && g < 13, '每天接孙辈放学，在校门口和别的老人聊天。'], [withKids() && g >= 6, '孙辈放学回来，第一件事是跑进你屋里，问今天有什么好吃的。'], [g <= 1, '抱着刚出生的孙辈，你说长得像你，亲家说长得像他们，谁也不让谁。']); } },
   oldHealth: { ok: () => S.age >= 65, text: () => say('去医院开药，挂号、排队、取药，用了一整个上午。', '腿脚不如从前了，上楼要歇两次。', '记性变差了，出门常常忘了带钥匙。', '夜里睡不着，听着收音机到天亮。', '牙不好了，去配了一副假牙。', '每天吃的药越来越多，你在药盒上贴了纸条，写着早上、中午、晚上。') },
-  // 一个人住：没有在世的配偶，没搬去子女家、没住养老院
-  oldAlone: { ok: () => old() && !married() && !S.flags.oldLive, text: () => say('一个人吃饭，饭菜做多了，就吃两顿。', '邻居家的孩子常来串门，你给他们拿糖吃。', '社区的工作人员来看你，问你有没有什么需要。') },
+  // 一个人住：没有在世的配偶，没搬去子女家、没住养老院（alone）
+  oldAlone: { ok: () => old() && alone(), text: () => say('一个人吃饭，饭菜做多了，就吃两顿。', '邻居家的孩子常来串门，你给他们拿糖吃。', '社区的工作人员来看你，问你有没有什么需要。') },
   veryOld: { ok: () => S.age >= 85, text: () => say('大部分时间坐在窗边晒太阳。', [nKids() >= 2, '有时叫错孩子们的名字，他们笑着答应。'], [nKids() === 1, '有时把孩子叫成别人的名字，孩子笑着答应。'], '翻看旧照片，照片里的很多人已经不在了。', '你常常想起小时候的事，比昨天的事还清楚。') },
 };
 
@@ -377,6 +392,7 @@ export function fireDaily(id: string) {
   const it = ALL[id];
   if (!it || (it.ok && !it.ok())) return; // 排进来以后处境变了：不写
   if (MARKS[id] && lastAt(id) != null) return;
+  cur = id;
   const t = it.text();
   if (!t) return;
   (S.dayDone ||= {})[id] = S.age;

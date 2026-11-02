@@ -48,6 +48,7 @@ function evOK(ev, cm: number) {
   if (S.age < ev.a[0] || S.age > ev.a[1]) return false;
   if (ev.once && S.done[ev.id] != null) return false;
   if (ev.gap && S.done[ev.id] != null && S.age - S.done[ev.id] < ev.gap) return false;
+  if (ev.max && (S.evN?.[ev.id] || 0) >= ev.max) return false; // 一生最多几次：说法用完了就不再发生（见 AGENTS.md「不重复」）
   if (ev.mo && !ev.mo.includes(cm)) return false;
   return !ev.c || !!ev.c();
 }

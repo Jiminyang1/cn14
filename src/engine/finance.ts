@@ -7,7 +7,7 @@ import { S } from './state';
 import { clamp, gauss } from './rng';
 import { familyMoneyMonth } from './household';
 import { HPF_JOB, houseMonth, hpfMonth, loanMonth, plusMonth, rentDraw } from './housing';
-import { log, noteMoney } from './journal';
+import { log, noteMoney, nth, nthOf } from './journal';
 import { NAT_URBAN_INC, placeCons, placeHp, placeInc, placeLive, wageBase } from './place';
 import { wan } from './format';
 import { MONTHS, calMonth, calYear } from './monthly';
@@ -36,8 +36,22 @@ declare module './types' {
   }
 }
 // 档位变了，时间线上写一句
-const TIER_UP = ['', '日子慢慢稳了下来，不用再月月发愁。', '手头宽裕了些，周末敢下馆子了。', '日子过得宽裕了，买东西不太看价钱了。', '家里的日子富足了，钱已经不太是问题。'];
-const TIER_DOWN = ['钱不够花了，日子过得紧巴巴的。', '手头紧了些，能省则省。', '收入少了，日子没以前那么宽裕了。', '日子从富足退回了宽裕。'];
+// 一辈子起起落落好几回：同一档第二回到，写「又」；每档的说法用完了就不再写（档位照变，见 journal.ts 的 nthOf）
+const TIER_UP: string[][] = [[],
+  ['日子慢慢稳了下来，不用再月月发愁。', '日子又稳了下来，总算不用月月数着钱过了。', '又缓过来了。这些年起起落落，钱的事你已经不太慌了。'],
+  ['手头宽裕了些，周末敢下馆子了。', '手头又宽裕起来了，买菜的时候不用一样一样比价了。', '日子又好过了一点，周末又能出去吃顿好的了。'],
+  ['日子过得宽裕了，买东西不太看价钱了。', '日子又宽裕了起来，想买的东西不用再等打折。', '又过上了买东西不太看价钱的日子。'],
+  ['家里的日子富足了，钱已经不太是问题。', '日子又回到了富足，钱的事不用再操心。']];
+const TIER_DOWN: string[][] = [
+  ['钱不够花了，日子过得紧巴巴的。', '钱又不够花了，又过回了紧巴巴的日子。', '又到了月月数着钱过日子的时候。'],
+  ['手头紧了些，能省则省。', '手头又紧了，能不买的都不买了。', '又得精打细算了，超市里拿起来的东西，看看价钱又放了回去。'],
+  ['收入少了，日子没以前那么宽裕了。', '日子又没那么宽裕了，下馆子的次数少了。', '又要省着点花了。'],
+  ['日子从富足退回了宽裕。', '日子又从富足退回了宽裕。']];
+/** 档位变了时间线上写哪一句：刚退休那一回落下来，写退休；其余按这一档第几次到 */
+function tierLine(t: number, up: boolean) {
+  if (!up && S.job === 'retired' && !S.nth?.tierRet) { nth('tierRet'); return '退休以后进项少了一截，日子跟着紧了些。'; }
+  return nthOf((up ? 'tierUp' : 'tierDown') + t, (up ? TIER_UP : TIER_DOWN)[t]);
+}
 // 生活开销里吃穿的底线（budget.ts 的 floorCost）一定要付，钱不够就是缺口（「手头紧了」）；多出来的只从余钱里出，不借钱
 
 // 经济独立：开始工作（或毕业/辍学后离开学校）才有自己的账户；之前钱的进出都算家里的。
@@ -113,7 +127,7 @@ export function moneyMonth(m: number) {
     // 时间线只在日子真的变了的时候写：和上一次写的那档不一样，并且离上一次写已经三年以上（收入一年好一年坏、档位来回跳的不写）
     const said = S.tierSaid ?? S.tier;
     if (said != null && t !== said && (S.tierSaidA == null || S.age - S.tierSaidA >= 3)) {
-      log(t > said ? TIER_UP[t] : TIER_DOWN[t], t > said ? 'good' : 'bad'); S.tierSaid = t; S.tierSaidA = S.age;
+      const line = tierLine(t, t > said); if (line) log(line, t > said ? 'good' : 'bad'); S.tierSaid = t; S.tierSaidA = S.age;
     } else if (said == null) S.tierSaid = t;
     S.tier = t;
   }
@@ -145,7 +159,7 @@ export function moneyMonth(m: number) {
   const tierNow = inCare ? S.tier : tierOf(living, H.live, size);
   S.liveX = inCare ? LIVE_MID : liveX(living, H.live, size); // 过得好坏的增减益看它（budget.ts 的 liveFx）
   S.poorM = poorStep(S.poorM, tierNow);
-  if (S.poorM === POOR_LONG) log('好几年了，日子一直紧巴巴的。人也跟着憔悴了。', 'bad');
+  if (S.poorM === POOR_LONG) { const t = nthOf('poorLong', ['好几年了，日子一直紧巴巴的。人也跟着憔悴了。', '又是好几年紧巴巴的日子。镜子里的人，看着比实际年纪老。']); if (t) log(t, 'bad'); }
   const depositInterest = S.money * (SAVE_INT_M - 1);
   S.money += depositInterest;
   const previous = S.statement;
@@ -189,12 +203,14 @@ export const uiEntitle = (y = S.uiY || 0) => y >= 10 ? 24 : y >= 5 ? 18 : y >= 1
 /** 现在失业的话最长能领几个月（裁员抉择的卡片可以用它） */
 export const uiMonths = () => S.flags.empIns ? Math.min(24, (S.uiM || 0) + uiEntitle()) : 0;
 export const uiPay = () => { const pv = PBY[S.loc.p]; return UI_YEAR * fpow((pv.incU || pv.inc) / NAT_URBAN_INC, 0.5); };
+// 失业登记：第二回起接着前一回写
+const uiReg = (n: number) => ['办了失业登记，', '又去办了一次失业登记，窗口的人翻了翻你以前的记录。', '第三次去办失业登记，窗口的人已经认得你了。'][n - 1] ?? '又失业了。';
 /** 这个月的失业保险金：待业的第一个月办领取，之后每月发一次，领满为止 */
 function uiMonth() {
   if (S.job !== 'seeking') { S.uiOn = false; return 0; }
   if (!S.uiOn) {
     S.uiOn = true; S.uiM = uiMonths(); S.uiY = 0;
-    if (S.uiM) log(`办了失业登记，开始领失业保险金：每月约${Math.round(uiPay() / MONTHS / 10) * 10}元，最多领${S.uiM}个月。`, 'ev', '《失业保险条例》第17条：缴费1–5年最长领12个月，5–10年18个月，10年以上24个月。2024年全国月人均1,898元');
+    if (S.uiM) log(`${uiReg(nth('uiReg'))}开始领失业保险金：每月约${Math.round(uiPay() / MONTHS / 10) * 10}元，最多领${S.uiM}个月。`, 'ev', '《失业保险条例》第17条：缴费1–5年最长领12个月，5–10年18个月，10年以上24个月。2024年全国月人均1,898元');
   }
   if (!(S.uiM > 0)) return 0;
   S.uiM--;
@@ -242,8 +258,12 @@ export function incomeLuckNow(v = (JOBS[S.job] || {} as any).v) {
 function luckLog(v: number, w: number) {
   const k = incomeLuckNow(v);
   if (k < LUCK_LOG) return;
-  log(S.job === 'sales' ? `这一年业绩特别好，提成拿了不少，税前收入约${wan(w)}，差不多是平常年份的${k.toFixed(1)}倍。`
-    : `这一年生意特别好，税前赚了约${wan(w)}，差不多是平常年份的${k.toFixed(1)}倍。`, 'good');
+  // 好年景一辈子会有几回：第二回起换个说法，三回以后不再写
+  const x = wan(w), r = k.toFixed(1);
+  const t = S.job === 'sales'
+    ? nthOf('luckSales', [`这一年业绩特别好，提成拿了不少，税前收入约${x}，差不多是平常年份的${r}倍。`, `又是业绩好的一年，税前收入约${x}，是平常年份的${r}倍。年会上你上台领了奖。`, `这一年单子一个接一个，税前收入约${x}，差不多是平常的${r}倍。`])
+    : nthOf('luckShop', [`这一年生意特别好，税前赚了约${x}，差不多是平常年份的${r}倍。`, `生意又好了一年，税前赚了约${x}，是平常年份的${r}倍。年底盘账的时候，你算了两遍。`, `这一年运气好，税前赚了约${x}，差不多是平常年份的${r}倍。`]);
+  if (t) log(t, 'good');
 }
 // 职工养老保险的缴费记录：交了几年（y）、每年工资相对当地城镇人均可支配收入的倍数之和（r）、其中在机关事业单位的年数（s）。
 // 只交城乡居民养老保险的职业（务农、打零工、个体户……）不算。每个月在岗记一个月（w 是这个月的缴费基数：本人工资限在社平工资的 60%–300%，

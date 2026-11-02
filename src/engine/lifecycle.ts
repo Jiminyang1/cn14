@@ -106,7 +106,9 @@ export function birthText() {
 }
 
 // ===== 年度计划 =====
-export const MILESTONES = [1, 5, 15, 30, 50, 65, 80, 90, 100];
+// 里程碑：和同一年出生的人比一比还剩多少（mortality.ts 的 milestone）。只挑数字有分量的几岁：
+// 1、15、30 岁时几乎所有人都还在，读了也没感觉；一生读两三次就够，每次说法不一样
+export const MILESTONES = [5, 60, 80, 90, 100];
 // 调用前 S.month 已经是 0（出生时、endYear 长一岁时设好），年初结算里的 calYear()、nowM() 才是生日那个月的
 export function planYear() {
   yearStart();
@@ -144,6 +146,7 @@ export function fire(e) {
     const ev = EVMAP[e.id];
     if (!ev || (ev.c && !ev.c())) return;
     S.done[ev.id] = S.age;
+    (S.evN ||= {})[ev.id] = (S.evN[ev.id] || 0) + 1; // 一生里第几次（事件的 max、文字里的「又」）
     S.recent = [ev.id, ...S.recent].slice(0, 8);
     let r; moneyAround(() => moveLabel(r), () => { r = ev.run(); });
     out(r, 'ev', !!ev.big);

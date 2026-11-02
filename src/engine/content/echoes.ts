@@ -458,7 +458,7 @@ export const ECHO_EVENTS: any[] = [
     const F = S.flags.feast, pw = parentsWord(), y = Math.max(600, Math.round(F.x * 1.5 / 100) * 100);
     eff({ money: -y });
     if (F.k === 'none') return `${F.who}家的孩子考上了大学，请你去吃升学宴，你随了${y}元。${pw ? `${pw}在电话里叹了口气：「当年咱家没办，这份礼是白随的。」` : ''}你说没关系，人家孩子争气，高兴。`;
-    if (pw) return `${pw}打来电话：「你${F.who}家的孩子考上大学了，下个月摆酒。当年你考上的时候，人家随了${F.x}元，你得还上，还得多一点。」你转了${y}元，又在后面加了一句「恭喜」。`;
+    if (pw) return `${pw}${S.flags.parWithMe ? '跟你说' : '打来电话'}：「你${F.who}家的孩子考上大学了，下个月摆酒。当年你考上的时候，人家随了${F.x}元，你得还上，还得多一点。」你转了${y}元，又在后面加了一句「恭喜」。`;
     return `${F.who}家的孩子考上了大学。你翻出当年升学宴的礼簿，${F.who}那一栏写着${F.x}元，是${F.host === 'dad' ? '爸爸' : '妈妈'}的字。你包了${y}元。`;
   } },
   // 第一个孩子考上大学的那个暑假（孩子的高考在 family.ts 的 kidsMonth）

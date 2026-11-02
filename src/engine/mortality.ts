@@ -123,9 +123,12 @@ export function pickCause() {
 }
 export function milestone() {
   const l = LT().l[S.age], sx = S.sex === 'M' ? '男孩' : '女孩', pv = PBY[S.born].n;
+  // 每一次换一种说法：60 岁说「已经不在了」的，80 岁说「还活着」的，90、100 岁说「每十个、每一百个里剩几个」
+  const pct = l * 100, few = (k: number) => Math.max(1, Math.round(l * k));
   if (S.age === 5) log(`五岁生日。在${pv}，同年出生的孩子里大约每千人有${Math.max(1, Math.round((1 - l) * 1000))}人没能活到五岁。你走过了这一关。`, 'ms');
-  else {
-    const pct = l * 100;
-    log(`${S.age}岁。同一年在${pv}出生的${sx}里，${pct >= 99.5 ? '几乎所有人都还活着' : `大约${pct >= 10 ? Math.round(pct) : pct.toFixed(1)}%还活着`}。`, 'ms');
-  }
+  else if (S.age < 70) log(`${S.age}岁。同一年在${pv}出生的${sx}里，大约${Math.max(1, Math.round(100 - pct))}%已经不在了。`, 'ms');
+  else if (S.age < 85) log(`${S.age}岁。同一年在${pv}出生的${sx}里，大约${Math.round(pct)}%还活着。`, 'ms');
+  else if (S.age < 95) log(`${S.age}岁。和你同一年在${pv}出生的${sx}，${l >= 0.1 ? `每十个里只剩${CN[few(10)]}个` : `每一百个里只剩${few(100)}个`}还在。`, 'ms');
+  else log(`${S.age}岁。同一年在${pv}出生的${sx}，${l >= 0.001 ? `每一千个里只有${few(1000)}个` : '几乎没有人'}活到了今天。`, 'ms');
 }
+const CN = ['零', '一', '两', '三', '四', '五', '六', '七', '八', '九', '十'];

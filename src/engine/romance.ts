@@ -10,7 +10,7 @@ import { MONTHS, approachPerMonth, perMonth, posIn, sdPerMonth } from './monthly
 import { chance, clamp, gauss, pick, rnd, wpick } from './rng';
 import { awayFromHome, cityLoc, homeCity, placeInc } from './place';
 import { eff } from './stats';
-import { log, vary } from './journal';
+import { log, nth, vary } from './journal';
 import { makeName } from './names';
 import { pickParentJob, wageOf } from './parents';
 import { rural } from './content/events';
@@ -365,8 +365,11 @@ export function breakUp(d, why: string, h = -5, k = '') {
   const e = loveOf(d); if (e) { e.end = S.age; e.why = k; }
   const yrs = S.age - d.metAt, near = d.city === S.loc.city, w = why.includes(d.name) ? '你们' : `你和${d.name}`; // 前因里已经提到名字的，不再重复
   // 家里拦着分的（parents），介绍人心里有数，不再来问
-  const tail = { school: '一起上过的课、一起排过的食堂窗口，后来想起来都隔得很远。', work: near && isWorking() && d.jk ? '第二天在公司碰见，两个人都低头看手机。' : '',
-    blind: k === 'parents' ? '' : `${matchmaker()}打电话来问怎么回事，你没多说。`, reunion: '兜兜转转又走到一起，最后还是没成。', etc: '' }[howK(d)];
+  // 分开以后的那一句：用到哪个才算哪个（同事、相亲分开过不止一回的，第二回换个说法）
+  const tail = ({ school: () => '一起上过的课、一起排过的食堂窗口，后来想起来都隔得很远。',
+    work: () => near && isWorking() && d.jk ? vary('breakWork', ['第二天在公司碰见，两个人都低头看手机。', '之后在公司碰见，你们都绕着走。', '没过多久，有一个人调了部门，在食堂也很少碰见了。']) : '',
+    blind: () => k === 'parents' ? '' : nth('breakBlind') === 1 ? `${matchmaker()}打电话来问怎么回事，你没多说。` : `${matchmaker()}又打电话来，叹了口气说：「下回我再帮你留意。」`,
+    reunion: () => '兜兜转转又走到一起，最后还是没成。', etc: () => '' } as Record<string, () => string>)[howK(d)]();
   S.fam.dating = null; eff({ h });
   log(`${why}${vary('breakUp', [`${w}分手了。`, `${w}还是分开了。`, `${w}走到了头。`])}在一起${yrs ? yrs + '年' : '不到一年'}。${tail}`, 'bad');
 }
@@ -390,7 +393,7 @@ export function loveStep(d) {
   if (yrs >= 1 && !d.metParents && (d.slowed == null || m - d.slowed >= 12) && chance(PARENTS_P)) { meetParents(d); return; }
   if (d.love >= LOVE_COLD + 5) { d.coldAt = d.drag = undefined; return; }
   if (d.love >= LOVE_COLD) return;
-  if (d.coldAt == null) { d.coldAt = m; log(pick(COLD_SIGN[ldr ? 'ldr' : 'near']), 'ev'); return; }
+  if (d.coldAt == null) { d.coldAt = m; log(vary(ldr ? 'coldLdr' : 'coldNear', COLD_SIGN[ldr ? 'ldr' : 'near']), 'ev'); return; }
   // 选了拖着，半年还没缓过来：Ta 先开口
   if (d.drag != null && m - d.drag >= 6) { breakUp(d, ldr ? `${d.name}在电话里说，这样下去没意思。` : `${d.name}说，这样拖着对谁都不好。`, -6, ldr ? 'ldr' : 'cold'); return; }
   if (d.drag == null && m - d.coldAt >= 3 && (d.coldAsk == null || m - d.coldAsk >= 24)) { d.coldAsk = m; soon('cold'); }
@@ -404,14 +407,19 @@ function meetParents(d) {
   else { d.par = famView(d).par; d.tpar = theirPar(d); }
   d.metParents = 1;
   if (d.par < 0 || d.tpar < 0) { soon('parents'); return; }
-  log(S.sex === 'M' ? `第一次去${d.name}家见家长，提了两大袋礼物。${d.q >= 4 ? '对方爸妈话不多，问了问你的工作和房子。' : '对方爸妈留你吃了顿饭，一直往你碗里夹菜。'}` : meetMyParents(d), 'ev');
+  // 谈过不止一个的：第二回上门起换个说法
+  const again = nth('meetParents') > 1;
+  log(S.sex === 'M' ? (again ? vary('meetAgain', [`又一次上门见家长。这回你知道该提什么了：两瓶酒、一箱水果。${d.name}的爸妈${d.q >= 4 ? '客客气气，问了问你的工作和房子' : '张罗了一桌菜'}。`,
+      `跟着${d.name}回家见父母。你在楼下转了两圈才敢上去，进门以后才发现，他们比你还紧张。`, `去${d.name}家吃饭。${d.name}的妈妈一直给你夹菜，${d.name}的爸爸一直在问你家里的情况。`])
+    : `第一次去${d.name}家见家长，提了两大袋礼物。${d.q >= 4 ? '对方爸妈话不多，问了问你的工作和房子。' : '对方爸妈留你吃了顿饭，一直往你碗里夹菜。'}`) : meetMyParents(d, again), 'ev');
 }
 // 女方带男朋友回家见父母：父母不在了的，带他去看看父母；还有一方在世的，见那一位
-function meetMyParents(d) {
+function meetMyParents(d, again = false) {
   const { mom, dad } = S.fam;
   if (!mom.alive && !dad.alive) return `你带${d.name}回了一趟老家，去给爸妈上了坟。回来的路上，他一直握着你的手。`;
   const who = mom.alive && dad.alive ? '你爸妈' : mom.alive ? '你妈妈' : '你爸爸';
   const ask = mom.alive ? '妈妈' : '爸爸';
+  if (again) return vary('meetMineAgain', [`又带了一个人回家。${ask}这回没多问，只是做了一桌子菜，饭桌上一直给${d.name}夹菜。`, `${d.name}第一次来家里。${ask}把你拉进厨房，小声说：「这个看着比上一个靠谱。」`]);
   return `${d.name}第一次来家里见${who}。${S.q <= 2 ? `${ask}私下问你：“他家里条件怎么样？”` : `${mom.alive && dad.alive ? '爸妈' : ask}挺满意，说小伙子看着踏实。`}`;
 }
 // 你搬去别的城市时：还在读书的走不开，说好毕业后过来（毕业时见 partnerYear）；已经工作的，问你怎么办（抉择 ldr）
@@ -430,7 +438,7 @@ export const brideAmt = pid => { const b = PBY[pid].bride; return b ? Math.round
 // WED_T0 和 events.ts 的 DIV_BASE 一起校准：婚后任何时候约 1% 的夫妻感情淡了，活到 60 岁离过婚的约 10%
 const WED_T0 = 45, WED_K = approachPerMonth(0.2), WED_SD = sdPerMonth(6), APART_END = perMonth(0.25);
 /** 婚姻出问题时时间线上的那一句（marCrisis 也用） */
-export const crisisLine = p => pick([`你和${p.name}已经分房睡了大半年，谁也没提。`, `吵架的时候，${p.name}第一次说出了“离婚”两个字。`, '一家人吃饭，只听得见碗筷的声音。', `${p.name}越来越晚回家，问起来就说加班。`]);
+export const crisisLine = p => vary('crisis', [`你和${p.name}已经分房睡了大半年，谁也没提。`, `吵架的时候，${p.name}第一次说出了“离婚”两个字。`, '一家人吃饭，只听得见碗筷的声音。', `${p.name}越来越晚回家，问起来就说加班。`]);
 export function marriedStep(p) {
   const baby = S.fam.kids.some(k => k.alive && k.age < 1), broke = liquidBalance() < 0 || (S.debt || 0) > 0;
   const apart = p.city !== S.loc.city;
@@ -449,7 +457,7 @@ export function marriedStep(p) {
   if (p.love >= LOVE_COLD) return;
   if (p.coldAt == null) {
     p.coldAt = m;
-    log(pick([`结婚这些年，你和${p.name}的话越来越少，饭桌上各看各的手机。`, `${p.name}说你心里只有${S.job && isWorking() ? '工作' : '自己'}。你没接话。`, '为了一点小事吵起来，翻出了好几年前的旧账。']), 'ev');
+    log(vary('coldWed', [`结婚这些年，你和${p.name}的话越来越少，饭桌上各看各的手机。`, `${p.name}说你心里只有${S.job && isWorking() ? '工作' : '自己'}。你没接话。`, '为了一点小事吵起来，翻出了好几年前的旧账。', `${p.name}的生日，你到了晚上才想起来。${p.sex === 'M' ? '他' : '她'}什么也没说，第二天也没说。`, '两个人很久没有一起出过门了，周末一个在客厅，一个在卧室。']), 'ev');
     return;
   }
   if (m - p.coldAt >= 6) { p.crisis = m; p.coldAt = undefined; eff({ h: -4 }); log(crisisLine(p), 'bad'); }
