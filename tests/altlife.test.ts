@@ -3,7 +3,7 @@ import { expect, test } from 'vitest';
 import * as E from '../src/engine';
 import { applyInput } from '../src/game/replay';
 import { newRun, type RunLog } from '../src/game/runlog';
-import { altLine, altLives, altRun } from '../src/game/altlife';
+import { altLine, altLives, altRun, altStep, brief } from '../src/game/altlife';
 
 const stable = (v: unknown) => JSON.stringify(v, (_k, x) => x && typeof x === 'object' && !Array.isArray(x) ? Object.fromEntries(Object.keys(x).sort().map(k => [k, x[k]])) : x);
 
@@ -47,9 +47,14 @@ test('another you: deterministic, leaves the current life untouched, same life u
     // 岔路口之前的时间线和这一生一样
     const early = (L: E.Life) => L.log.filter(e => e.a < f.a).map(e => e.t);
     expect(early(a1)).toEqual(early(me));
-    // 说成一行，最后是几岁走的
-    const { line } = altLine(a1, me);
-    expect(line).toMatch(new RegExp(`${a1.death.age}岁.*离世。$`));
+    // 先说那一步：换的那个选项在另一条路上的结果，再接一生的对照
+    const step = altStep(a1, f), { line } = altLine(a1, me, step);
+    if (g?.res) expect(step).toContain(brief(g.res));
+    expect(line.startsWith(step)).toBe(true);
+    expect(line).toMatch(/。$/);
+    expect(line).not.toContain('存款');
+    // 寿命差得不多的不提：多半是运气
+    if (a1.death.age >= 18 && Math.abs(a1.death.age - me.death.age) < 8) expect(line).not.toMatch(new RegExp(`${a1.death.age}岁(就|因为)|活到了`));
     ran++;
   }
   expect(ran).toBe(3);
@@ -57,10 +62,12 @@ test('another you: deterministic, leaves the current life untouched, same life u
 
 test('every listed fork can be walked the other way', () => {
   const run = play(919), me = E.S;
+  let steps = 0;
   for (const f of E.keyForks(me)) {
     const xs = altLives(run, f, me);
     expect(xs.length, `${f.a}岁 ${f.title}`).toBeGreaterThan(0);
-    for (const x of xs) expect(f.alt).toContain(x.label);
+    for (const x of xs) { expect(f.alt).toContain(x.label); expect(x.line.startsWith(x.step)).toBe(true); if (x.step) steps++; }
   }
+  expect(steps).toBeGreaterThan(0);
   expect(E.S).toBe(me);
 });
