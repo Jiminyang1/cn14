@@ -322,6 +322,7 @@ declare module './types' {
     drag?: number;    // 你选了「就这么拖着」是哪个月：半年后还没缓过来，Ta 会先开口
     tpar?: number;    // 对方家里的态度：1 满意、0 没意见、-1 不太满意（见家长时定下）
     slowed?: number;  // 见家长时选了「先缓一缓」是哪个月（一年以后再见）
+    slowN?: number;   // 和这个人缓过几回（抉择 parents：问两回以后接着缓着，不再问）
     wf?: string;      // 结婚的事，你说要等什么：grad 毕业、job 工作稳定、house 买了房、think 还没想好
     wAt?: number;     // 说「再等等」是哪个月
     w0?: number;      // 第一次说「再等等」是哪个月（Ta 等了多久）
@@ -329,6 +330,7 @@ declare module './types' {
     wedHow?: string;  // 婚礼怎么办的：farm 老家流水席、hotel 酒店、trip 旅行结婚、none 没办（五十岁以后再婚）
     bride?: number;   // 彩礼的行情（按女方老家，认识时定下）
     wq?: WedMark;     // 上一次停下来问你结婚的事时的处境（抉择 marry 的 quiet）
+    lateAsk?: number; // 说了「再等等」、等的事一直没来，已经追问过（抉择 marry 的 quiet：以后隔三年才再提）
     ldrAt?: number;   // 上一次问你「异地」是哪个月
   }
 }
@@ -351,17 +353,20 @@ export function wedTerms(p) {
   return { amt, wh, wantHouse, relent, waited, restless };
 }
 /** 停下来问你结婚的事时的处境：met 你说要等的那件事到了（毕业了、工作满一年、买了房）；house 有房了；
- *  push Ta 等不下去了。这些从无到有，才再问（抉择 marry 的 quiet） */
-export type WedMark = { met: boolean; house: boolean; push: boolean; at?: number }; // at：问你的那个月
+ *  push Ta 等不下去了；late 等的那件事一直没等到（「还没想好」过了一年半，别的三年）。这些从无到有，才再问（抉择 marry 的 quiet）。
+ *  late 是给不知道「行动」里能求婚的玩家的：说了「等买了房再说」却一直没买，原来就再也不问了，Ta 在一旁等着等着就走了 */
+export type WedMark = { met: boolean; house: boolean; push: boolean; late?: boolean; at?: number }; // at：问你的那个月
+export const WAIT_LATE_M = { think: 18, grad: 36, job: 36, house: 36 };
 export function wedMark(p, restless: boolean): WedMark {
   const m = p.wAt != null ? nowM() - p.wAt : 0;
   const met = p.wf === 'grad' ? !S.school && !!p.jk : p.wf === 'job' ? isWorking() && m >= 12 : p.wf === 'house' ? !!S.house : false;
-  return { met, house: !!S.house, push: restless };
+  return { met, house: !!S.house, push: restless, late: !!p.wf && !met && m >= (WAIT_LATE_M[p.wf] ?? 36) };
 }
 // ===== 感情线 =====
 // 每一段感情、每一个没选的人都记下来（S.loves）：回响事件（echoes.ts）接着用，结局页列成一条感情线。
 // kind：love 在一起过、missed 没选的（相亲时选了另一个，或者很投缘却没追）。why：怎么分开的（WHY_N）
-export interface Love { name: string; sex: 'M' | 'F'; at: number; how: string; kind: 'love' | 'missed'; end?: number; why?: string; wed?: number; div?: number; died?: number; with?: string }
+// mar：分开以后听说 Ta 结了婚是几岁（回响 exWed 记，后面「Ta 也是一个人」要接着写「离了婚」）
+export interface Love { name: string; sex: 'M' | 'F'; at: number; how: string; kind: 'love' | 'missed'; end?: number; why?: string; wed?: number; div?: number; died?: number; with?: string; mar?: number }
 declare module './types' { interface Life { loves?: Love[] } }
 export const WHY_N = { parents: '家里不同意', ldr: '异地', cold: '感情淡了', wait: '等不下去了', house: '没有婚房', no: '没走到结婚' };
 export function noteLove(p, kind: 'love' | 'missed' = 'love', withName?: string) {

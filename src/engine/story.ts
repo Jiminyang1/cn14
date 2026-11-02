@@ -68,7 +68,7 @@ export const lifeMajors = (L: Life): LogEntry[] => L.log.filter(e => e.x).slice(
 // 每种岔路口有多改变一生的走向（0–5，估计）：读书、去不去大城市、跟不跟发小走、结不结婚这些最重；
 // 为钱、为病做的应对（手头紧了、怎么治）、回谁家过年这种不算岔路口（0：不列）。没写的按 2 算
 export const FORK_W: Record<string, number> = {
-  zhongkao: 5, gaokao: 5, slip: 4, vocgrad: 3, graduate: 5, bigcity: 4, venture: 5, crisis: 3, marry: 4, single: 4,
+  zhongkao: 5, gaokao: 5, slip: 4, vocgrad: 3, graduate: 5, bigcity: 4, homeback: 3, venture: 5, crisis: 3, marry: 4, single: 4,
   split: 3, nest: 3, ldr: 3, parents: 2, wedMove: 3, baby: 3, custody: 2, house: 2, jobhop: 1, layofflist: 2,
   demolish: 2, parentcare: 2, palloan: 1, sibloan: 1, kidhome: 1, heritage: 1, oldhome: 1, retireplan: 1, oldcare: 1,
   tight: 0, illness: 0, newyear: 0,

@@ -66,6 +66,15 @@ export function vary(id: string, xs: string[]) {
   const i = pick(free); V[id] = (V[id] || 0) | (1 << i);
   return xs[i];
 }
+/** 换着说，只从此刻说得通的几句里挑（[条件, 文字]，比如「陪孩子写作业」要孩子上了学）。
+ *  每句一生只用一次，位置是固定的，用过的记号不会错位；说得通的都用过了是 null（这一回不写，宁可不写也不重复） */
+export function varyIf(id: string, xs: [unknown, string][]) {
+  const V = (S.vary ||= {});
+  const free = xs.map((x, i) => x[0] && !(V[id] & (1 << i)) ? i : -1).filter(i => i >= 0);
+  if (!free.length) return null;
+  const i = pick(free); V[id] = (V[id] || 0) | (1 << i);
+  return xs[i][1];
+}
 /** 第几次：这件事这是第几次发生（从 1 起），并记下这一次。不耗随机数，引擎的结算（档位变了、失业登记）里也能用。
  *  第二次起就写「又」「这次」，让后一次接着前一次（见 AGENTS.md「不重复」） */
 export function nth(id: string) { const N = (S.nth ||= {}); return N[id] = (N[id] || 0) + 1; }
