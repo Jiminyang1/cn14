@@ -140,8 +140,10 @@ export function huntMonth() {
   S.flags.hunt = null;
   if (H.home) { hire(H.job); log(`在${placeName()}找到了工作，${didJob()}。`, 'ev'); return; }
   hireInCity(H.job);
-  const n = (S.job as string) === 'migrant' ? null : JOBS[S.job].n, again = H.same || nth('huntOk') > 1; // 第二回找到工作写「又」
-  log(n ? (again ? `又找到了一份${n}的工作。` : `找到了一份${n}的工作。`) : `${again ? '又' : ''}找到了活干，进了一家厂打工。`, 'ev');
+  // 第二回找到工作写「又」，再往后换着说（原来同一句「又找到了一份……的工作」一生里写好几遍）
+  const n = (S.job as string) === 'migrant' ? '进厂打工' : JOBS[S.job].n, k = nth('huntOk'), again = H.same || k > 1;
+  log(k >= 3 ? vary('huntOk3', [`兜兜转转几个月，总算又有了着落：${n}。`, `这回没等太久，找到了新的工作，${n === '进厂打工' ? '还是进厂打工' : '做' + n}。`, `托人介绍了一份工作，${n === '进厂打工' ? '进了一家厂' : '做' + n}。`])
+    : n === '进厂打工' ? `${again ? '又' : ''}找到了活干，进了一家厂打工。` : again ? `又找到了一份${n}的工作。` : `找到了一份${n}的工作。`, 'ev');
 }
 
 /** 毕业那一年 6 月该出现的升学、毕业抉择 */
