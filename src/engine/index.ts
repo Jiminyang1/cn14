@@ -36,6 +36,8 @@ export * from './plans';
 export * from './plans/style';
 export * from './plans/health';
 export * from './plans/invest';
+export * from './plans/house';
+export * from './plans/wed';
 export * from './data';
 export type * from './types';
 export * from './status';

@@ -7,9 +7,9 @@ import { PBY } from './data';
 import { S } from './state';
 import { log, logLater, major, noteMoney } from './journal';
 import { chance, gauss } from './rng';
-import { cityLoc, homeCounty, hpCounty, placeHp, placeInc } from './place';
+import { awayFromHome, cityLoc, homeCounty, hpCounty, placeHp, placeInc } from './place';
 import { isWorking, retireAge } from './career';
-import { parentsHelp } from './parents';
+import { parentsHelp, parentsWord } from './parents';
 import { wan } from './format';
 import { MONTHS } from './monthly';
 import { matePay, myPay, wageRate } from './finance';
@@ -149,6 +149,46 @@ export function loanPlans(price, L) {
 }
 export const planSub = p => p.off ? p.why : `首付${wan(p.down)}，月供约${wan(p.pay / 12)}，${p.parts[0].years}年共付利息约${wan(p.interest)}`;
 export const bestPlan = plans => plans.filter(p => !p.off).sort((a, b) => a.pay - b.pay)[0] || null;
+
+// ===== 买房的两个去处 =====
+// 在这里（工作的城市）买，或者回老家县城买（北京、上海、天津的回那座城市）。抉择 house 和「行动」里的买房（plans/house.ts）共用。
+// 确定的，不消耗随机数、不改状态：界面上也会算
+export const badCredit = () => S.flags.badCredit != null && S.age - S.flags.badCredit < 5;
+const MUNI = ['BJ', 'SH', 'TJ'];
+export function houseHere() {
+  const price = Math.round(placeHp() * 90 / 1e4) * 1e4, plans = loanPlans(price, S.loc);
+  return { price, L: S.loc, plans, plan: badCredit() ? null : bestPlan(plans) };
+}
+/** 回老家买：人不在老家才有（老家在直辖市、人也在那座直辖市的没有） */
+export function houseHome() {
+  if (!awayFromHome() || (S.loc.p === S.home.p && MUNI.includes(S.home.p))) return null;
+  const H = hometownHouse();
+  const L = MUNI.includes(S.home.p) ? cityLoc(S.home.p, PBY[S.home.p].cities[0]) : { p: S.home.p, city: H.city, kind: 'city' as const };
+  const plans = loanPlans(H.price, L);
+  return { price: H.price, L, plans, plan: badCredit() ? null : bestPlan(plans), where: H.where };
+}
+/** 首付里要从自己存款出的那一部分（先用公积金、爸妈和亲家给的） */
+export const ownDown = plan => Math.max(0, plan.down - (S.hpf || 0) - houseHelp() - inlawHelp());
+/** 买下，返回时间线上的那一句。away：回老家买的，平时空着 */
+export function buyNow(price, L, plan, away = false) {
+  const pt = mate(), we = pt ? '你们' : '';
+  const r = buyHouse(price, L, plan);
+  const f = [r.fromHpf ? `${wan(r.fromHpf)}是公积金` : '', r.help ? `${wan(r.help)}是${parentsWord() || '爸妈'}给的` : '', r.inlaw && pt ? `${wan(r.inlaw)}是${pt.name}家里给的` : ''].filter(Boolean);
+  const fs = f.length ? `首付里${f.join('，')}。` : '';
+  if (away) return `${we}在${L.city}买了一套房（${plan.label}）。平时空着，过年回去住几天。${fs}`;
+  return `${we}在${L.city}买了房，${plan.parts.map(p => `${p.kind === 'hpf' ? '公积金贷款' : '商业贷款'}${wan(p.bal)}`).join('、')}，${plan.parts[0].years}年还清。${fs}${pt ? '房产证上写了两个人的名字。' : ''}`;
+}
+
+// ===== 提前还房贷 =====
+/** 先还利率高的那一笔。dry：只算还完以后每年的月供合计，不动账（界面上也会算） */
+export function prepayLoans(x: number, dry = false) {
+  const ls = (S.loans || []).map(l => dry ? { ...l } : l).sort((a, b) => b.rate - a.rate);
+  let left = x;
+  for (const l of ls) { const y = Math.min(l.bal, left); l.bal -= y; left -= y; l.pay = annualPay(l.bal, l.rate, l.mo != null ? l.mo / 12 : l.years); }
+  const keep = ls.filter(l => l.bal > 1);
+  if (!dry) { changeMoney(-x); S.loans = keep; if (!keep.length) markDoc('house', '已解押', 'green'); }
+  return keep.reduce((t, l) => t + l.pay, 0);
+}
 
 // 买下：首付先用公积金余额，再用爸妈的钱、亲家的钱，最后是自己（结了婚就是你们俩）的存款（不够时就是欠亲戚的钱）
 export function buyHouse(price, L, plan) {
