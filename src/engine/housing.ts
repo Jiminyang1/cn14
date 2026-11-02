@@ -17,6 +17,7 @@ import { changeMoney, liquidBalance } from './accounts';
 
 declare module './types' {
   interface Flags { inlawHelped?: number } // 买房时亲家已经出过钱了（只出一次）
+  interface House { m2?: number }  // 面积：没写的是 90 平米，换过大房子的是 UP_M2
   interface Loan { mo?: number }   // 还剩几个月（loanMonth）
   interface Life { hpK?: number }  // 这一年房价每月的涨跌倍数（houseMonth）
 }
@@ -117,16 +118,16 @@ export const inlawHelp = () => {
 // 买房时爸妈帮的钱：不到一万块的不算（拿一两千块出来帮着付首付，读着不像回事）
 export const houseHelp = () => { const x = parentsHelp(); return x >= 1e4 ? x : 0; };
 
-// 给一套房算出几种贷款方案
-export function loanPlans(price, L) {
-  const R = LOAN_RULES, inc = hhIncome(), cash = liquidBalance() + houseHelp() + inlawHelp() + (S.hpf || 0); // 有欠款时先抵扣
+// 给一套房算出几种贷款方案。extra：除了手上的钱，还能拿来付首付的（换房时卖旧房到手的钱）；help：算不算两边爸妈帮的钱（换房时不算）
+export function loanPlans(price, L, extra = 0, help = true) {
+  const R = LOAN_RULES, inc = hhIncome(), cash = liquidBalance() + extra + (help ? houseHelp() + inlawHelp() : 0) + (S.hpf || 0); // 有欠款时先抵扣
   const comYears = Math.max(5, Math.min(R.comMaxTerm, R.comMaxAge - S.age));
   const hpfYears = Math.max(5, Math.min(R.maxTerm, retireAge() + R.hpfAgeOverRetire - S.age, R.hpfMaxAge - S.age));
   const plans = [];
   const mk = (kind, label, down, parts) => {
     const pay = parts.reduce((t, p) => t + annualPay(p.bal, p.rate, p.years), 0);
     const interest = parts.reduce((t, p) => t + totalInterest(p.bal, p.rate, p.years), 0);
-    const why = S.debt > 0 ? '先处理现有欠款，再申请房贷' : pay > inc * R.dti ? `月供${wan(pay / 12)}，超过家庭收入的一半，银行不批` : cash < down ? `首付${wan(down)}，加上两边爸妈帮忙和公积金也凑不齐` : '';
+    const why = S.debt > 0 ? '先处理现有欠款，再申请房贷' : pay > inc * R.dti ? `月供${wan(pay / 12)}，超过家庭收入的一半，银行不批` : cash < down ? `首付${wan(down)}，${help ? '加上两边爸妈帮忙和公积金' : '加上卖房的钱和公积金'}也凑不齐` : '';
     plans.push({ kind, label, down, parts, pay, interest, off: !!why, why });
   };
   // 纯商贷
@@ -190,17 +191,43 @@ export function prepayLoans(x: number, dry = false) {
   return keep.reduce((t, l) => t + l.pay, 0);
 }
 
-// 买下：首付先用公积金余额，再用爸妈的钱、亲家的钱，最后是自己（结了婚就是你们俩）的存款（不够时就是欠亲戚的钱）
-export function buyHouse(price, L, plan) {
+// 买下：首付先用公积金余额，再用爸妈的钱、亲家的钱，最后是自己（结了婚就是你们俩）的存款（不够时就是欠亲戚的钱）。
+// withHelp：换房时爸妈、亲家不再出钱；m2：面积
+export function buyHouse(price, L, plan, withHelp = true, m2 = 90) {
   let down = plan.down;
   const fromHpf = Math.min(S.hpf || 0, down); S.hpf -= fromHpf; down -= fromHpf;
-  const help = Math.min(houseHelp(), down); down -= help; S.famMoney -= help;
-  const inlaw = Math.min(inlawHelp(), down); down -= inlaw; if (inlaw > 0) S.flags.inlawHelped = 1;
+  const help = withHelp ? Math.min(houseHelp(), down) : 0; down -= help; S.famMoney -= help;
+  const inlaw = withHelp ? Math.min(inlawHelp(), down) : 0; down -= inlaw; if (inlaw > 0) S.flags.inlawHelped = 1;
   changeMoney(-down);
-  S.house = { city: L.city, p: L.p, v: price, paid: price, at: S.age };
+  S.house = { city: L.city, p: L.p, v: price, paid: price, at: S.age, ...(m2 !== 90 ? { m2 } : {}) };
   S.loans = plan.parts.map(p => ({ ...p, pay: annualPay(p.bal, p.rate, p.years) }));
-  houseDoc(L, price, plan.parts);
+  houseDoc(L, price, plan.parts, m2);
   return { fromHpf, help, inlaw };
+}
+
+// ===== 换房 =====
+// 卖掉现在的房子，在工作的城市买一套：住了几年、孩子大了，90 平米换 UP_M2 平米的（改善型住房，估计：2024 年二手房成交里改善型约占四成）；
+// 房子在老家县城、人在外面工作的，卖了老家的房子，在这里买一套 90 平米的（原来有了一套房就再也买不了，在大城市租一辈子房、存款越攒越多）。
+// 卖旧房按估值的 95% 到手，先还清旧房贷；新房的首付先用卖房的钱，再用公积金和存款，爸妈、亲家不再出钱；月供从头算。
+// 「行动」里的换房（plans/house.ts）用。确定的，不消耗随机数、不改状态：界面上也会算
+export const UP_M2 = 120;
+export function houseUp(m2 = UP_M2) {
+  const price = Math.round(placeHp() * m2 / 1e4) * 1e4, sold = S.house ? S.house.v * 0.95 : 0, net = sold - loanBal();
+  const plans = loanPlans(price, S.loc, net, false);
+  return { price, sold, net, m2, L: S.loc, plans, plan: badCredit() ? null : bestPlan(plans) };
+}
+/** 房子在哪，写进句子里：老家县城的房子地名是「某省老家的县城」，说成「老家县城」（「卖了河南老家的县城的房子」读着别扭） */
+export const houseAt = (city: string) => city === homeCounty() ? '老家县城' : city;
+/** 换房要从存款里另外拿出的钱（卖房到手的钱和公积金不够首付的部分） */
+export const upOwnDown = (O: ReturnType<typeof houseUp>, plan = O.plan) => plan ? Math.max(0, plan.down - (S.hpf || 0) - O.net) : 0;
+/** 卖掉旧房、买下新房，返回时间线上的一句 */
+export function upsize(O: ReturnType<typeof houseUp>) {
+  const old = S.house, years = S.age - old.at, pt = mate(), we = pt ? '你们' : '', here = old.city === O.L.city;
+  sellHouse(0.95);
+  buyHouse(O.price, O.L, O.plan, false, O.m2);
+  const loans = O.plan.parts.map(p => `${p.kind === 'hpf' ? '公积金贷款' : '商业贷款'}${wan(p.bal)}`).join('、');
+  const sold = here ? `把住了${years}年的房子卖了` : `把${houseAt(old.city)}的房子卖了`;
+  return `${we}${sold}，到手${wan(O.sold)}，在${O.L.city}${here ? '换' : '买'}了一套${O.m2}平米的，${loans}，${O.plan.parts[0].years}年还清。`;
 }
 
 // ===== 每月结算 =====
@@ -259,6 +286,10 @@ export function houseMonth(m: number) {
   if (m === 0) S.hpK = S.house ? fexp(gauss(0, 0.04) / MONTHS) : 1;
   if (S.house && S.hpK) S.house.v *= S.hpK;
 }
+// 房租（一年）：租金约为房价的 1.8%（估计）。一个人租单间、合租，按 45 平米打六折；成了家、带着孩子的租一套 60 平米的两居室。
+// 原来一家人也按单间算，在上海一家三口一年房租两万出头，租房的人家照样攒下几百万（2026-11 改）
+export const RENT_YIELD = 0.018;
+export const rentY = (hp: number, family: boolean) => hp * RENT_YIELD * (family ? 60 : 45 * 0.6);
 export const loanBal = () => (S.loans || []).reduce((t, l) => t + l.bal, 0);
 export const loanPayY = () => (S.loans || []).reduce((t, l) => t + (l.bal > 0 ? l.pay : 0), 0);
 // 断供：房子被法拍，按市价打折卖掉，还不清的部分仍然是欠款

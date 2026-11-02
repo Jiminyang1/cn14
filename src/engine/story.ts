@@ -11,7 +11,8 @@ import { MEET_HOW } from './romance';
 
 // ===== 人生标签 =====
 // r：有多少见。按无界面人生里的出现率定（npm run calib -- tags）：不到 3% 是罕见（3），3%–12% 少见（2），其余常见（1）。
-// 太常见的稀有标签改条件让它名副其实（千万家财要两千万、黄昏恋要六十岁以后），不只是改 r。
+// 太常见的稀有标签改条件让它名副其实（黄昏恋要六十岁以后），不只是改 r。千万家财原来要两千万才压到少见：钱攒得太容易了，
+// 生活开销跟着收入涨以后（budget.ts）回到一千万，是罕见的
 // 标签收集在浏览器里（game/storage.ts 的 PastLife.tags），首页和结局页显示收集了几种
 export interface Tag { k: string; n: string; d: string; r: 1 | 2 | 3 }
 const kidsOf = (L: Life) => L.fam.kids.filter(k => k.alive || k.age >= 18);
@@ -34,7 +35,7 @@ export const TAGS: [Tag, (L: Life) => boolean][] = [
   [{ k: 'bust', n: '赌输了', d: '跟着发小创业，赔光了', r: 3 }, L => L.ppl?.pal?.venture === 'bust' && L.done.dec_venture != null && L.flags.ventureNo == null],
   [{ k: 'missed', n: '错过的那班车', d: '没跟发小去，后来那家公司做成了', r: 3 }, L => L.ppl?.pal?.venture === 'boom' && L.flags.ventureNo != null],
   [{ k: 'demol', n: '拆二代', d: '家里的老房子拆迁了', r: 2 }, L => L.flags.demol != null],
-  [{ k: 'rich', n: '千万家财', d: '存款最多时超过两千万', r: 3 }, L => L.stats.maxMoney >= 2e7],
+  [{ k: 'rich', n: '千万家财', d: '存款最多时超过一千万', r: 3 }, L => L.stats.maxMoney >= 1e7],
   [{ k: 'debt', n: '带着债走', d: '离开时还欠着钱', r: 3 }, L => (L.debt || 0) > L.money + 1e4],
   [{ k: 'firstlove', n: '和初恋走到了一起', d: '少年时喜欢的那个人，后来成了伴侣', r: 3 }, L => !!L.ppl?.crush && loveName(L) === L.ppl.crush.name],
   [{ k: 'pal', n: '一辈子的朋友', d: '和发小的交情一直没断', r: 1 }, L => !!L.ppl?.pal && L.ppl.pal.close >= PAL_LIFE],

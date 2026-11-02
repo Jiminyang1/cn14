@@ -13,7 +13,7 @@ import { supportOf } from '../family';
 import { LOVE_COLD, MEET_HOW, READY0, READY_K, becameJob, breakUp, bianzhi, soon, wedAgeOK, wedMark, wedTerms, famSay, famView, feelWord, loveOf, loveWord, noteLove, partnerBrief, selfP, theirWhys, matchmaker, mShift, mutualP, myEdu, partnerInc, partnerJob, partnerLoc, partnerRows, pickW, ptJobName, theirPar, theirView, togetherLine, wedLine, worstOf } from '../romance';
 import { S } from '../state';
 import { log, logLater, nth, vary } from '../journal';
-import { badCredit, buyNow, houseHelp, houseHere, houseHome, inlawHelp, mate, foreclose, hhIncome, loanBal, loanArrears, loanPayY, planSub, prepayLoans, sellHouse, sellInherited } from '../housing';
+import { badCredit, houseAt, houseUp, upsize, rentY, buyNow, houseHelp, houseHere, houseHome, inlawHelp, mate, foreclose, hhIncome, loanBal, loanArrears, loanPayY, planSub, prepayLoans, sellHouse, sellInherited } from '../housing';
 import { awayFromHome, cityLoc, farFromParents, homeCity, migrantCity, moveTo, placeCons, placeHp, placeInc, placeName } from '../place';
 import { babyP, canBaby, conceive, kidsAlive, sibsAlive } from '../family';
 import { calMonth, calYear, perMonth } from '../monthly';
@@ -29,6 +29,7 @@ declare module '../types' {
     nyHome?: string;   // 回谁家过年：mine 你家、theirs 对方家、turn 轮着、apart 各回各家（抉择 newyear）
     babyAsk?: { n: number; a: number }; // 上一次问你要不要孩子：当时有几个孩子、几岁（抉择 baby 的 quiet）
     houseAsk?: number; // 第一次够得着首付、问你买不买房是几岁（一生只问这一次，以后买不买在「行动」里）
+    homeAsk?: number;  // 房子在老家、人在外面：问你要不要在这座城市安家是几岁（抉择 homehere，一生只问这一次）
     houseWhy?: string; // 这次问买房是因为什么：wed 对方家里说了没房不能结婚（抉择 marry 被拒之后马上问）
     romAsk?: number;   // 停下来问过几次「心动」（第一次总要问，以后只问要紧的人，见抉择 romance 的 quiet）
     driftAt?: number;  // 上一次在时间线上写「认识了一个人，没了下文」是几岁
@@ -57,7 +58,7 @@ const CARE_YEARS = 9;
 import { borrowMoney, changeMoney, liquidBalance } from '../accounts';
 import { inKg } from '../schedule';
 import { DEMOL_K, KID_HELP, demolDue, demolish, famPayBride, kidHomeCost, lendSib, marryKid, weddingKid } from '../kin';
-import { heirShares, inheritSplit } from '../household';
+import { heirShares, inheritSplit, nurseY } from '../household';
 import { KEEP, goHomeOld, jumpShip, lastJob, layOff, listDue, rehireText, severance, startRehire, startSnowbird } from '../turns';
 import { shape } from '../personality';
 import { DIBAO_M, DOWNSIZE_K, KID_ADV_Y, PAR_SHARE, SELL_K, askKids, askParents, parentsCan, dibaoOK, downsize, grownKids, kidSupportY, tightDue, tightText } from '../tight';
@@ -264,6 +265,8 @@ export function yearDecisions() {
   // 结了婚的、二十八岁以后的，或者说了「等买了房再结婚」、对方家里等着婚房的，才算到了要不要买房的时候
   const dt = S.fam.dating, wedWait = !!dt && (dt.wh === 2 || dt.wf === 'house');
   if (S.flags.houseAsk == null && !S.house && isWorking() && a >= 24 && a <= 50 && (S.fam.married || a >= 28 || wedWait) && canBuy()) d.push('house');
+  // 房子买在了老家（多是县城）、人在外面的城市上班：结了婚、第一次在这里够得着的时候问一次，在这里安家还是接着租（以后在「行动」里）
+  if (S.flags.homeAsk == null && S.house && S.house.city !== S.loc.city && S.loc.kind !== 'rural' && !S.house.pt && isWorking() && S.fam.married && a >= 26 && a <= 50 && houseUp(90).plan) d.push('homehere');
   return d;
 }
 const canBuy = () => !!houseHere().plan || !!houseHome()?.plan;
@@ -1182,6 +1185,31 @@ export const DEC = {
     },
   },
 
+  // 在打工的城市安家：卖了老家的房子在这里买（housing.ts 的 houseUp / upsize），还是接着租、老了回老家
+  homehere: {
+    fork: true,
+    build: () => {
+      const H = S.house, O = houseUp(90); if (!H || !O.plan) return null;
+      S.flags.homeAsk = S.age;
+      const pt = mate(), we = pt ? '你们' : '你', p = O.plan, ratio = p.pay / Math.max(1, hhIncome()), at = houseAt(H.city);
+      const rent = rentY(placeHp(), true) / 12;
+      return {
+        title: `在${S.loc.city}安家？`,
+        body: `${we}在${S.loc.city}租房住了好些年，${at}的房子一直空着，过年才回去住几天。${S.loc.city}一套90平米的房子大约${wan(O.price)}；${at}的房子卖了能到手约${wan(O.sold)}${loanBal() ? `，还完房贷剩${wan(O.net)}` : ''}。`,
+        choices: [
+          { k: 'buy', label: `卖了${at}的房子，在${S.loc.city}买`, sub: `首付${wan(p.down)}，月供约${wan(p.pay / 12)}，${p.parts[0].years}年还清`, w: 3 * clamp(2.2 - ratio * 5, 0.05, 1.5), tilt: { e: 0.2 } },
+          { k: 'keep', label: '接着租，老家的房子留着', sub: `房租每月约${wan(rent)}，老了回去住`, w: 2, tilt: { a: 0.2 } },
+        ],
+      };
+    },
+    apply: k => {
+      if (k === 'keep') return null;
+      const O = houseUp(90); if (!O.plan) return null;
+      const t = upsize(O); eff({ h: 5 });
+      return { t, k: 'good' };
+    },
+  },
+
   // 提前还房贷：不是岔路口。第一次手上攒够了钱问一次；以后只在头一回够一次还清的时候再问一次；平时想还就在「行动」里还（plans/house.ts）
   prepay: {
     quiet: (d: any) => {
@@ -1218,10 +1246,15 @@ export const DEC = {
       return {
         title: '房贷还不上了', body: `手上现金${wan(S.money)}，房贷已逾期${wan(loanArrears())}，另外还有欠款${wan(S.debt || 0)}。房贷每月${wan(loanPayY() / 12)}，还剩${wan(loanBal())}没还。房子现在大约值${wan(S.house.v)}。`,
         fact: '2025年全国约11.3万套住宅法拍成交，成交价约为评估价的74%',
-        choices: [{ k: 'sell', label: '把房子卖了', sub: '按市价打折卖，先还清贷款', w: S.flags.heldOn ? 3 : 1.5, tilt: { r: -0.4 } }, { k: 'hold', label: '找亲戚借钱周转', sub: (S.flags.heldOn || 0) >= 2 ? '已经借过两次，亲戚那边也借不动了' : '幸福↓', off: (S.flags.heldOn || 0) >= 2 || (S.debt || 0) >= placeInc() * 0.5, w: S.flags.heldOn ? 1 : 3, tilt: { e: 0.3 } }, { k: 'stop', label: '断供', sub: '房子被法拍，征信留下污点', w: 0.5, tilt: { r: 0.6, c: -0.3 } }],
+        // 第一次断供多半先借钱周转、找子女帮忙，卖房是借过以后又还不上的事（自动抉择的权重，估计）
+        choices: [{ k: 'sell', label: '把房子卖了', sub: '按市价打折卖，先还清贷款', w: S.flags.heldOn ? 3 : 0.8, tilt: { r: -0.4 } },
+          // 成年的子女帮着补上（和「手头紧了」里跟子女开口一样：先垫上，以后从每月给你的钱里扣回）
+          ...(grownKids() && kidSupportY(placeCons()) > 0 && !S.kidAdv ? [{ k: 'kids', label: '跟子女开口', sub: `他们先垫上，以后从每月给你的钱里扣回`, w: 3, tilt: { a: 0.3 } }] : []),
+          { k: 'hold', label: '找亲戚借钱周转', sub: (S.flags.heldOn || 0) >= 2 ? '已经借过两次，亲戚那边也借不动了' : '幸福↓', off: (S.flags.heldOn || 0) >= 2 || (S.debt || 0) >= placeInc() * 0.5, w: S.flags.heldOn ? 1 : 3, tilt: { e: 0.3 } }, { k: 'stop', label: '断供', sub: '房子被法拍，征信留下污点', w: 0.5, tilt: { r: 0.6, c: -0.3 } }],
       };
     },
     apply: k => {
+      if (k === 'kids') { const x = askKids(placeCons(), loanArrears() + loanPayY() / 2); eff({ h: -3 }); return { t: `跟子女开了口。他们凑了${wan(x)}，帮你把欠着的月供补上了。电话那头停了一下，说：「以后有事早点说。」`, k: 'bad' }; }
       if (k === 'hold') { const borrowed = borrowMoney(loanArrears() + loanPayY() / 4, placeInc() * 0.5); eff({ h: -6, so: -3 }); S.flags.heldOn = (S.flags.heldOn || 0) + 1; return { t: `找亲戚借到了${wan(borrowed)}，先周转眼前的月供。这笔钱还要还。`, k: 'bad' }; }
       if (k === 'sell') { const got = sellHouse(0.92); eff({ h: -8 }); return { t: `急着出手，房子卖了${wan(got)}，还完贷款${liquidBalance() >= 0 ? '还剩一点' : '还欠着一些'}。`, k: 'bad' }; }
       const got = foreclose(); eff({ h: -15, so: -5 }); return { t: `停止还贷。几个月后房子被法院拍卖，只卖了${wan(got)}。`, k: 'bad' };
@@ -1286,8 +1319,8 @@ export const DEC = {
       // 不在老家、也没和父母住在一起的，才有「回老家照顾」和「接到身边」；中风致残的自己干不了活，没有「回老家找份工作」
       const away = farFromParents(), work = isWorking();
       const ch = away
-        ? [...(S.flags.disabled ? [] : [{ k: 'back', label: work ? '辞职回老家照顾' : '回老家照顾', sub: work ? '收入↓ 陪伴↑' : '陪伴↑', w: 1.5, tilt: { a: 0.5 } }]), { k: 'care', label: '花钱请护工', sub: '开销↑', w: 2, noWhy: true }, { k: 'take', label: `把${wn}接到身边`, sub: '', w: 1.5, tilt: { a: 0.4 } }]
-        : [{ k: 'self', label: '自己照顾', sub: '健康↓ 陪伴↑', w: 2, tilt: { a: 0.5, c: 0.2 } }, { k: 'care', label: '花钱请护工', sub: '开销↑', w: 2, noWhy: true }];
+        ? [...(S.flags.disabled ? [] : [{ k: 'back', label: work ? '辞职回老家照顾' : '回老家照顾', sub: work ? '收入↓ 陪伴↑' : '陪伴↑', w: 1.5, tilt: { a: 0.5 } }]), { k: 'care', label: '花钱请护工', sub: `护工每月约${wan(nurseY() / 12)}，先从${wn}的积蓄里出`, w: 2, noWhy: true }, { k: 'take', label: `把${wn}接到身边`, sub: '', w: 1.5, tilt: { a: 0.4 } }]
+        : [{ k: 'self', label: '自己照顾', sub: '健康↓ 陪伴↑', w: 2, tilt: { a: 0.5, c: 0.2 } }, { k: 'care', label: '花钱请护工', sub: `护工每月约${wan(nurseY() / 12)}，先从${wn}的积蓄里出`, w: 2, noWhy: true }];
       return { title: `${wn}病了`, body: `${wn}${p.age}岁了，${pick(['中风后行动不便', '查出了阿尔茨海默病，开始认不出人', '摔了一跤，髋骨骨折，卧床了'])}，需要人照顾。`, choices: ch, ctx: { who } };
     },
     apply: (k, c) => {
@@ -1305,7 +1338,8 @@ export const DEC = {
         return `${work ? `辞了在${was}的工作，` : `离开${was}，`}回到${placeName()}照顾${wn}。`;
       }
       // 请护工、接来同住、自己照顾：岔路口，但不算人生大事（small）；辞职回老家是（换了工作和城市）
-      if (k === 'care') { eff({ money: -placeInc() * 0.8, h: -2 }); return { t: two ? `给${wn}也请了护工。家里的开销，又多了一大块。` : `给${wn}请了护工，每个月的开销多了一大块。`, small: 1 }; }
+      // 护工按月付，从父母的账上出（household.ts 的 nurseY），花完了由子女分摊；原来只扣你一次
+      if (k === 'care') { S.fam[c.who].nurse = 1; eff({ h: -2 }); const m = wan(nurseY() / 12); return { t: two ? `给${wn}也请了护工，每月又是${m}。家里的开销，又多了一大块。` : `给${wn}请了护工，每月${m}，每个月的开销多了一大块。`, small: 1 }; }
       if (k === 'take') { eff({ h: -3, so: 3, money: -placeInc() * 0.3 }); return { t: two ? `把${wn}也接了过来。家里的药盒摆了一排，早晚各分一回。` : `把${wn}接来同住。房子小了，日子挤了，但心里踏实些。`, small: 1 }; }
       eff({ hl: -3, h: -3, so: 3 });
       if (S.flags.parWithMe) return { t: `${isWorking() ? '每天下班回到家' : '每天在家'}，给${wn}喂饭、擦身、陪着说话。${two ? `照顾${ow}时的那一套，又从头来了一遍。` : ''}`, small: 1 };
@@ -1428,7 +1462,9 @@ export const DEC = {
       // 自动抉择时按「这一项一共要花多少（连酒席）÷ 手上的钱」压低权重：钱够的不压，只够一半的压到四分之一；
       // 存款加一年的收入都不够的，不能选（原来不管存款多少，「首付全包」「一半首付」的权重都很高，会背上几十万到一百多万的债）
       const inc = Math.max(0, hhIncome());
-      const fit = (x: number) => { const r = Math.min(1, have / Math.max(1, x + c.feast)); return r * r; };
+      // 自己还背着房贷的，先留出一年的月供再看够不够（不然掏空了存款给孩子付首付，自己的房贷接着就断了）
+      const spare = Math.max(0, have - loanPayY());
+      const fit = (x: number) => { const r = Math.min(1, spare / Math.max(1, x + c.feast)); return r * r; };
       const off = (x: number) => have + inc < x + c.feast;
       const cash = cashLeft('你手上有'), br = c.bride >= 1000; // 有的省份彩礼数据是 0（不兴彩礼）
       const body = son

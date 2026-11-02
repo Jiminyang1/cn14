@@ -68,8 +68,8 @@ export function kidSupportY(cons: number) {
 export const grownKids = () => S.fam.kids.some(k => k.alive && k.age >= 25);
 // 向子女开口：子女先拿出最多三年的生活费帮你还债（估计），之后每月给你的钱先扣回这笔，扣完照常给
 export const KID_ADV_Y = 3;
-export function askKids(cons: number) {
-  const x = Math.min(S.debt || 0, kidSupportY(cons) * KID_ADV_Y);
+export function askKids(cons: number, need = S.debt || 0) {
+  const x = Math.min(need, kidSupportY(cons) * KID_ADV_Y);
   S.money += x; S.kidAdv = (S.kidAdv || 0) + x;
   repayDebt(x);
   return x;
