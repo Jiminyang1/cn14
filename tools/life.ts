@@ -2,7 +2,7 @@
 //   npm run life -- <种子>            完整时间线：抉择弹窗（● 选中，✕ 不能选）、★ 人生大事、〈〉 脚注，最后是结局回顾
 //   npm run life -- <种子> --brief    只打印弹窗和人生大事
 //   npm run life -- dup [局数]        跑很多局（默认 12），统计：每种弹窗弹了几次、一局里重复出现的同一句话、每十年的抉择数、标签
-// 结局回顾和结局页一样：离世那一幕、小传、3–5 个岔路口（每个带「另一个你」：换一条路重走出来的一生）、标签。
+// 结局回顾和结局页一样：离世那一幕（立过遗嘱的，接着是你走以后那套房子怎么样了）、小传、3–5 个岔路口（每个带「另一个你」：换一条路重走出来的一生）、标签。
 // 判断好不好玩，靠真的去读（见 AGENTS.md「测试和校准」）。
 import * as E from '../src/engine';
 import { applyInput } from '../src/game/replay';
@@ -92,6 +92,8 @@ if (argv[0] === 'dup') {
   }
   console.log('\n===== 结局回顾 =====');
   console.log(E.deathText(L));
+  const after = E.willAfter(L);
+  if (after) console.log(after);
   console.log('\n' + E.lifeStory(L).join('\n'));
   console.log(`\n岔路口（${E.keyForks(L).length} / 走过 ${E.forksOf(L).length}）：`);
   for (const f of E.keyForks(L)) {
