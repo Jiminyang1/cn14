@@ -49,7 +49,8 @@ test('another you: deterministic, leaves the current life untouched, same life u
     expect(early(a1)).toEqual(early(me));
     // 先说那一步：换的那个选项在另一条路上的结果，再接一生的对照
     const step = altStep(a1, f), { line } = altLine(a1, me, step);
-    if (g?.res) expect(step).toContain(brief(g.res));
+    // 结婚那一条按记录说成「和谁结了婚」，别的都是时间线上那句话压短
+    if (g?.res && f.id !== 'marry') expect(step).toContain(brief(g.res));
     expect(line.startsWith(step)).toBe(true);
     expect(line).toMatch(/。$/);
     expect(line).not.toContain('存款');
