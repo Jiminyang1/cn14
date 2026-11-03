@@ -38,3 +38,19 @@ test('tag rarity matches how often tags actually show up', () => {
   }
   expect(off).toEqual([]);
 });
+
+// 补位的标签（反差：富家子弟进了厂、白手起家……）只在不够三个标签的时候补，最多补两个
+test('fill-in tags only top up lives with fewer than three tags', () => {
+  let filled = 0;
+  for (let i = 0; i < 200; i++) {
+    E.birth(90000 + i * 11, { headless: true });
+    const L = E.S;
+    while (L.phase === 'life') E.runHeadlessYear();
+    const ts = E.lifeTags(L), base = ts.filter(t => !t.fill), fill = ts.filter(t => t.fill);
+    if (base.length >= 3) expect(fill.length).toBe(0);
+    expect(fill.length).toBeLessThanOrEqual(2);
+    expect(base.length + fill.length).toBeLessThanOrEqual(Math.max(3, base.length));
+    if (fill.length) filled++;
+  }
+  expect(filled).toBeGreaterThan(0);
+});

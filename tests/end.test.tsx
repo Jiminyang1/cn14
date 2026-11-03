@@ -1,5 +1,6 @@
 // 结局页：按分量排（离世那一幕 → 小传 → 3–5 个岔路口 → 标签 → 其余），小传里写进这一生最少见的事，发小的交情前后说法一致
 import { expect, test, vi } from 'vitest';
+import { readFileSync } from 'node:fs';
 import { renderToStaticMarkup } from 'react-dom/server';
 import * as E from '../src/engine';
 import { End } from '../src/ui/End';
@@ -79,4 +80,53 @@ test('the will is settled after you die, from the state alone', () => {
   const line = say({ k: 'equal', at: 76 }), html = renderToStaticMarkup(<End />);
   expect(html.indexOf(line)).toBeGreaterThan(html.indexOf(E.deathText(L)));
   expect(html.indexOf(line)).toBeLessThan(html.indexOf('生平'));
+});
+
+// 小传的时刻挑这一生少见的：一半人都遇到的（裁员、去大城市、买房）最多当第三件，前两件留给少见的事
+test('common moments never lead the story', () => {
+  for (const seed of [77, 222, 919, 1010, 11, 2027, 31337, 3333, 555, 6061, 8008]) {
+    const L = finish(seed), ms = E.storyMoments(L);
+    const common = ms.filter(m => m.p >= E.STORY_MOMENTS.common);
+    expect(common.length).toBeLessThanOrEqual(1);
+    if (common.length) expect(ms.length).toBe(3);
+    // 卡片只放两件，常见的不上卡片
+    expect(E.storyMoments(L, 2).every(m => m.p < E.STORY_MOMENTS.common)).toBe(true);
+  }
+});
+
+// 小传：回头看从这一生的高点和低点写（不再是四句里挑一句）；空闲时间只在有意思的时候写；没结婚的一生写陪得最久的那个人；
+// 做得最久的工作按同一行加起来、退休以后不算；跟着发小去创业不是「自己开了一家店」
+test('the story looks back at highs and lows, names the longest companion and the real main job', () => {
+  const backs = new Set<string>();
+  for (const seed of [222, 77, 919, 1010, 2027, 11]) {
+    const st = E.lifeStory(finish(seed)), last = st[st.length - 1];
+    expect(last.startsWith('回头看')).toBe(true);
+    backs.add(last);
+    expect(st.join('')).not.toContain('前后算起来有');
+  }
+  expect(backs.size).toBe(6);
+  const L = finish(12345);
+  expect(L.loves.some(l => l.kind === 'love' && l.wed == null && l.end == null)).toBe(true);
+  const st = E.lifeStory(L).join('');
+  const pt = L.loves.find(l => l.kind === 'love' && l.end == null);
+  expect(st).toContain('一辈子没有结婚');
+  expect(st).toContain(pt.name);
+  const M = finish(8888);
+  expect(E.mainJob(M)).toBe('销售');
+  if (M.done.dec_venture != null) expect(E.lifeStory(M).join('')).not.toContain(`${M.done.dec_venture}岁那年，她自己开了一家店`);
+});
+
+// 结局页在 375 宽的手机上：不换行的东西（岔路口的选项、标签、按钮）都不长；名字再长也能换行；没有写死的宽度
+test('the end page fits a 375px phone', () => {
+  const css = readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8');
+  expect(css).toMatch(/\.end-h \{[^}]*overflow-wrap: anywhere/);
+  expect(css).toMatch(/\.fk-road \{[^}]*max-width: 100%/);
+  for (const seed of [1010, 222]) {
+    finish(seed);
+    const html = renderToStaticMarkup(<End />);
+    const inner = (re: RegExp) => [...html.matchAll(re)].map(m => m[1].replace(/<[^>]+>/g, ''));
+    for (const t of [...inner(/class="fk-road[^"]*"[^>]*>(.*?)<\/(?:button|span)>/g), ...inner(/<h3>(.*?)<\/h3>/g), ...inner(/class="tag[^"]*"[^>]*><b>(.*?)<\/b>/g)])
+      expect([...t].length, t).toBeLessThanOrEqual(18);
+    expect(html).not.toMatch(/style="[^"]*width:\s*\d{3,}px/);
+  }
 });

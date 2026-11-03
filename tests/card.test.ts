@@ -115,3 +115,41 @@ test('wrapping keeps closing punctuation off the start of a line and cuts long t
   expect(cut[1].endsWith('……')).toBe(true);
   expect(measure(cut[1], '500 20px serif')).toBeLessThanOrEqual(200);
 });
+
+// 上一轮的样张（「7 / 5年前」）是改 wrap 之前打的包画出来的；这里把每一种宽度都试一遍：数字不拆开、不和后面的单位分开，
+// 截断的时候也不会留下半个数（「……刘可欣一直握着你的手。7……」）
+test('numbers stay whole and stay with their unit at every width, also when cut', () => {
+  const F = '500 20px serif';
+  const ts = ['75岁，你在自己的床上走了，走得不算痛苦。刘可欣一直握着你的手，她说你走的时候很安静。75年前，你就是在这里出生的。',
+    '93岁那年春天的一个早上，你起床时半边身子突然动不了。2119年4月 · 享年93岁，存款最多时有1327万元。'];
+  const unit = /^[\u3400-\u9fff]/;
+  for (const t of ts) for (let w = 120; w <= 440; w++) {
+    const ls = wrap(t, F, w, measure);
+    expect(ls.join('')).toBe(t);
+    for (let i = 1; i < ls.length; i++) {
+      const tail = /\d$/.test(ls[i - 1]);
+      expect(tail && /^\d/.test(ls[i]), `${w}: ${ls.join('|')}`).toBe(false);
+      expect(tail && unit.test(ls[i]), `${w}: ${ls.join('|')}`).toBe(false);
+    }
+    for (const max of [1, 2, 3]) {
+      const cut = wrap(t, F, w, measure, max);
+      if (cut.length < max || !cut[max - 1].endsWith('……')) continue;
+      const kept = cut.join('').replace(/……$/, '');
+      // 截下来的是原文的开头，截断的地方不在一个数的中间
+      expect(t.startsWith(kept), kept).toBe(true);
+      expect(/\d$/.test(kept) && /^\d/.test(t.slice(kept.length)), kept).toBe(false);
+    }
+  }
+});
+
+// 卡片挑哪个岔路口：一样重的（中考、高考、毕业去向）挑最早的，再一样的挑和这一生差得最多的；没有「另一个你」的排在最后
+test('the card picks the earliest of equally heavy forks', () => {
+  const fk = (id: string, a: number, title: string) => ({ id, a, t: 0, title, pick: '选了的', alt: ['没选的'], ks: ['x'], res: '结果' }) as unknown as E.Fork;
+  const alt = (diff: number) => [{ k: 'x', label: '没选的', step: '那一步。', line: `那一步。差了${diff}处。`, diff }];
+  const forks = [fk('zhongkao', 15, '中考'), fk('gaokao', 18, '高考'), fk('graduate', 22, '毕业去向'), fk('marry', 27, '结婚')];
+  expect(cardFork(forks, { 0: alt(1), 1: alt(3), 2: alt(5), 3: alt(9) })?.title).toBe('中考');
+  // 最早的那个没算出「另一个你」：挑下一个早的
+  expect(cardFork(forks, { 0: null, 1: alt(3), 2: alt(5), 3: alt(9) })?.title).toBe('高考');
+  // 同一岁的两个一样重的：差得多的那个
+  expect(cardFork([fk('gaokao', 18, '高考'), fk('graduate', 18, '毕业去向')], { 0: alt(1), 1: alt(4) })?.title).toBe('毕业去向');
+});

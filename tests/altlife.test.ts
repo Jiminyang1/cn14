@@ -3,7 +3,7 @@ import { expect, test } from 'vitest';
 import * as E from '../src/engine';
 import { applyInput } from '../src/game/replay';
 import { newRun, type RunLog } from '../src/game/runlog';
-import { altLine, altLives, altRun, altStep, brief } from '../src/game/altlife';
+import { altLine, altLives, altRun, altStep, brief, byDiff, type AltLife } from '../src/game/altlife';
 
 const stable = (v: unknown) => JSON.stringify(v, (_k, x) => x && typeof x === 'object' && !Array.isArray(x) ? Object.fromEntries(Object.keys(x).sort().map(k => [k, x[k]])) : x);
 
@@ -54,8 +54,8 @@ test('another you: deterministic, leaves the current life untouched, same life u
     expect(line.startsWith(step)).toBe(true);
     expect(line).toMatch(/。$/);
     expect(line).not.toContain('存款');
-    // 寿命差得不多的不提：多半是运气
-    if (a1.death.age >= 18 && Math.abs(a1.death.age - me.death.age) < 8) expect(line).not.toMatch(new RegExp(`${a1.death.age}岁(就|因为)|活到了`));
+    // 寿命多半是运气，不写（只写和那条路有关的：送外卖的路上出了车祸）
+    expect(line).not.toMatch(/活到了|岁就因为|因为\S+走了/);
     ran++;
   }
   expect(ran).toBe(3);
@@ -71,4 +71,39 @@ test('every listed fork can be walked the other way', () => {
   }
   expect(steps).toBeGreaterThan(0);
   expect(E.S).toBe(me);
+});
+
+// 读着不对的写法：有孩子的先交代婚姻；「没有离婚」只对这一生离了的那个人说；寿命不当成抽签写
+test('another you reads right: marriage before kids, no stray "not divorced", no lifespan lottery', () => {
+  let lines = 0, hooks = 0;
+  for (const seed of [6061, 99999, 12345]) {
+    const run = play(seed), me = E.S;
+    const ex = (me.loves || []).find(l => l.kind === 'love' && l.div != null);
+    for (const f of E.keyForks(me)) for (const x of altLives(run, f, me)) {
+      lines++;
+      const ln = x.line;
+      if (/有\d个孩子/.test(ln) && !/还是有了/.test(ln)) expect(ln, ln).toMatch(/结(了)?婚/);
+      if (ln.includes('没有离婚')) expect(ex && ln.includes(ex.name), ln).toBeTruthy();
+      expect(ln).not.toMatch(/活到了|岁就因为|因为\S+走了/);
+      expect(ln).not.toMatch(/^的|。的/);
+      if (ln.includes('这一生，你们')) hooks++;
+    }
+  }
+  expect(lines).toBeGreaterThan(20);
+  expect(hooks).toBeGreaterThan(0);
+});
+
+// 走出来一样的几条路合成一条（两个选项写在一起，只说后来那一截）；空的（那一步没有下文、只有工作不一样）不列
+test('identical roads merge into one and empty ones are dropped', () => {
+  const x = (k: string, step: string, rest: string, res = '', diff = 2, thin = false): AltLife =>
+    ({ k, label: k, labels: [k], step, line: step + rest, diff, thin, core: res ? (step + rest).slice(res.length + 1) : step + rest });
+  const xs = byDiff([
+    x('相亲', '托朋友留意；三年后和林安琪结了婚。', '81岁离了婚。', '托朋友留意'),
+    x('遇到了再说', '三年后和林安琪结了婚。', '81岁离了婚。'),
+    x('分手', '', '在杭州做销售。', '', 1, true),
+    x('等买了房', '', '32岁和刘沐汐结了婚。', '', 1),
+  ]);
+  expect(xs.map(a => a.label)).toEqual(['相亲 / 遇到了再说', '等买了房']);
+  expect(xs[0].labels).toEqual(['相亲', '遇到了再说']);
+  expect(xs[0].line).toBe('三年后和林安琪结了婚。81岁离了婚。');
 });

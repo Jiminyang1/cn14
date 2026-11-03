@@ -2,7 +2,7 @@
 // 小传里最重的一两件事、三个标签、一个岔路口和「另一个你」，底下是「14亿分之1」和档案号（别人拿档案号能出生成同一个婴儿）。
 // 分三步：cardInfo 从这一生里挑要写的（只读，不碰随机数）；cardLayout 排版成一串绘制指令（量字宽的函数传进来，
 // 测试里不用真的 canvas）；drawCard 照着画。
-import { FORK_W, STORY_MOMENTS, deathText, lifeMoments, lifeStory, lifeTags, type Fork, type Life } from '../engine';
+import { deathText, forkW, lifeStory, lifeTags, storyMoments, type Fork, type Life } from '../engine';
 import type { AltLife } from '../game/altlife';
 import { fileNoOf } from '../game/seed';
 import { Pix, personAt } from './pixel/pix';
@@ -26,11 +26,11 @@ const SCENE_MAX = 60;
 const firstSentence = (t: string) => { const i = t.indexOf('。'); return i > 0 ? t.slice(0, i + 1) : t; };
 const mmdd = (day: string) => { const [, m, d] = day.split('-'); return `${m}.${d}`; };
 
-/** 卡片上放哪个岔路口：「另一个你」算出来了的，分量最重的（FORK_W），一样重的挑和这一生差得最多的 */
+/** 卡片上放哪个岔路口：「另一个你」算出来了的，分量最重的（forkW）；一样重的（中考、高考、毕业去向）挑最早的——
+ *  越早的岔路口后面的日子越长，越像是「命」；再一样的挑和这一生差得最多的 */
 export function cardFork(forks: Fork[], alts: Record<number, AltLife[] | null | undefined>): CardFork | null {
   const xs = forks.map((f, n) => ({ f, x: alts[n]?.[0] || null }));
-  const w = (f: Fork) => FORK_W[f.id] ?? 2;
-  const best = xs.slice().sort((p, q) => +!!q.x - +!!p.x || w(q.f) - w(p.f) || (q.x?.diff ?? 0) - (p.x?.diff ?? 0))[0];
+  const best = xs.slice().sort((p, q) => +!!q.x - +!!p.x || forkW(q.f) - forkW(p.f) || p.f.a - q.f.a || (p.f.t ?? 0) - (q.f.t ?? 0) || (q.x?.diff ?? 0) - (p.x?.diff ?? 0))[0];
   if (!best) return null;
   const { f, x } = best;
   return { a: f.a, title: f.title, pick: f.pick, alt: x ? { label: x.label, t: x.step || x.line } : null };
@@ -42,7 +42,8 @@ export function cardInfo(L: Life, o: { fork?: CardFork | null; day?: string | nu
   const at = L.docs?.find(x => x.k === 'birth')?.rows.find(r => r[0] === '出生地')?.[1] || '';
   const place = at + (L.rural && at && !at.includes('农村') && !at.includes('村子') ? '的农村' : '');
   const scene = deathText(L);
-  let moments = lifeMoments(L).filter(m => m.w >= STORY_MOMENTS.min).slice(0, 2).sort((x, y) => x.a - y.a).map(m => m.t);
+  // 和小传挑得一样，只是少一件：卡片上只放两件，常见的事（裁员、去大城市）不上卡片
+  let moments = storyMoments(L, 2).map(m => m.t);
   // 一件少见的事都没有的：用小传里出身后面的那一句（读书、工作）
   if (!moments.length) moments = lifeStory(L).slice(1, 3).filter(s => s.length <= 60).slice(0, 1);
   const tags = lifeTags(L).map((t, i) => ({ t, i })).sort((x, y) => y.t.r - x.t.r || x.i - y.i).slice(0, 3).map(({ t }) => ({ n: t.n, rare: RARE[t.r], r: t.r }));
@@ -96,20 +97,23 @@ const P = 72;            // 档案页的内边距
 const X0 = M + P, X1 = CARD_W - M - P, CW = X1 - X0;
 // 行首不放的标点：挂在上一行末尾
 const CLOSE = '，。、；：？！）」』”’…';
-/** 按字宽断行：中文逐字断，数字、字母连在一起不拆（「75年前」不断成「7」「5年前」）；超过 max 行的截断，末尾加省略号 */
+// 断行的最小单位：汉字、标点一个一个来；数字、字母连成一串，带上后面紧跟的那个字（「75年」「93岁」「20万」），不拆开、也不和单位分到两行
+const TOKEN = /[A-Za-z0-9.%]+[㐀-鿿]?|./gsu;
+const cutEnd = (s: string) => s.replace(/[，。、；：]$/, '');
+/** 按字宽断行：中文逐字断，数字连同单位不拆（「75年前」不断成「7」「5年前」，也不断成「75」「年前」）；
+ *  超过 max 行的截断，末尾加省略号，截的时候也是一整串一整串地退（不会剩下半个数） */
 export function wrap(t: string, font: string, w: number, measure: Measure, max = 99): string[] {
-  const out: string[] = [];
-  let cur = '';
-  for (const ch of t.match(/[A-Za-z0-9.%]+|./gsu) || []) {
-    if (cur && !CLOSE.includes(ch[0]) && measure(cur + ch, font) > w) { out.push(cur); cur = ch; } else cur += ch;
+  const out: string[][] = [];
+  let cur: string[] = [];
+  for (const tk of t.match(TOKEN) || []) {
+    if (cur.length && !CLOSE.includes(tk[0]) && measure(cur.join('') + tk, font) > w) { out.push(cur); cur = [tk]; } else cur.push(tk);
   }
-  if (cur) out.push(cur);
-  if (out.length <= max) return out;
-  const keep = out.slice(0, max);
-  let last = keep[max - 1].replace(/[，。、；：]$/, '');
-  while (last && measure(last + '……', font) > w) last = last.slice(0, -1);
-  keep[max - 1] = last + '……';
-  return keep;
+  if (cur.length) out.push(cur);
+  const lines = out.map(x => x.join(''));
+  if (lines.length <= max) return lines;
+  const last = out[max - 1].slice();
+  while (last.length && measure(cutEnd(last.join('')) + '……', font) > w) last.pop();
+  return [...lines.slice(0, max - 1), cutEnd(last.join('')) + '……'];
 }
 
 export function cardLayout(info: CardInfo, measure: Measure, pix?: Pix): Card {
@@ -209,7 +213,9 @@ export function cardLayout(info: CardInfo, measure: Measure, pix?: Pix): Card {
     if (F.alt) {
       const lf = f(700, 24, SANS);
       const lw = text(X0 + 24, y + 30, '另一个你', lf, INK.seal, 'alt');
-      text(X0 + 24 + lw + 16, y + 30, F.alt.label, f(500, 24, SANS), INK.muted, 'alt');
+      // 几条路走出来一样、合成一条的，选项会写得很长：只占一行，放不下的截断
+      const lbF = f(500, 24, SANS), lx = X0 + 24 + lw + 16;
+      text(lx, y + 30, wrap(F.alt.label, lbF, X1 - lx, measure, 1)[0], lbF, INK.muted, 'alt');
       const t0 = y;
       y = para(y + 44, F.alt.t, f(500, 32, SERIF), 32, 54, INK.ink, 'alt', 4, X0 + 24, CW - 24);
       ops.push({ k: 'rect', x: X0, y: t0, w: 4, h: y - t0, fill: INK.kraft });

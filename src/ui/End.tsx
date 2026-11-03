@@ -63,7 +63,8 @@ function useAlts(forks: Fork[]): Alts {
 function ForkRow({ f, alts }: { f: Fork; alts: AltLife[] | null | undefined }) {
   const [sel, setSel] = useState<string | null>(null);
   const shown = alts ? alts.find(x => x.k === sel) || alts[0] : null;
-  const byLabel = new Map((alts || []).map(x => [x.label, x]));
+  // 走出来一样的几条路合成了一条（labels）：几个选项都指向它
+  const byLabel = new Map((alts || []).flatMap(x => (x.labels || [x.label]).map(l => [l, x] as const)));
   return (
     <li>
       <div className="fk-h"><span className="mono">{f.a}岁</span><b>{f.title}</b></div>
