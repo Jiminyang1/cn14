@@ -60,7 +60,10 @@ import { careFeeY, mySize, oldIncomeY, uiMonths } from '../finance';
 const CARE_YEARS = 9;
 import { borrowMoney, changeMoney, liquidBalance } from '../accounts';
 import { inKg } from '../schedule';
-import { DEMOL_K, KID_HELP, demolDue, demolish, famPayBride, kidHomeCost, lendSib, marryKid, weddingKid } from '../kin';
+import { KID_HELP, demolDue, demolish, famPayBride, kidHomeCost, lendSib, marryKid, weddingKid } from '../kin';
+import { demolBuild } from '../demol';
+import { wedLocal } from './origin';
+import { abroadChoice, abroadHead, famPays, goAbroad, houseHelpWord, illBack, studyNote } from './backing';
 import { heirShares, inheritSplit, nurseY } from '../household';
 import { KEEP, goHomeOld, jumpShip, lastJob, layOff, listDue, rehireText, severance, startRehire, startSnowbird } from '../turns';
 import { shape } from '../personality';
@@ -507,17 +510,19 @@ export const DEC = {
       const lv = { 大专: 5, 本科: 6, 硕士: 7 }[S.school], top = ['top', '211'].includes(S.flags.tier);
       const ch = [];
       // 深造率：中上游 985 约 53%–75%，211 约 50%–64%，地方本科国内读研约 14%（各校就业质量报告、麦可思）
-      if (lv === 6) ch.push({ k: 'kaoyan', label: S.flags.tier === 'top' || S.flags.tier === '211' ? '读研（保研或考研）' : '考研', sub: '再读三年', w: { top: 9, '211': 6, ben1: 3, ben: 2.5 }[S.flags.tier] || 2, tilt: { c: 0.4 } });
+      if (lv === 6) ch.push({ k: 'kaoyan', label: S.flags.tier === 'top' || S.flags.tier === '211' ? '读研（保研或考研）' : '考研', sub: '再读三年' + studyNote(), w: { top: 9, '211': 6, ben1: 3, ben: 2.5 }[S.flags.tier] || 2, tilt: { c: 0.4 } });
+      const ab = abroadChoice(lv); if (ab) ch.push(ab.c); // 家里拿得出钱的：出国读研（content/backing.ts）
       ch.push({ k: 'civil', label: '考公务员或事业编', sub: '稳定，但竞争激烈', w: 2, tilt: { r: -0.3, c: 0.2 } });
       ch.push({ k: 'big', label: '去大城市找工作', sub: '工资高，房租也高', w: top ? 4 : 2, tilt: { r: 0.3, e: 0.2 } });
       const U = S.flags.uni;
       if (U && U.prov !== S.home.p && !BIG[U.city]) ch.push({ k: 'stay', label: `留在${U.city}工作`, sub: '读了几年书，已经熟悉这座城市', w: 2 });
       ch.push({ k: 'home', label: awayFromHome() ? '回家乡找份工作' : '留在家乡找份工作', sub: '离家近，节奏慢', w: 2, tilt: { r: -0.2 } });
-      return { title: '毕业去向', body: `${S.school}毕业了。${S.flags.major ? `你学的是${S.flags.major}。` : ''}`, fact: '2026届全国高校毕业生预计为1270万人', choices: ch, ctx: { lv } };
+      return { title: '毕业去向', body: `${abroadHead() || `${S.school}毕业了。`}${S.flags.major ? `你学的是${S.flags.major}。` : ''}`, fact: '2026届全国高校毕业生预计为1270万人', choices: ch, ctx: { lv, ab: ab?.a } };
     },
     apply: (k, ctx) => {
       S.edu = Math.max(S.edu, ctx.lv); S.school = null; gradDoc(ctx.lv);
       const top = ['top', '211'].includes(S.flags.tier);
+      if (k === 'abroad' && ctx.ab) return goAbroad(ctx.ab);
       if (k === 'kaoyan') {
         // 考研总体录取率约 27%–32%（2024–2025）；名校有推免名额，成功率高得多
         const base = { top: 0.75, '211': 0.6, ben1: 0.38, ben: 0.3, zhuan: 0.15 }[S.flags.tier] || 0.3;
@@ -1160,6 +1165,7 @@ export const DEC = {
       if (S.age >= 50) { p.wedHow = 'none'; eff({ h: 8, so: 6 }); return { t: `${pre}你和${p.name}去领了证。没办酒席，两家的孩子凑在一起吃了顿饭。${lateWedHome(p, home)}${far}`, k: 'good' }; }
       const w = wedding(p, against || p.tpar < 0);
       eff({ money: -placeInc() * (p.wedHow === 'trip' ? 0.05 : 0.1), h: 8, so: 6 });
+      const lw = wedLocal(p); if (lw) logLater(lw); // 民族、地方的婚俗（content/origin.ts）
       const pl = palAtWed(); if (pl) logLater(pl); // 婚礼上的发小，紧接着婚礼写
       return { t: `${pre}${wedLine(p)}${bride}${w}${home}${far}`, k: 'good' };
     },
@@ -1217,7 +1223,8 @@ export const DEC = {
       const help = houseHelp(), pt = mate(), inlaw = inlawHelp(), d = S.fam.dating;
       // 第一次够得着首付：记下来，一生只问这一次（只剩「继续租房」的那一次不算）；为了婚房问的，记下是哪一位对象
       if (ch.some(c => c.k !== 'rent' && !c.off)) { S.flags.houseAsk ??= S.age; if (d && (d.wh === 2 || d.wf === 'house')) S.flags.houseWed = d.name; }
-      const who = pt ? '你们' : '你', helps = [help ? `${pt ? '你' : ''}${parentsWord()}说能拿出${wan(help)}` : '', pt && inlaw ? `${pt.name}的爸妈说能拿出${wan(inlaw)}` : ''].filter(Boolean);
+      // 爸妈那一份（content/backing.ts）：拆迁款也说出来，拿不出的也写一句
+      const who = pt ? '你们' : '你', helps = [houseHelpWord(help, !!pt), pt && inlaw ? `${pt.name}的爸妈说能拿出${wan(inlaw)}` : ''].filter(Boolean);
       const lead = (why === 'wed' || d?.wh === 2) && d ? `${d.name}的爸妈说，没有房子不能结婚。` : d?.wf === 'house' ? `你跟${d.name}说过，等买了房再结婚。` : pt ? `你和${pt.name}商量着买房。` : '';
       return {
         title: '买房',
@@ -1409,18 +1416,21 @@ export const DEC = {
         liver: '肝硬化和肝癌在中国常与乙肝相关',
         resp: '中国40岁以上人群慢阻肺患病率约13.7%，大多数人从没做过肺功能检查',
       };
+      // 家里兜不兜得住（content/backing.ts）：爸妈出得起的，去大医院的钱由家里出；手上不够的写清楚要借多少
+      const B = illBack(oop(k, 'big'));
       return {
-        title: '治疗', body: `${CAUSE[k]}。医生说要尽快决定治疗方案。你参加的是${ins}。`, fact: facts[k],
+        title: '治疗', body: `${CAUSE[k]}。医生说要尽快决定治疗方案。你参加的是${ins}。`, fact: facts[k], ctx: { fam: B.fam },
         choices: [
-          { k: 'big', label: S.loc.kind === 'big' ? '去最好的三甲医院' : '去大城市的三甲医院', sub: sub('big') + (S.loc.kind === 'big' || S.loc.kind === 'capital' ? '' : '（异地就医，报销少一些）'), w: S.money > oop(k, 'big') ? 3 : 1 },
+          { k: 'big', label: S.loc.kind === 'big' ? '去最好的三甲医院' : '去大城市的三甲医院', sub: sub('big') + (S.loc.kind === 'big' || S.loc.kind === 'capital' ? '' : '（异地就医，报销少一些）') + B.note, w: S.money > oop(k, 'big') || B.fam ? 3 : 1 },
           { k: 'local', label: '在本地医院治', sub: sub('local'), w: 3 },
           { k: 'none', label: '保守治疗，不折腾了', sub: `自付约${wan(oop(k, 'none'))}`, w: S.age > 75 ? 2 : 0.4 },
         ],
       };
     },
-    apply: k => {
+    apply: (k, c) => {
       const il = S.flags.ill; il.treat = k;
-      eff({ money: -oop(il.k, k), h: k === 'none' ? -2 : -4 });
+      const fam = k === 'big' && !!c?.fam && !!parentsWord(), paid = fam ? famPays(oop(il.k, k)) : '';
+      eff({ money: fam ? 0 : -oop(il.k, k), h: k === 'none' ? -2 : -4 });
       if (il.k === 'stroke' && chance(ILL.stroke.disable * (k === 'big' ? 0.7 : 1))) {
         S.flags.disabled = 1; eff({ hl: -15, h: -6 }); log('命保住了，但半边身子不太灵活，生活需要人照顾。', 'bad');
         // 干不了活了：到了能退休的年纪就退（见 sickRetireAge），否则辞职在家养病，到了那个年纪再退（huntMonth）。之后不再找工作（见 monthDecisions）
@@ -1435,7 +1445,7 @@ export const DEC = {
       // 八十五岁以后查出癌症：医生不建议手术、化疗（原来九十岁的人也「做了手术，接着化疗」）
       const T = il.k === 'cancer' && S.age >= 85 ? OLD_CANCER : TREAT[il.k] || TREAT.cancer;
       const tip = il.k === 'heart' ? heartTip() : '';
-      if (k === 'big') return `在大医院排了一个月队，住进了病房。${T[0]}${tip}${careBy()}`;
+      if (k === 'big') return `${paid}在大医院排了一个月队，住进了病房。${T[0]}${tip}${careBy()}`;
       if (k === 'local') return T[1] + tip + careBy();
       return S.flags.oldLive === 'home' ? '决定不做大的治疗，回养老院好好过剩下的日子。' : '决定不做大的治疗，回家好好过剩下的日子。';
     },
@@ -1485,22 +1495,8 @@ export const DEC = {
   // ---------- 家里的大事（规则在 kin.ts） ----------
   demolish: {
     fork: true,
-    build: () => {
-      if (!parentsWord()) return null; // 年初排下以后父母都走了：拆迁由继承的人处理（kin.ts）
-      const H = S.famHouse, rural = S.home.kind === 'rural', u = rural ? 'rural' : 'urban';
-      const cash = Math.round(H.v * DEMOL_K.cash[u] / 1e3) * 1e3, swap = Math.round(H.v * DEMOL_K.swap[u] / 1e3) * 1e3;
-      return {
-        title: '拆迁',
-        body: `${H.where}${rural ? '老家的宅子' : '家里的老房子'}划进了征收范围，墙上画了一个红圈，里面写着“拆”。${parentsWord()}打电话来，问你的意思。房子估价约${wan(H.v)}。`,
-        card: [['货币补偿', `约${wan(cash)}，含搬迁费和奖励`], ['产权调换', `等${DEMOL_K.swapWait}年，换一套约值${wan(swap)}的安置房`]],
-        fact: '《国有土地上房屋征收与补偿条例》：货币补偿不得低于类似房地产的市场价格；被征收人可以选择货币补偿，也可以选择房屋产权调换。2013–2022 年全国棚户区改造累计开工 4300 多万套（住建部）',
-        choices: [
-          { k: 'cash', label: '拿钱', sub: `一次拿到补偿款，${parentsWord()}另买房子`, w: 3, tilt: { r: -0.2 } },
-          { k: 'swap', label: '换安置房', sub: `新房更值钱，但要租房等${DEMOL_K.swapWait}年`, w: 2 },
-          { k: 'hold', label: '先不签，等更好的条件', sub: '可能多拿，也可能闹僵', w: 0.6, tilt: { r: 0.5, a: -0.4 } },
-        ],
-      };
-    },
+    // 规则、补偿的数字、不签以后怎么样都在 demol.ts；爸妈都走了的，问的是继承到你名下的那套老房子
+    build: demolBuild,
     apply: k => demolish(k),
   },
 

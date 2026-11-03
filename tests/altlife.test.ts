@@ -80,7 +80,8 @@ test('every listed fork can be walked the other way', () => {
 // 读着不对的写法：有孩子的先交代婚姻；「没有离婚」只对这一生离了的那个人说；寿命不当成抽签写
 test('another you reads right: marriage before kids, no stray "not divorced", no lifespan lottery', () => {
   let lines = 0, hooks = 0;
-  for (const seed of [6061, 99999, 12345]) {
+  // 钩子（另一条路上结婚的人，这一生是谁）只在一部分人生里有：多放几个种子，规则改了、随机数挪了也还能碰上
+  for (const seed of [6061, 99999, 12345, 914, 1173, 1987]) {
     const run = play(seed), me = E.S;
     const ex = (me.loves || []).find(l => l.kind === 'love' && l.div != null);
     for (const f of E.keyForks(me)) for (const x of altLives(run, f, me)) {

@@ -8,6 +8,7 @@ import { wan } from './format';
 import { FOCUS } from './focus';
 import { FY, PAL_KEPT, PAL_LIFE } from './content/echoes';
 import { MEET_HOW } from './romance';
+import { demolMoment } from './demol';
 
 // ===== 人生标签 =====
 // r：有多少见。按无界面人生里的出现率定（npm run calib -- tags）：不到 3% 是罕见（3），3%–12% 少见（2），其余常见（1）。
@@ -190,7 +191,7 @@ export const MOMENTS: MomentDef[] = [
   // 七十五岁以后查出来、挺过来的：说的是又活了多少年（九十三岁查出、九十八岁走的，「治了五年，挺了过来」读着不对）
   { k: 'survivor', w: 5, p: 0.13, at: L => L.flags.survivor ? illAt(L)?.a : null, t: (L, he, a) => { const d = illAt(L).rows.find(r => r[0] === '诊断')?.[1] || '大病', end = L.death?.age ?? L.age; return a >= 75 ? `${a}岁那年，${he}查出了${d}，硬是挺了过来，又过了${end - a}年。` : `${a}岁那年，${he}查出了${d}，治了五年，挺了过来。`; } },
   { k: 'badCredit', w: 5, p: 0.029, at: L => L.flags.badCredit, t: (L, he, a) => `${a}岁那年，房贷还不上，房子被法拍了。` },
-  { k: 'demol', w: 5, p: 0.076, at: L => L.flags.demol, t: (L, he, a) => `${a}岁那年，老家的房子拆迁了，${L.flags.demolSwap !== undefined ? '换了一套安置房' : '分到了一笔钱'}。` },
+  { k: 'demol', w: 5, p: 0.076, at: L => L.flags.demol, t: (L, he, a) => `${a}岁那年，老家的房子拆迁了，${demolMoment(L)}。` },
   { k: 'disabled', w: 5, p: 0.021, at: L => L.flags.disabled ? illAt(L)?.a ?? null : null, t: (L, he, a) => `${a}岁那年中风以后，${he}的半边身子一直不太灵便。` },
   { k: 'bully', w: 3, p: 0.29, at: evAt('bully'), t: (L, he, a) => `${a}岁那年，${he}在学校被几个同学欺负，一直没敢告诉家里。` },
   { k: 'layoff', w: 3, p: 0.54, at: L => [evAt('layoff', e => e.k === 'bad' && e.t.startsWith('公司裁员'))(L), evAt('dec_layofflist', cut)(L), L.done.dec_crisis].filter(x => x != null).sort((x, y) => x - y)[0],
