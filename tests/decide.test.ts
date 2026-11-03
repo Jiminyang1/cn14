@@ -27,40 +27,58 @@ test('a decision with only one choice left resolves silently', () => {
   expect(picked).toBe('b');
 });
 
-test('marriage: asked the first time, then quiet until something changes; quiet years change nothing', () => {
-  const L = adult();
-  const p = dating(L);
+const home = (L: any) => ({ city: L.loc.city, p: L.loc.p, v: 1e6, paid: 1e6, at: L.age });
+// 二十五岁、在一起三年，家里没人催（不然二十八岁起「催婚」也是一回）
+function couple() {
+  const L = adult(); L.age = 25;
+  const p = dating(L); p.age = 25;
+  L.fam.mom.alive = L.fam.dad.alive = false;
+  return { L, p };
+}
+
+test('marriage: asked the first time, then only when something changes, each time a different sheet; quiet years change nothing', () => {
+  const { L, p } = couple();
   E.openDec('marry');
-  expect(L.pending?.id).toBe('marry');
+  expect(L.pending?.d.title).toBe('谈婚论嫁');
+  const first = L.pending.d.choices.map((c: any) => c.label).join();
   E.resolveDec('marry', L.pending.d, 'wait:think');
   L.age += 2; p.age += 2;
-  E.openDec('marry'); // 等了一年半还没想好：追问一回
-  E.resolveDec('marry', L.pending.d, 'wait:think');
-  L.age += 2; p.age += 2;
-  expect(E.DEC.marry.build()).not.toBeNull(); // 这一年照样谈到了结婚的事（离上一问不到三年，不问）
+  expect(E.DEC.marry.build()).not.toBeNull(); // 这一年照样谈到了结婚的事，只是光过了两年、处境没变，不问
   const before = JSON.stringify(p);
   E.openDec('marry');
   expect(L.pending).toBeNull();          // 没问
   expect(L.fam.dating).toBe(p);           // 也没替你求婚、分手
   expect(JSON.stringify(p)).toBe(before); // 什么都没变
+  L.house = home(L);                      // 买了房：处境变了，又是一回，单子也不一样
+  E.openDec('marry');
+  expect(L.pending?.d.title).toBe('有了房子');
+  expect(L.pending.d.choices.map((c: any) => c.label).join()).not.toBe(first);
 });
 
-test('marriage: waiting for something that never comes asks once more, then quiet again', () => {
-  const L = adult();
-  const p = dating(L);
-  E.openDec('marry');
-  E.resolveDec('marry', L.pending.d, 'wait:think');
-  L.age += 2; p.age += 2;
-  E.openDec('marry');
-  expect(L.pending?.id).toBe('marry'); // 说了「还没想好」，一年半以后再问一次
-  expect(L.pending.d.body).toContain('又是一年多');
-  E.resolveDec('marry', L.pending.d, 'wait:think');
-  L.age += 2; p.age += 2;
-  E.openDec('marry');
-  expect(L.pending).toBeNull(); // 追问过一回，再说等的，三年内不再提
+test('marriage: the same situation never asks twice, and after three talks only a big change asks again', () => {
+  const { L, p } = couple();
+  const ask = () => { E.openDec('marry'); const t = L.pending?.d.title ?? null; if (L.pending) E.resolveDec('marry', L.pending.d, 'wait:think'); return t; };
+  expect(ask()).toBe('谈婚论嫁');
+  L.house = home(L); L.age += 2; p.age += 2; expect(ask()).toBe('有了房子');
+  // 问满三回以后，只有大事才再问：毕业了、工作稳了这种不问；Ta 等不下去了（Ta 家里开始给 Ta 介绍别人）还是要问，刚问过的隔两年
+  p.wn = 3;
+  L.age += 2; p.age += 2; // Ta 二十九了，还没到等不下去的年纪
+  expect(E.wedOccs(p)).toEqual([]);
   L.age += 1; p.age += 1;
+  expect(E.wedOccs(p)).toEqual(['push']);
+  expect(ask()).toBe('等不起了');
+  expect(E.wedOccs(p)).toEqual([]);
+});
+
+test('marriage late in life: no graduating or stable job to wait for, and waiting does not drive the other away', () => {
+  const L = adult(); L.age = 70; L.job = 'retired';
+  const p = dating(L); p.age = 70; p.jk = null; p.job = null; p.retired = 1;
   E.openDec('marry');
-  expect(L.pending?.id).toBe('marry'); // 三年了，又谈到了结婚的事
+  const d = L.pending.d;
+  expect(d.choices.map((c: any) => c.label).join()).not.toMatch(/毕业|工作稳定/);
+  E.resolveDec('marry', d, 'wait:think');
+  L.age += 3; p.age += 3;
+  expect(E.wedTerms(p).restless).toBe(false);
 });
 
 test('marriage: said wait for a house and never bought one: asked again after three years', () => {
@@ -127,7 +145,7 @@ test('buying a house from the actions list: blocked with a reason when the bank 
   expect(L.house.city).toBe(L.loc.city);
 });
 
-test('repeated decisions: a job offer is asked at most twice in a life', () => {
+test('repeated decisions: a job offer is asked once in a life; later ones are decided by temperament, never quitting to start a business', () => {
   const L = adult();
   L.job = 'clerk';
   let asked = 0;
@@ -135,7 +153,62 @@ test('repeated decisions: a job offer is asked at most twice in a life', () => {
     L.age = a; L.pending = null;
     E.openDec('jobhop');
     if (L.pending) { asked++; E.resolveDec('jobhop', L.pending.d, 'stay'); }
-    if (L.job !== 'clerk') L.job = 'clerk';
+    expect(L.job).toBe('clerk');
   }
-  expect(asked).toBe(2); // 第一次，和过了三十五岁的那一次
+  expect(asked).toBe(1);
+});
+
+test('repeated decisions: the layoff list is asked once; later rounds are decided by temperament and read as "again"', () => {
+  const L = adult();
+  let asked = 0;
+  for (let a = 28; a <= 44; a += 4) {
+    L.age = a; L.pending = null; L.job = 'clerk'; L.empY = 5; L.jobY = 5;
+    E.openDec('layofflist');
+    if (L.pending) {
+      asked++;
+      // 胜算写在小字里，托关系写着看得见的依据
+      expect(L.pending.d.choices.find((c: any) => c.k === 'connect').sub).toMatch(/成|一半一半/);
+      E.resolveDec('layofflist', L.pending.d, 'stay');
+    }
+  }
+  const texts = L.log.filter((e: any) => e.id === 'dec_layofflist').map((e: any) => e.t).reverse();
+  expect(asked).toBe(1);
+  expect(texts.length).toBeGreaterThan(1);
+  for (const t of texts.slice(1)) expect(t).toContain('又');
+});
+
+test('romance: the odds are not printed, and a seventy-six-year-old is not told to mind the job first', () => {
+  const L = adult(); L.age = 76; L.job = 'retired';
+  const c = E.makePartner('hobby'); c.retired = 1; c.fit = 0.8; c.jk = null;
+  L.cand = c;
+  E.openDec('romance');
+  const d = L.pending.d, all = d.choices.map((x: any) => x.label + (x.sub || '')).join();
+  expect(all).not.toContain('先顾好眼前的事');
+  expect(all).not.toMatch(/可能：约/);
+});
+
+test('gaokao: a few real ways to fill in the form, each saying where it leads; filling it in yourself is still there', () => {
+  let found = 0;
+  for (let seed = 5000; seed < 5000 + 131 * 40 && found < 3; seed += 131) {
+    E.newLife(seed); const L = E.S; L.auto = false;
+    for (let g = 0; L.phase === 'life' && g < 200000 && L.age < 22; g++) {
+      const P = L.pending;
+      if (P && P.type === 'dec' && P.id === 'gaokao') {
+        const plans = P.d.choices.filter((c: any) => c.k.startsWith('zy:'));
+        if (plans.length >= 3) {
+          found++;
+          expect(new Set(plans.map((c: any) => c.sub)).size).toBe(plans.length);
+          for (const c of plans) expect(c.sub).toMatch(/就在|在本省|离家远/);
+          expect(P.d.ctx.cands.some((u: any) => u.group === '冲' || u.group === '稳' || u.group === '保')).toBe(true);
+          // 选了以后照平行志愿投档：录取通知书、或者滑档
+          E.resolveDec('gaokao', P.d, plans[0].k);
+          expect(L.log.some((e: any) => e.id === 'dec_gaokao')).toBe(true);
+          break;
+        }
+        E.resolveDec(P.id, P.d, E.autoPick(P.d));
+      } else if (P && P.type === 'dec') E.resolveDec(P.id, P.d, E.autoPick(P.d));
+      else if (P) L.pending = null; else E.tick(0.37);
+    }
+  }
+  expect(found).toBe(3);
 });

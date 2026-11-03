@@ -324,6 +324,7 @@ declare module './types' {
     tpar?: number;    // 对方家里的态度：1 满意、0 没意见、-1 不太满意（见家长时定下）
     slowed?: number;  // 见家长时选了「先缓一缓」是哪个月（一年以后再见）
     slowN?: number;   // 和这个人缓过几回（抉择 parents：问两回以后接着缓着，不再问）
+    parQ?: string;    // 上一次为见家长停下来问你时，两家的态度（「你家/Ta 家」）：没变的不再问
     wf?: string;      // 结婚的事，你说要等什么：grad 毕业、job 工作稳定、house 买了房、think 还没想好
     wAt?: number;     // 说「再等等」是哪个月
     w0?: number;      // 第一次说「再等等」是哪个月（Ta 等了多久）
@@ -331,7 +332,8 @@ declare module './types' {
     wedHow?: string;  // 婚礼怎么办的：farm 老家流水席、hotel 酒店、trip 旅行结婚、none 没办（五十岁以后再婚）
     bride?: number;   // 彩礼的行情（按女方老家，认识时定下）
     wq?: WedMark;     // 上一次停下来问你结婚的事时的处境（抉择 marry 的 quiet）
-    lateAsk?: number; // 说了「再等等」、等的事一直没来，已经追问过（抉择 marry 的 quiet：以后隔三年才再提）
+    wo?: Record<string, number>; // 为哪几种处境停下来问过结婚的事（content/decisions.ts 的 wedOccs：同一种处境只问一回）
+    wn?: number;      // 和这个人停下来谈过几回结婚（问满三回以后，只有大的变化才再问）
     ldrAt?: number;   // 上一次问你「异地」是哪个月
     wedM?: number;    // 结婚是出生后第几个月（family.ts 的 babyP：头胎从结婚半年以后问）
   }
@@ -350,8 +352,8 @@ export function wedTerms(p) {
   // 被拒过一次、这次还是没房：感情不错的松口，不然就散了
   const relent = p.love >= 58;
   const waited = p.w0 != null ? Math.floor((nowM() - p.w0) / 12) : 0;
-  // Ta 等不下去了：到了年纪（女方 28、男方 30），又等了两年以上
-  const restless = p.age >= (p.sex === 'F' ? 28 : 30) && waited >= 2;
+  // Ta 等不下去了：到了年纪（女方 28、男方 30），又等了两年以上。五十岁以后的黄昏恋不算：搭伙过日子、不领证，本来就是一种过法
+  const restless = S.age < 50 && p.age >= (p.sex === 'F' ? 28 : 30) && waited >= 2;
   return { amt, wh, wantHouse, relent, waited, restless };
 }
 /** 停下来问你结婚的事时的处境：met 你说要等的那件事到了（毕业了、工作满一年、买了房）；house 有房了；
