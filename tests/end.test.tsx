@@ -101,7 +101,7 @@ test('the story looks back at highs and lows, names the longest companion and th
   // 回头看只给活过三十岁的（二十出头就走了的一生，没有「最好的那几年」可说）；各局的回头看各不一样
   const backs = new Set<string>();
   let n = 0;
-  for (const seed of [222, 77, 919, 1010, 2027, 11, 3333, 8888]) {
+  for (const seed of [222, 77, 919, 1010, 2027, 13, 11, 3333, 8888]) {
     const L = finish(seed), st = E.lifeStory(L), last = st[st.length - 1];
     expect(st.join('')).not.toContain('前后算起来有');
     if (L.death.age < 30) continue;

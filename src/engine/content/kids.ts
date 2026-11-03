@@ -22,7 +22,7 @@ import { nowM } from '../calendar';
 import { calMonth } from '../monthly';
 import { kidsAlive } from '../family';
 import { awayFromHome, homeCity, homeCounty, MUNI, moveTo, placeInc, placeName } from '../place';
-import { DORM_JOBS, JOBS, didJob, hire, isWorking, quitJob } from '../career';
+import { DORM_JOBS, JOBS, didJob, hire, homeJob, isWorking, quitJob } from '../career';
 import { becameJob, partnerJob } from '../romance';
 import { anyParent, parentRetired, parentsWord } from '../parents';
 import { hhIncome } from '../housing';
@@ -121,9 +121,6 @@ const homeLoc = (): Loc => houseCounty() ? { p: S.home.p, city: homeCounty(), ki
 const townLoc = (): Loc => houseCounty() ? { p: S.home.p, city: homeCounty(), kind: 'city' } : S.home.kind !== 'rural' ? { ...S.home } : MUNI.has(S.home.p) ? homeCity() : { p: S.home.p, city: homeCounty(), kind: 'city' };
 const townW = (L: Loc) => L.city === homeCounty() ? '县城' : L.city;
 const topW = (L: Loc) => L.city === homeCounty() ? '县一中' : L.kind === 'big' ? '区里的重点高中' : '市里的重点高中';
-// 回老家能接着干的工作（和 decisions.ts 的 homeback 一样）：别的回去以后从头找
-const PORTABLE = new Set(['teacher', 'doctor', 'nurse', 'engineer', 'clerk', 'sales', 'driver', 'rider', 'factory', 'skilled', 'shop']);
-const homeJob = (L: Loc) => L.kind === 'rural' ? (chance(0.4) ? 'farmer' : 'shop') : PORTABLE.has(S.job) ? S.job : wpick({ clerk: 2, sales: 1, shop: 1 });
 // 回去陪孩子的：妈妈（你是妈妈，或者没有另一半）；你是爸爸、妻子挣得不比你多一大截的，是妻子
 function carerWho(): 'me' | 'pt' {
   const p = pt(); if (!p) return 'me';
