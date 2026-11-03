@@ -45,7 +45,8 @@ const ta = (w: string) => w === '爸妈' ? '他们' : /[爸爷公]/.test(w) ? '�
 const isPar = (w: string) => w === '妈妈' || w === '爸爸' || w === '爸妈';
 /** 和爸妈的亲疏（actions.ts 的 S.close.par，18 岁以后才开始按你做的事变）：小时候的事先记一笔 */
 const nearPar = (x: number) => { (S.close ||= { par: 70 }).par = clamp((S.close.par ?? 70) + x, 0, 100); };
-const kidAt = (lo: number, hi: number) => kidsAlive().find(k => !k.ex && k.age >= lo && k.age <= hi);
+// 跟着你过的孩子（送回老家的不算，content/kids.ts）：回响里写的是孩子拿着卷子来找你签字、在你身边玩
+const kidAt = (lo: number, hi: number) => kidsAlive().find(k => !k.ex && !k.away && k.age >= lo && k.age <= hi);
 const taK = (k: { sex: string }) => k.sex === 'M' ? '他' : '她';
 const pt = () => S.fam.married && S.fam.partner?.alive ? S.fam.partner : null;
 const decAge = (id: string) => S.done['dec_' + id];

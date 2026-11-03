@@ -10,31 +10,31 @@
    "money": 491786
   },
   "8919": {
-   "h": "f06f67896824f901",
+   "h": "6e8892c2e000c3ac",
    "name": "李君浩",
    "born": "GX",
-   "age": 84,
-   "cause": "cancer",
-   "edu": 6,
-   "money": 332629
-  },
-  "16838": {
-   "h": "734293e87a9c03a8",
-   "name": "李家豪",
-   "born": "GZ",
-   "age": 68,
+   "age": 80,
    "cause": "heart",
    "edu": 6,
-   "money": 644757
+   "money": 107539
+  },
+  "16838": {
+   "h": "e26e0bc5c441be96",
+   "name": "李家豪",
+   "born": "GZ",
+   "age": 81,
+   "cause": "stroke",
+   "edu": 6,
+   "money": 1335716
   },
   "24757": {
-   "h": "68f193f5d277cbef",
+   "h": "33657effc62e5e78",
    "name": "赵浩然",
    "born": "HN",
-   "age": 93,
-   "cause": "stroke",
+   "age": 86,
+   "cause": "resp",
    "edu": 7,
-   "money": 206211
+   "money": 145552
   },
   "32676": {
    "h": "87b7a2d56d9dad75",
@@ -46,16 +46,16 @@
    "money": 233117
   },
   "40595": {
-   "h": "11b7bde6117009b6",
+   "h": "8b56947a20e946ba",
    "name": "王星语",
    "born": "YN",
-   "age": 95,
-   "cause": "kidney",
+   "age": 82,
+   "cause": "stroke",
    "edu": 4,
-   "money": 69752
+   "money": 1096
   },
   "48514": {
-   "h": "778e550c043114a8",
+   "h": "023b4bdf7fb41061",
    "name": "刘一宁",
    "born": "GD",
    "age": 35,
@@ -64,49 +64,49 @@
    "money": 240088
   },
   "56433": {
-   "h": "0c595d7abbf8ad03",
+   "h": "2f8398d4c456bebb",
    "name": "高欣然",
    "born": "GD",
-   "age": 49,
-   "cause": "cancer",
+   "age": 87,
+   "cause": "stroke",
    "edu": 6,
-   "money": 735825
+   "money": 482810
   },
   "64352": {
-   "h": "ce3b5b623f3a17e5",
+   "h": "8fffe92f307f852c",
    "name": "刘子航",
    "born": "AH",
-   "age": 80,
+   "age": 76,
    "cause": "cancer",
    "edu": 7,
-   "money": 2047369
+   "money": 1373060
   },
   "72271": {
-   "h": "dc86ca7f559884cb",
+   "h": "34609d1d4688ed16",
    "name": "周一涵",
    "born": "HA",
-   "age": 89,
-   "cause": "stroke",
+   "age": 79,
+   "cause": "other",
    "edu": 3,
-   "money": 0
+   "money": 24350
   },
   "80190": {
-   "h": "0aeb4a832eadc9bc",
+   "h": "507151d14747467a",
    "name": "陈若溪",
    "born": "GZ",
-   "age": 91,
-   "cause": "heart",
+   "age": 86,
+   "cause": "stroke",
    "edu": 6,
-   "money": 301255
+   "money": 63120
   },
   "88109": {
-   "h": "93f007cda900ed60",
+   "h": "0311c509d42764ed",
    "name": "杨梓铭",
    "born": "GD",
-   "age": 84,
+   "age": 83,
    "cause": "heart",
    "edu": 3,
-   "money": 479868
+   "money": 502794
   },
   "96028": {
    "h": "998c9f579d9cce91",
@@ -118,121 +118,121 @@
    "money": 0
   },
   "103947": {
-   "h": "8d8cf7dc959bd023",
+   "h": "a6bd985fea713f0b",
    "name": "刘铭泽",
    "born": "GD",
-   "age": 91,
-   "cause": "heart",
+   "age": 62,
+   "cause": "stroke",
    "edu": 6,
-   "money": 218712
+   "money": 138213
   },
   "111866": {
-   "h": "35ef391982c3fd4c",
+   "h": "39275d1f85d65237",
    "name": "高子航",
    "born": "NX",
-   "age": 88,
-   "cause": "dementia",
+   "age": 61,
+   "cause": "heart",
    "edu": 6,
-   "money": 611716
+   "money": 462065
   },
   "119785": {
-   "h": "18e30bfc3c3479b8",
+   "h": "62b15ba3aceeb1d9",
    "name": "黄芷涵",
    "born": "GZ",
-   "age": 91,
-   "cause": "resp",
+   "age": 77,
+   "cause": "cancer",
    "edu": 5,
-   "money": 1159381
+   "money": 1249972
   },
   "127704": {
-   "h": "822384e922357280",
+   "h": "77c94b236e935abb",
    "name": "张言川",
    "born": "AH",
-   "age": 74,
-   "cause": "stroke",
+   "age": 97,
+   "cause": "pneumonia",
    "edu": 5,
-   "money": 716472
+   "money": 701958
   },
   "135623": {
-   "h": "22ee81ca41badee7",
+   "h": "808018cdaa7fa20f",
    "name": "高萱",
    "born": "FJ",
-   "age": 97,
-   "cause": "dementia",
+   "age": 80,
+   "cause": "pneumonia",
    "edu": 2,
-   "money": 77901
+   "money": 5343
   },
   "143542": {
-   "h": "9cc958af2d6b8552",
+   "h": "77c08b3a587c14d3",
    "name": "张书恒",
    "born": "JS",
-   "age": 90,
-   "cause": "stroke",
+   "age": 76,
+   "cause": "cancer",
    "edu": 5,
-   "money": 0
+   "money": 705080
   },
   "151461": {
-   "h": "15cb8244512f6236",
+   "h": "370d0ef37872239b",
    "name": "杨苡安",
    "born": "AH",
-   "age": 94,
-   "cause": "dementia",
+   "age": 92,
+   "cause": "stroke",
    "edu": 5,
-   "money": 509598
+   "money": 512117
   },
   "159380": {
-   "h": "afffd74cdd4225ea",
+   "h": "32d93e931bee915d",
    "name": "陈泽川",
    "born": "HA",
-   "age": 93,
-   "cause": "stroke",
+   "age": 91,
+   "cause": "heart",
    "edu": 6,
-   "money": 370049
+   "money": 509233
   },
   "167299": {
-   "h": "573fd4ef9ff6a0e4",
+   "h": "b047139b48b0b953",
    "name": "吴宸睿",
    "born": "HL",
-   "age": 50,
-   "cause": "accident",
+   "age": 79,
+   "cause": "other",
    "edu": 2,
-   "money": 340060
+   "money": 94779
   },
   "175218": {
-   "h": "0d93749a91550888",
+   "h": "7561d7f513783f59",
    "name": "刘慕晴",
    "born": "HA",
-   "age": 90,
-   "cause": "kidney",
+   "age": 92,
+   "cause": "heart",
    "edu": 6,
-   "money": 30130
+   "money": 761
   },
   "183137": {
-   "h": "7aed4692f5ae8cdb",
+   "h": "a21389fb5932690a",
    "name": "郭宥辰",
    "born": "SC",
-   "age": 61,
-   "cause": "resp",
+   "age": 82,
+   "cause": "stroke",
    "edu": 7,
-   "money": 1137030
+   "money": 2004870
   },
   "191056": {
-   "h": "5ee228f44b66e308",
+   "h": "a84a3b6b0d22f5c2",
    "name": "周梓铭",
    "born": "ZJ",
-   "age": 82,
-   "cause": "resp",
+   "age": 56,
+   "cause": "kidney",
    "edu": 7,
-   "money": 2713638
+   "money": 3224829
   },
   "198975": {
-   "h": "dc4014a638aec792",
+   "h": "999d050ed321e73d",
    "name": "张梦琪",
    "born": "HA",
-   "age": 85,
-   "cause": "heart",
+   "age": 99,
+   "cause": "cancer",
    "edu": 7,
-   "money": 302658
+   "money": 1005003
   },
   "206894": {
    "h": "a25ec707e138dbb4",
@@ -244,58 +244,58 @@
    "money": 1408494
   },
   "214813": {
-   "h": "9d6f7ec8313f3e01",
+   "h": "5caf37e7869ba72d",
    "name": "何欣怡",
    "born": "SD",
-   "age": 95,
-   "cause": "dementia",
+   "age": 92,
+   "cause": "stroke",
    "edu": 4,
-   "money": 272815
+   "money": 341854
   },
   "222732": {
-   "h": "a5736566f65a4b4d",
+   "h": "7583f5bfae2a33ef",
    "name": "吴沐瑶",
    "born": "HE",
-   "age": 95,
+   "age": 76,
    "cause": "dementia",
    "edu": 6,
-   "money": 47087
+   "money": 1363
   },
   "230651": {
-   "h": "c7480ee56dfe3849",
+   "h": "3317f965dbcd9605",
    "name": "李知远",
    "born": "HA",
-   "age": 86,
-   "cause": "liver",
+   "age": 79,
+   "cause": "heart",
    "edu": 5,
-   "money": 1305732
+   "money": 272126
   },
   "238570": {
-   "h": "3f2c0f012acb147d",
+   "h": "a4e59681279c7ffb",
    "name": "邓远航",
    "born": "ZJ",
-   "age": 47,
-   "cause": "accident",
+   "age": 82,
+   "cause": "dementia",
    "edu": 7,
-   "money": 44196
+   "money": 314292
   },
   "246489": {
-   "h": "e4eee05131b78ed2",
+   "h": "a3f6edac8f07715f",
    "name": "王诗晴",
    "born": "GD",
-   "age": 81,
-   "cause": "dementia",
+   "age": 86,
+   "cause": "heart",
    "edu": 6,
-   "money": 96628
+   "money": 371155
   },
   "254408": {
-   "h": "4558fbdd2c2ef978",
+   "h": "d28d48d4fc17a6ad",
    "name": "韩若凡",
    "born": "HE",
-   "age": 94,
+   "age": 90,
    "cause": "other",
    "edu": 7,
-   "money": 2829772
+   "money": 1399089
   },
   "262327": {
    "h": "01d85f98a8187286",
@@ -307,13 +307,13 @@
    "money": 4527
   },
   "270246": {
-   "h": "64071409061f198c",
+   "h": "7212eefe6b097edc",
    "name": "王静姝",
    "born": "YN",
-   "age": 75,
-   "cause": "pneumonia",
+   "age": 93,
+   "cause": "dementia",
    "edu": 5,
-   "money": 122431
+   "money": 1427687
   },
   "278165": {
    "h": "2b5da0e99941d5da",
@@ -325,22 +325,22 @@
    "money": 320325
   },
   "286084": {
-   "h": "8fdd73995c72a7fd",
+   "h": "a6789af105f71e85",
    "name": "何锦程",
    "born": "JS",
-   "age": 85,
-   "cause": "other",
+   "age": 96,
+   "cause": "heart",
    "edu": 5,
-   "money": 253570
+   "money": 445808
   },
   "294003": {
-   "h": "22c6094df372c1ba",
+   "h": "7b651357a59fcd47",
    "name": "许思彤",
    "born": "CQ",
-   "age": 95,
-   "cause": "cancer",
+   "age": 86,
+   "cause": "heart",
    "edu": 3,
-   "money": 4190
+   "money": 243373
   },
   "301922": {
    "h": "62454924b4de8043",
@@ -352,112 +352,112 @@
    "money": 900717
   },
   "309841": {
-   "h": "a9b7a1aec394734e",
+   "h": "58f6755d92cf02ab",
    "name": "王梓铭",
    "born": "GD",
-   "age": 93,
-   "cause": "resp",
+   "age": 91,
+   "cause": "heart",
    "edu": 6,
-   "money": 152284
+   "money": 164270
   },
   "317760": {
-   "h": "2e582ec8ad98e079",
+   "h": "6a1d69a19a01e62d",
    "name": "王明朗",
    "born": "HN",
-   "age": 78,
-   "cause": "suicide",
+   "age": 89,
+   "cause": "heart",
    "edu": 6,
-   "money": 2011356
+   "money": 1848044
   },
   "325679": {
-   "h": "60bfd6efa55755fc",
+   "h": "a6d6254b7b9f1003",
    "name": "孙星河",
    "born": "HA",
-   "age": 75,
-   "cause": "kidney",
+   "age": 78,
+   "cause": "cancer",
    "edu": 5,
-   "money": 86604
+   "money": 172597
   },
   "333598": {
-   "h": "02fc439bd6f1bb02",
+   "h": "973335d6a4d8b541",
    "name": "林知意",
    "born": "HE",
-   "age": 87,
+   "age": 69,
    "cause": "cancer",
    "edu": 5,
-   "money": 28960
+   "money": 2294
   },
   "341517": {
-   "h": "3bf53f01041f692a",
+   "h": "ee4d686e4b9363a2",
    "name": "吴嘉佑",
    "born": "CQ",
-   "age": 80,
-   "cause": "resp",
+   "age": 51,
+   "cause": "diabetes",
    "edu": 5,
-   "money": 33589
+   "money": 212091
   },
   "349436": {
-   "h": "597f7716f037e69a",
+   "h": "230920a981880e08",
    "name": "边巴",
    "born": "XZ",
-   "age": 89,
-   "cause": "dementia",
+   "age": 74,
+   "cause": "stroke",
    "edu": 6,
-   "money": 748709
+   "money": 1214359
   },
   "357355": {
-   "h": "16adf4988b9839b8",
+   "h": "ca54e90d5c1a7ca0",
    "name": "周锦川",
    "born": "HI",
-   "age": 61,
-   "cause": "cancer",
+   "age": 92,
+   "cause": "stroke",
    "edu": 7,
-   "money": 917438
+   "money": 1852845
   },
   "365274": {
-   "h": "eba42ad08941548f",
+   "h": "ee0d215229292040",
    "name": "赵雨萱",
    "born": "GS",
-   "age": 92,
-   "cause": "dementia",
+   "age": 86,
+   "cause": "heart",
    "edu": 5,
-   "money": 45133
+   "money": 56129
   },
   "373193": {
-   "h": "e1aa472ed47792fe",
+   "h": "7f4b1f2138631f9d",
    "name": "陈若彤",
    "born": "GS",
-   "age": 89,
+   "age": 86,
    "cause": "cancer",
    "edu": 7,
-   "money": 1831397
+   "money": 2502670
   },
   "381112": {
-   "h": "5502cdf487cf2404",
+   "h": "1edb7d28b93907bc",
    "name": "刘语嫣",
    "born": "GD",
-   "age": 95,
-   "cause": "cancer",
+   "age": 99,
+   "cause": "other",
    "edu": 7,
-   "money": 186430
+   "money": 157201
   },
   "389031": {
-   "h": "c0d87d8f3dc617fe",
+   "h": "64bad7d3a67ae32e",
    "name": "黄承泽",
    "born": "CQ",
-   "age": 87,
-   "cause": "stroke",
+   "age": 75,
+   "cause": "cancer",
    "edu": 6,
-   "money": 486445
+   "money": 968853
   },
   "396950": {
-   "h": "7df8d01efc4e2ac1",
+   "h": "a2b9420eb50c7908",
    "name": "刘可馨",
    "born": "GZ",
-   "age": 84,
-   "cause": "stroke",
+   "age": 86,
+   "cause": "dementia",
    "edu": 7,
-   "money": 1459882
+   "money": 1167421
   },
   "404869": {
    "h": "6feea6070a97da13",
@@ -469,169 +469,169 @@
    "money": 170546
   },
   "412788": {
-   "h": "eb04aa3600f9ccd9",
+   "h": "68344a7d8503ffac",
    "name": "陈苡安",
    "born": "FJ",
-   "age": 72,
-   "cause": "other",
-   "edu": 4,
-   "money": 31918
-  },
-  "420707": {
-   "h": "856228179499a722",
-   "name": "王萱",
-   "born": "SC",
-   "age": 82,
-   "cause": "dementia",
-   "edu": 6,
-   "money": 306594
-  },
-  "428626": {
-   "h": "9504068195f7df2e",
-   "name": "谢云帆",
-   "born": "SD",
-   "age": 90,
-   "cause": "heart",
-   "edu": 5,
-   "money": 635600
-  },
-  "436545": {
-   "h": "2befa3f976bef2cd",
-   "name": "马南乔",
-   "born": "HA",
-   "age": 82,
-   "cause": "other",
-   "edu": 4,
-   "money": 39374
-  },
-  "444464": {
-   "h": "a164edbccef1a78d",
-   "name": "李晨汐",
-   "born": "HB",
-   "age": 90,
-   "cause": "dementia",
-   "edu": 5,
-   "money": 1328
-  },
-  "452383": {
-   "h": "3fb2912b108d5212",
-   "name": "林辰逸",
-   "born": "ZJ",
-   "age": 75,
-   "cause": "cancer",
-   "edu": 6,
-   "money": 1807217
-  },
-  "460302": {
-   "h": "5b53abdb241738d2",
-   "name": "李安禾",
-   "born": "SC",
    "age": 86,
    "cause": "heart",
+   "edu": 4,
+   "money": 339365
+  },
+  "420707": {
+   "h": "976a82d17c618631",
+   "name": "王萱",
+   "born": "SC",
+   "age": 80,
+   "cause": "dementia",
+   "edu": 6,
+   "money": 77647
+  },
+  "428626": {
+   "h": "a37f4ce725ddd114",
+   "name": "谢云帆",
+   "born": "SD",
+   "age": 75,
+   "cause": "cancer",
+   "edu": 5,
+   "money": 110117
+  },
+  "436545": {
+   "h": "e06ec77172e3e81c",
+   "name": "马南乔",
+   "born": "HA",
+   "age": 92,
+   "cause": "heart",
+   "edu": 4,
+   "money": 153258
+  },
+  "444464": {
+   "h": "31c25fa14f635d1d",
+   "name": "李晨汐",
+   "born": "HB",
+   "age": 71,
+   "cause": "cancer",
+   "edu": 5,
+   "money": 320646
+  },
+  "452383": {
+   "h": "f622c1eaf0697bd7",
+   "name": "林辰逸",
+   "born": "ZJ",
+   "age": 66,
+   "cause": "cancer",
+   "edu": 6,
+   "money": 2014531
+  },
+  "460302": {
+   "h": "3f295510a851d050",
+   "name": "李安禾",
+   "born": "SC",
+   "age": 80,
+   "cause": "pneumonia",
    "edu": 3,
-   "money": 179596
+   "money": 244773
   },
   "468221": {
-   "h": "8d4c31acc6fb9a28",
+   "h": "e9c7c31a1d106c4b",
    "name": "张安然",
    "born": "HL",
-   "age": 56,
-   "cause": "stroke",
+   "age": 86,
+   "cause": "cancer",
    "edu": 4,
-   "money": 2036737
+   "money": 1513866
   },
   "476140": {
-   "h": "e274f8d44e562bd2",
+   "h": "435091339acc9de0",
    "name": "李嘉禾",
    "born": "HL",
-   "age": 44,
-   "cause": "stroke",
+   "age": 56,
+   "cause": "other",
    "edu": 2,
-   "money": 91389
+   "money": 233107
   },
   "484059": {
-   "h": "5a22f22a37d812da",
+   "h": "a09ced0593c40588",
    "name": "高星冉",
    "born": "SN",
    "age": 67,
    "cause": "kidney",
    "edu": 4,
-   "money": 1917926
+   "money": 1861875
   },
   "491978": {
-   "h": "a132d2a2e9b16c3a",
+   "h": "6bd70633ee2c0145",
    "name": "杨欣然",
    "born": "YN",
-   "age": 75,
-   "cause": "cancer",
-   "edu": 5,
-   "money": 5427
-  },
-  "499897": {
-   "h": "025bb16265fea820",
-   "name": "朱清欢",
-   "born": "HA",
-   "age": 73,
-   "cause": "accident",
-   "edu": 4,
-   "money": 274584
-  },
-  "507816": {
-   "h": "191ab3e5609b4546",
-   "name": "王舒窈",
-   "born": "HB",
-   "age": 76,
-   "cause": "cancer",
-   "edu": 4,
-   "money": 1143318
-  },
-  "515735": {
-   "h": "86c0b6c8cce7b3c6",
-   "name": "高承宇",
-   "born": "CQ",
-   "age": 90,
-   "cause": "other",
-   "edu": 6,
-   "money": 401272
-  },
-  "523654": {
-   "h": "29e37bee7be79147",
-   "name": "哈斯",
-   "born": "NM",
-   "age": 69,
+   "age": 89,
    "cause": "stroke",
    "edu": 5,
-   "money": 646680
+   "money": 42302
   },
-  "531573": {
-   "h": "45482b861460194e",
-   "name": "李言川",
+  "499897": {
+   "h": "9b642cb294c46096",
+   "name": "朱清欢",
+   "born": "HA",
+   "age": 85,
+   "cause": "stroke",
+   "edu": 4,
+   "money": 271264
+  },
+  "507816": {
+   "h": "9f9c9b45302848cc",
+   "name": "王舒窈",
+   "born": "HB",
+   "age": 80,
+   "cause": "cancer",
+   "edu": 4,
+   "money": 1328144
+  },
+  "515735": {
+   "h": "3ed16f4e4d426fa2",
+   "name": "高承宇",
    "born": "CQ",
-   "age": 93,
-   "cause": "dementia",
-   "edu": 5,
-   "money": 1000313
-  },
-  "539492": {
-   "h": "8c63785b7561812a",
-   "name": "李天佑",
-   "born": "GZ",
-   "age": 47,
-   "cause": "other",
-   "edu": 5,
-   "money": 295818
-  },
-  "547411": {
-   "h": "0a1b71797ee2e96f",
-   "name": "陈南栀",
-   "born": "ZJ",
-   "age": 83,
+   "age": 85,
    "cause": "heart",
    "edu": 6,
-   "money": 143479
+   "money": 342865
+  },
+  "523654": {
+   "h": "d5420ead1b344e83",
+   "name": "哈斯",
+   "born": "NM",
+   "age": 70,
+   "cause": "stroke",
+   "edu": 5,
+   "money": 457362
+  },
+  "531573": {
+   "h": "43e59cc0b4fbfe43",
+   "name": "李言川",
+   "born": "CQ",
+   "age": 90,
+   "cause": "traffic",
+   "edu": 5,
+   "money": 508833
+  },
+  "539492": {
+   "h": "67a83645f3c38d3a",
+   "name": "李天佑",
+   "born": "GZ",
+   "age": 87,
+   "cause": "dementia",
+   "edu": 5,
+   "money": 109168
+  },
+  "547411": {
+   "h": "0ffda6047ffbda9e",
+   "name": "陈南栀",
+   "born": "ZJ",
+   "age": 77,
+   "cause": "heart",
+   "edu": 6,
+   "money": 87036
   },
   "555330": {
-   "h": "9b105c49cbaf7806",
+   "h": "37e35b6ac36eb84c",
    "name": "梁沐辰",
    "born": "HN",
    "age": 77,
@@ -640,94 +640,94 @@
    "money": 165756
   },
   "563249": {
-   "h": "c73f9c919bddf60b",
+   "h": "919f9d2a22ef60b9",
    "name": "刘明玥",
    "born": "HA",
-   "age": 84,
-   "cause": "liver",
+   "age": 96,
+   "cause": "other",
    "edu": 5,
-   "money": 285599
+   "money": 569250
   },
   "571168": {
-   "h": "3a971a3b9388a7a7",
+   "h": "89f47dff7718b6f3",
    "name": "王言川",
    "born": "JS",
-   "age": 82,
+   "age": 83,
    "cause": "heart",
    "edu": 6,
-   "money": 1782024
+   "money": 2125577
   },
   "579087": {
-   "h": "74308a8f969e05da",
+   "h": "ee9195a94bf533c3",
    "name": "郭若彤",
    "born": "GX",
-   "age": 94,
-   "cause": "heart",
+   "age": 79,
+   "cause": "stroke",
    "edu": 6,
-   "money": 1789560
+   "money": 1766541
   },
   "587006": {
-   "h": "38f10f9c8422ab5a",
+   "h": "93c88084a492a174",
    "name": "李一川",
    "born": "NX",
-   "age": 86,
-   "cause": "heart",
+   "age": 74,
+   "cause": "dementia",
    "edu": 5,
-   "money": 672162
+   "money": 525992
   },
   "594925": {
-   "h": "5993241432482f50",
+   "h": "a1727aae88d97b7f",
    "name": "李昊然",
    "born": "HA",
    "age": 76,
-   "cause": "suicide",
+   "cause": "stroke",
    "edu": 5,
-   "money": 140525
+   "money": 235385
   },
   "602844": {
-   "h": "ed0e2eab372efeeb",
+   "h": "5a149683223a1bc1",
    "name": "王嘉禾",
    "born": "GZ",
-   "age": 79,
-   "cause": "cancer",
-   "edu": 6,
-   "money": 893795
-  },
-  "610763": {
-   "h": "51c300f0e5d5a805",
-   "name": "李妍",
-   "born": "SD",
-   "age": 89,
-   "cause": "dementia",
-   "edu": 5,
-   "money": 902792
-  },
-  "618682": {
-   "h": "8b4bec1231927db5",
-   "name": "孙梦琪",
-   "born": "GX",
-   "age": 86,
-   "cause": "kidney",
-   "edu": 6,
-   "money": 2805824
-  },
-  "626601": {
-   "h": "1971134e5dc1da8f",
-   "name": "王景琛",
-   "born": "JS",
-   "age": 90,
-   "cause": "stroke",
-   "edu": 6,
-   "money": 375704
-  },
-  "634520": {
-   "h": "f5573679704242bb",
-   "name": "刘思源",
-   "born": "YN",
    "age": 87,
    "cause": "dementia",
    "edu": 6,
-   "money": 18504417
+   "money": 1186950
+  },
+  "610763": {
+   "h": "eef081acfc6bd284",
+   "name": "李妍",
+   "born": "SD",
+   "age": 92,
+   "cause": "cancer",
+   "edu": 5,
+   "money": 1247912
+  },
+  "618682": {
+   "h": "e670ace7dc30ff51",
+   "name": "孙梦琪",
+   "born": "GX",
+   "age": 58,
+   "cause": "cancer",
+   "edu": 6,
+   "money": 3629080
+  },
+  "626601": {
+   "h": "c38bf48de0dfb217",
+   "name": "王景琛",
+   "born": "JS",
+   "age": 80,
+   "cause": "cancer",
+   "edu": 6,
+   "money": 565697
+  },
+  "634520": {
+   "h": "ae8a95a146d5cccc",
+   "name": "刘思源",
+   "born": "YN",
+   "age": 81,
+   "cause": "cancer",
+   "edu": 6,
+   "money": 15186328
   },
   "642439": {
    "h": "82b5cccd2f54e9c9",
@@ -748,142 +748,142 @@
    "money": 3465740
   },
   "658277": {
-   "h": "8bc1630543411219",
+   "h": "e0c76f7e91147ffd",
    "name": "刘修远",
    "born": "GD",
-   "age": 77,
-   "cause": "resp",
+   "age": 83,
+   "cause": "stroke",
    "edu": 6,
-   "money": 2986095
+   "money": 5151388
   },
   "666196": {
-   "h": "f650b9aa7ff9cbd6",
+   "h": "9fe6bf762d2ac10a",
    "name": "吴清妍",
    "born": "HN",
-   "age": 76,
-   "cause": "kidney",
+   "age": 92,
+   "cause": "heart",
    "edu": 6,
-   "money": 1112451
+   "money": 77974
   },
   "674115": {
-   "h": "a4665ab91f9bca82",
+   "h": "04df40db4f8fe242",
    "name": "周浩宇",
    "born": "SN",
-   "age": 60,
-   "cause": "cancer",
+   "age": 95,
+   "cause": "kidney",
    "edu": 4,
-   "money": 831413
+   "money": 645199
   },
   "682034": {
-   "h": "464ed4e48fd129f2",
+   "h": "4c6cf92ca5a01524",
    "name": "王煜宸",
    "born": "ZJ",
-   "age": 81,
-   "cause": "other",
+   "age": 48,
+   "cause": "heart",
    "edu": 3,
-   "money": 886552
+   "money": 292222
   },
   "689953": {
-   "h": "d5d226a0188e7144",
+   "h": "df6b44a84cf9e5a5",
    "name": "陈星宇",
    "born": "XJ",
-   "age": 46,
-   "cause": "heart",
+   "age": 83,
+   "cause": "pneumonia",
    "edu": 6,
-   "money": 416809
+   "money": 904991
   },
   "697872": {
-   "h": "d00ef996b02bc8d6",
+   "h": "f6b66c0c555c8cca",
    "name": "张亦舟",
    "born": "SN",
-   "age": 87,
+   "age": 80,
    "cause": "stroke",
    "edu": 7,
-   "money": 2397390
+   "money": 2767082
   },
   "705791": {
-   "h": "d2ea811de6d38e3e",
+   "h": "e34cd08e56a4bf34",
    "name": "陈亦辰",
    "born": "JX",
-   "age": 80,
+   "age": 88,
    "cause": "dementia",
    "edu": 5,
-   "money": 141402
+   "money": 239281
   },
   "713710": {
-   "h": "c0e3090b0a989341",
+   "h": "a2025f4b7ade5a75",
    "name": "李悦宁",
    "born": "SC",
-   "age": 68,
-   "cause": "cancer",
+   "age": 92,
+   "cause": "heart",
    "edu": 2,
-   "money": 406823
+   "money": 152782
   },
   "721629": {
-   "h": "c4a57e8f7fb7bd29",
+   "h": "656ac58faa2e6b44",
    "name": "王君泽",
    "born": "GD",
-   "age": 64,
+   "age": 92,
    "cause": "heart",
    "edu": 6,
-   "money": 730634
+   "money": 729625
   },
   "729548": {
-   "h": "3013f210c279ac7f",
+   "h": "0c46b404b34d1781",
    "name": "杨艺萱",
    "born": "GD",
-   "age": 88,
-   "cause": "kidney",
+   "age": 58,
+   "cause": "drown",
    "edu": 2,
-   "money": 0
+   "money": 278393
   },
   "737467": {
-   "h": "9f23f604a51b99a0",
+   "h": "40ca5af93f3598b9",
    "name": "刘梓汐",
    "born": "SD",
-   "age": 85,
+   "age": 92,
    "cause": "resp",
    "edu": 5,
-   "money": 1165498
+   "money": 680100
   },
   "745386": {
-   "h": "3e2a43f62ab0d0a0",
+   "h": "336dd774d255a6c8",
    "name": "黄辰逸",
    "born": "NM",
-   "age": 93,
-   "cause": "stroke",
+   "age": 67,
+   "cause": "cancer",
    "edu": 5,
-   "money": 609103
+   "money": 503820
   },
   "753305": {
-   "h": "0b0f16dd63bac608",
+   "h": "86c48fbb32066480",
    "name": "李梓宸",
    "born": "SD",
-   "age": 91,
-   "cause": "stroke",
+   "age": 84,
+   "cause": "cancer",
    "edu": 5,
-   "money": 751119
+   "money": 558852
   },
   "761224": {
-   "h": "94f6e133e8ba41c7",
+   "h": "4d8ffbb52841e64f",
    "name": "王佳音",
    "born": "HN",
-   "age": 62,
+   "age": 79,
    "cause": "cancer",
    "edu": 4,
-   "money": 946425
+   "money": 478828
   },
   "769143": {
-   "h": "53730c30193ffe6b",
+   "h": "a2c07e69d62e309e",
    "name": "王雨涵",
    "born": "JX",
-   "age": 98,
-   "cause": "resp",
+   "age": 92,
+   "cause": "kidney",
    "edu": 5,
-   "money": 509067
+   "money": 62333
   },
   "777062": {
-   "h": "c94f21c473301602",
+   "h": "f2b162091bbba0a6",
    "name": "王子谦",
    "born": "SN",
    "age": 44,
@@ -892,34 +892,34 @@
    "money": 90633
   },
   "784981": {
-   "h": "959084d54e36b115",
+   "h": "d0eacddfa39a66c1",
    "name": "马安琪",
    "born": "SN",
-   "age": 59,
-   "cause": "cancer",
+   "age": 93,
+   "cause": "heart",
    "edu": 4,
-   "money": 1163
+   "money": 377
   },
   "792900": {
-   "h": "0d36e08064257a56",
+   "h": "1fc85d39a29a8757",
    "name": "王一然",
    "born": "GX",
-   "age": 100,
-   "cause": "other",
+   "age": 103,
+   "cause": "stroke",
    "edu": 5,
-   "money": 89854
+   "money": 382255
   },
   "800819": {
-   "h": "08fe73dcc3d0b123",
+   "h": "8a01369656a653c3",
    "name": "刘安然",
    "born": "SD",
-   "age": 70,
-   "cause": "traffic",
+   "age": 95,
+   "cause": "other",
    "edu": 5,
-   "money": 4439566
+   "money": 2394377
   },
   "808738": {
-   "h": "588489f449d501be",
+   "h": "0358f818e1335ce6",
    "name": "冯希",
    "born": "FJ",
    "age": 75,
@@ -928,49 +928,49 @@
    "money": 718301
   },
   "816657": {
-   "h": "c81316ceb441183d",
+   "h": "abbc86d6033ba37b",
    "name": "陈锦川",
    "born": "HN",
-   "age": 75,
-   "cause": "liver",
+   "age": 78,
+   "cause": "stroke",
    "edu": 4,
-   "money": 65390
+   "money": 446000
   },
   "824576": {
-   "h": "dca79b3f1ec8034d",
+   "h": "81eca24cdd123095",
    "name": "陈宥辰",
    "born": "HN",
-   "age": 90,
+   "age": 89,
    "cause": "stroke",
    "edu": 4,
    "money": 872
   },
   "832495": {
-   "h": "c8c6dd63fc53ac2c",
+   "h": "4c4e9a9894d629f9",
    "name": "王思妤",
    "born": "SD",
-   "age": 87,
-   "cause": "accident",
+   "age": 75,
+   "cause": "cancer",
    "edu": 5,
-   "money": 1408085
+   "money": 1211
   },
   "840414": {
-   "h": "bc716ba456df4f2a",
+   "h": "c300ff50cba767a6",
    "name": "高一涵",
    "born": "GD",
-   "age": 74,
+   "age": 83,
    "cause": "dementia",
    "edu": 5,
-   "money": 159783
+   "money": 1630
   },
   "848333": {
-   "h": "a2622dff8e0d2a49",
+   "h": "10692e34085bda76",
    "name": "王星辰",
    "born": "HA",
-   "age": 96,
-   "cause": "dementia",
+   "age": 92,
+   "cause": "heart",
    "edu": 6,
-   "money": 4434677
+   "money": 5816937
   },
   "856252": {
    "h": "e704571bde846454",
@@ -1000,67 +1000,67 @@
    "money": 877391
   },
   "880009": {
-   "h": "8c01846557563a5f",
+   "h": "9cfe304c34d29cfe",
    "name": "冯安禾",
    "born": "JX",
    "age": 88,
-   "cause": "heart",
+   "cause": "stroke",
    "edu": 6,
-   "money": 191900
+   "money": 519616
   },
   "887928": {
-   "h": "64193bf4a5bd382d",
+   "h": "6acc3a3965cd2d06",
    "name": "张欣怡",
    "born": "SD",
-   "age": 84,
-   "cause": "heart",
+   "age": 89,
+   "cause": "dementia",
    "edu": 6,
-   "money": 741035
+   "money": 1286661
   },
   "895847": {
-   "h": "db8fd0cfdc2a42b3",
+   "h": "3e5502c42455fb29",
    "name": "努尔艾力·买合木提",
    "born": "XJ",
-   "age": 73,
+   "age": 68,
    "cause": "cancer",
    "edu": 7,
-   "money": 1647320
+   "money": 2018513
   },
   "903766": {
-   "h": "c1067c8235d1a64a",
+   "h": "5a6c3bc317ff7e03",
    "name": "陈予川",
    "born": "HE",
-   "age": 92,
-   "cause": "stroke",
+   "age": 94,
+   "cause": "dementia",
    "edu": 7,
-   "money": 1737612
+   "money": 1691149
   },
   "911685": {
-   "h": "8b4b052dbfc5f3cc",
+   "h": "f99a131614d15dab",
    "name": "李芷涵",
    "born": "SN",
-   "age": 77,
-   "cause": "liver",
+   "age": 73,
+   "cause": "heart",
    "edu": 6,
-   "money": 743665
+   "money": 828236
   },
   "919604": {
-   "h": "4d37ac0e7e300ddf",
+   "h": "1aa1d90bb731399a",
    "name": "孙铭轩",
    "born": "SD",
-   "age": 58,
-   "cause": "stroke",
+   "age": 88,
+   "cause": "heart",
    "edu": 5,
-   "money": 524008
+   "money": 1420512
   },
   "927523": {
-   "h": "0917242c224780da",
+   "h": "2006f6568b3b5b96",
    "name": "周佑安",
    "born": "HE",
-   "age": 97,
-   "cause": "resp",
+   "age": 88,
+   "cause": "liver",
    "edu": 4,
-   "money": 174880
+   "money": 67577
   },
   "935442": {
    "h": "d597b3f4fb2abd0c",
@@ -1072,7 +1072,7 @@
    "money": 3783
   },
   "943361": {
-   "h": "64df3e7bfc78ce93",
+   "h": "1a88a1649fccb8b5",
    "name": "黄牧之",
    "born": "SD",
    "age": 34,
@@ -1081,13 +1081,13 @@
    "money": 152693
   },
   "951280": {
-   "h": "07ec3de1aee0a5e3",
+   "h": "b953e74cad5572e4",
    "name": "阿卜杜拉·吐尔逊",
    "born": "XJ",
-   "age": 71,
-   "cause": "heart",
+   "age": 89,
+   "cause": "diabetes",
    "edu": 5,
-   "money": 444034
+   "money": 173132
   },
   "959199": {
    "h": "91f1d460f4ecf5d7",
@@ -1099,58 +1099,58 @@
    "money": 359958
   },
   "967118": {
-   "h": "e4898f0357d1c2d2",
+   "h": "cd8b6f58c12c8064",
    "name": "林若曦",
    "born": "FJ",
-   "age": 88,
-   "cause": "resp",
+   "age": 77,
+   "cause": "leukemia",
    "edu": 7,
-   "money": 929967
+   "money": 1301171
   },
   "975037": {
-   "h": "cbe01af98af758b0",
+   "h": "ce3d2638c73556c3",
    "name": "徐祈年",
    "born": "BJ",
-   "age": 87,
+   "age": 83,
    "cause": "stroke",
    "edu": 6,
-   "money": 4713341
+   "money": 5364121
   },
   "982956": {
-   "h": "792ab47ffe8acab5",
+   "h": "bd0405fea8ba5fe0",
    "name": "陈恩熙",
    "born": "LN",
-   "age": 79,
-   "cause": "stroke",
+   "age": 85,
+   "cause": "dementia",
    "edu": 6,
-   "money": 375274
+   "money": 371936
   },
   "990875": {
-   "h": "4623dcdbda72f213",
+   "h": "f569f6d395e51fe1",
    "name": "张芷涵",
    "born": "SX",
-   "age": 74,
+   "age": 90,
    "cause": "resp",
    "edu": 6,
-   "money": 1042650
+   "money": 1745114
   },
   "998794": {
-   "h": "d86528e6d3f43de3",
+   "h": "1f025f07d9dc961d",
    "name": "张静姝",
    "born": "ZJ",
-   "age": 97,
+   "age": 90,
    "cause": "resp",
    "edu": 6,
-   "money": 1795
+   "money": 393389
   },
   "1006713": {
-   "h": "1d93d02969b28a7d",
+   "h": "fd3895f11ab91abb",
    "name": "谢欣然",
    "born": "FJ",
-   "age": 93,
-   "cause": "heart",
+   "age": 87,
+   "cause": "dementia",
    "edu": 6,
-   "money": 34466
+   "money": 133148
   },
   "1014632": {
    "h": "df0e4b0a9dd16771",
@@ -1162,13 +1162,13 @@
    "money": 167180
   },
   "1022551": {
-   "h": "366ff67134274a7e",
+   "h": "4484f6c27649aa3a",
    "name": "杨雨桐",
    "born": "SD",
-   "age": 83,
-   "cause": "heart",
+   "age": 85,
+   "cause": "stroke",
    "edu": 2,
-   "money": 241821
+   "money": 2791
   },
   "1030470": {
    "h": "4099f04c18dd2eb4",
@@ -1189,34 +1189,34 @@
    "money": 1846629
   },
   "1046308": {
-   "h": "ae9490c90dee8af6",
+   "h": "b99b0af2ac5c2d67",
    "name": "朱悦然",
    "born": "AH",
-   "age": 95,
-   "cause": "dementia",
+   "age": 89,
+   "cause": "heart",
    "edu": 3,
-   "money": 424577
+   "money": 961
   },
   "1054227": {
-   "h": "5c8b1121453adc75",
+   "h": "a17d79ad43dc5520",
    "name": "王宥谦",
    "born": "GZ",
-   "age": 44,
+   "age": 76,
    "cause": "heart",
    "edu": 2,
-   "money": 105556
+   "money": 1381
   },
   "1062146": {
-   "h": "0126fcb861a08cb9",
+   "h": "f415a5b2107442e1",
    "name": "郭南乔",
    "born": "HN",
-   "age": 86,
-   "cause": "dementia",
+   "age": 75,
+   "cause": "other",
    "edu": 6,
-   "money": 2767018
+   "money": 1735541
   },
   "1070065": {
-   "h": "46eab0d1fa5f36f2",
+   "h": "8f37fa630cba18a5",
    "name": "张初夏",
    "born": "XJ",
    "age": 39,
@@ -1234,49 +1234,49 @@
    "money": 3014445
   },
   "1085903": {
-   "h": "37927152aa4590e1",
+   "h": "9fd1c2b06ba99de8",
    "name": "吴语诺",
    "born": "SC",
-   "age": 54,
-   "cause": "traffic",
+   "age": 87,
+   "cause": "heart",
    "edu": 5,
-   "money": 57942
+   "money": 165209
   },
   "1093822": {
-   "h": "7ce39e25aaca8a13",
+   "h": "f98589a1428fd543",
    "name": "吴云舟",
    "born": "HN",
-   "age": 76,
-   "cause": "heart",
+   "age": 85,
+   "cause": "stroke",
    "edu": 6,
-   "money": 234073
+   "money": 123937
   },
   "1101741": {
-   "h": "9ea9652fbf589702",
+   "h": "9a642628f140e7b9",
    "name": "罗舒窈",
    "born": "SH",
-   "age": 62,
+   "age": 60,
    "cause": "stroke",
    "edu": 4,
-   "money": 360174
+   "money": 855522
   },
   "1109660": {
-   "h": "b4de7c14664a49b3",
+   "h": "3ac556e9ce755162",
    "name": "刘雨萱",
    "born": "GD",
-   "age": 84,
-   "cause": "resp",
+   "age": 97,
+   "cause": "dementia",
    "edu": 6,
-   "money": 4423761
+   "money": 3155719
   },
   "1117579": {
-   "h": "759889d582c70127",
+   "h": "607359309050dcf8",
    "name": "李雅",
    "born": "GD",
-   "age": 84,
-   "cause": "heart",
+   "age": 95,
+   "cause": "other",
    "edu": 5,
-   "money": 3377208
+   "money": 2467518
   },
   "1125498": {
    "h": "cccdd8a585c42b8e",
@@ -1297,7 +1297,7 @@
    "money": 1173167
   },
   "1141336": {
-   "h": "49944dd942070fb0",
+   "h": "c2cd71c7d5d60f4b",
    "name": "郑沐晴",
    "born": "SN",
    "age": 34,
@@ -1306,31 +1306,31 @@
    "money": 302969
   },
   "1149255": {
-   "h": "8a31eac629ef5e58",
+   "h": "b5b44fd522d2b4ea",
    "name": "张凯瑞",
    "born": "QH",
-   "age": 90,
-   "cause": "kidney",
+   "age": 69,
+   "cause": "stroke",
    "edu": 5,
-   "money": 575425
+   "money": 307942
   },
   "1157174": {
-   "h": "c0b7fa40b324b439",
+   "h": "84febf6b6eaf1ad7",
    "name": "邓怀瑾",
    "born": "ZJ",
-   "age": 92,
-   "cause": "cancer",
-   "edu": 5,
-   "money": 378545
-  },
-  "1165093": {
-   "h": "4ce83193be1dd9f8",
-   "name": "刘宇轩",
-   "born": "HB",
-   "age": 88,
+   "age": 89,
    "cause": "heart",
    "edu": 5,
-   "money": 1753445
+   "money": 107742
+  },
+  "1165093": {
+   "h": "f326c11dc4eaad70",
+   "name": "刘宇轩",
+   "born": "HB",
+   "age": 91,
+   "cause": "dementia",
+   "edu": 5,
+   "money": 2261394
   },
   "1173012": {
    "h": "0b23108727d2ba43",
@@ -1342,76 +1342,76 @@
    "money": 0
   },
   "1180931": {
-   "h": "e0234ef9695a2f06",
+   "h": "593e1351106671bd",
    "name": "黄语嫣",
    "born": "ZJ",
-   "age": 74,
-   "cause": "resp",
+   "age": 93,
+   "cause": "heart",
    "edu": 5,
-   "money": 3271
+   "money": 2287
   },
   "1188850": {
-   "h": "305f4480aa653b60",
+   "h": "42772827ce92123b",
    "name": "林沐辰",
    "born": "SD",
-   "age": 75,
+   "age": 97,
    "cause": "stroke",
    "edu": 5,
-   "money": 2817584
+   "money": 1676575
   },
   "1196769": {
-   "h": "08b1fb8a9dce46ff",
+   "h": "01a6547d72f9ed27",
    "name": "旦增",
    "born": "QH",
-   "age": 80,
-   "cause": "diabetes",
+   "age": 61,
+   "cause": "liver",
    "edu": 6,
-   "money": 2473629
+   "money": 1937276
   },
   "1204688": {
-   "h": "6ff747498df61802",
+   "h": "f092b0c03904e2ee",
    "name": "冯文轩",
    "born": "SC",
-   "age": 70,
-   "cause": "cancer",
+   "age": 101,
+   "cause": "heart",
    "edu": 3,
-   "money": 718973
+   "money": 789247
   },
   "1212607": {
-   "h": "45b6e0c27d448c8b",
+   "h": "324d97bff19410b3",
    "name": "陈祁安",
    "born": "SD",
-   "age": 83,
-   "cause": "resp",
+   "age": 86,
+   "cause": "stroke",
    "edu": 4,
-   "money": 915901
+   "money": 584305
   },
   "1220526": {
-   "h": "0c65a9fbd6b73e1e",
+   "h": "8d4652ac6ab353f5",
    "name": "马锦轩",
    "born": "SC",
-   "age": 78,
-   "cause": "cancer",
+   "age": 67,
+   "cause": "heart",
    "edu": 7,
-   "money": 716968
+   "money": 746724
   },
   "1228445": {
-   "h": "96a65546baa49fb1",
+   "h": "f72f62c13c01f12d",
    "name": "王子豪",
    "born": "JL",
-   "age": 80,
-   "cause": "cancer",
+   "age": 88,
+   "cause": "stroke",
    "edu": 4,
-   "money": 1156061
+   "money": 843105
   },
   "1236364": {
-   "h": "d9dfbb4eec7a43fa",
+   "h": "b84ee782a64f167f",
    "name": "周芷若",
    "born": "GD",
-   "age": 75,
-   "cause": "traffic",
+   "age": 94,
+   "cause": "stroke",
    "edu": 7,
-   "money": 1935810
+   "money": 1652801
   },
   "1244283": {
    "h": "57ee5d4f6a5a40ae",
@@ -1432,49 +1432,49 @@
    "money": 212428
   },
   "1260121": {
-   "h": "9a4a76dcfcb4b518",
+   "h": "66398ca3a60ce8cf",
    "name": "周恩泽",
    "born": "GD",
    "age": 84,
-   "cause": "heart",
+   "cause": "cancer",
    "edu": 6,
-   "money": 779463
+   "money": 1067849
   },
   "1268040": {
-   "h": "a0673b6e2a5168d9",
+   "h": "4cf9e0c33fbccfcd",
    "name": "李静怡",
    "born": "SC",
-   "age": 92,
-   "cause": "resp",
+   "age": 99,
+   "cause": "dementia",
    "edu": 5,
-   "money": 60149
+   "money": 396216
   },
   "1275959": {
-   "h": "fe4c40521590b5da",
+   "h": "aa8e80dc574c8d10",
    "name": "唐静怡",
    "born": "HE",
-   "age": 85,
-   "cause": "heart",
+   "age": 81,
+   "cause": "dementia",
    "edu": 2,
-   "money": 2024700
+   "money": 1891
   },
   "1283878": {
-   "h": "d66d566e31318ffd",
+   "h": "1d61e5a6792b8e6f",
    "name": "黄浩辰",
    "born": "SD",
-   "age": 98,
+   "age": 67,
    "cause": "heart",
    "edu": 6,
-   "money": 4132554
+   "money": 3430205
   },
   "1291797": {
-   "h": "a25d32e6a84f5f04",
+   "h": "41ec974b5eaf9576",
    "name": "王子豪",
    "born": "AH",
-   "age": 87,
-   "cause": "other",
+   "age": 91,
+   "cause": "resp",
    "edu": 6,
-   "money": 149690
+   "money": 157344
   },
   "1299716": {
    "h": "61c7ca1fee31e162",
@@ -1486,58 +1486,58 @@
    "money": 44100
   },
   "1307635": {
-   "h": "f09456c35ac72863",
+   "h": "bf0142840eb7a9aa",
    "name": "孙星月",
    "born": "JX",
-   "age": 72,
-   "cause": "heart",
+   "age": 86,
+   "cause": "stroke",
    "edu": 6,
-   "money": 173857
+   "money": 42657
   },
   "1315554": {
-   "h": "bf0817b1fb37ea3a",
+   "h": "b5a70093b4022e7c",
    "name": "刘星冉",
    "born": "BJ",
-   "age": 99,
-   "cause": "dementia",
+   "age": 64,
+   "cause": "heart",
    "edu": 6,
-   "money": 12515684
+   "money": 4108334
   },
   "1323473": {
-   "h": "cb5bf44f2f8b74d0",
+   "h": "b20d1c9c70ab2e69",
    "name": "杨泽楷",
    "born": "HB",
-   "age": 89,
-   "cause": "accident",
+   "age": 51,
+   "cause": "heart",
    "edu": 4,
-   "money": 78899
+   "money": 225911
   },
   "1331392": {
-   "h": "7a3b84d0b435918f",
+   "h": "981ca56c69cb675e",
    "name": "何时安",
    "born": "ZJ",
-   "age": 89,
-   "cause": "heart",
+   "age": 82,
+   "cause": "dementia",
    "edu": 5,
-   "money": 141391
+   "money": 159143
   },
   "1339311": {
-   "h": "bfd582342c14fedf",
+   "h": "f973622573386014",
    "name": "谢清禾",
    "born": "GZ",
-   "age": 86,
+   "age": 97,
    "cause": "dementia",
    "edu": 4,
-   "money": 0
+   "money": 628667
   },
   "1347230": {
-   "h": "ea86c5ea6b90e011",
+   "h": "662cd45d0a0da246",
    "name": "李可欣",
    "born": "LN",
-   "age": 88,
-   "cause": "heart",
+   "age": 73,
+   "cause": "resp",
    "edu": 4,
-   "money": 478174
+   "money": 113170
   },
   "1355149": {
    "h": "3328b5d7628582c3",
@@ -1549,31 +1549,31 @@
    "money": 726281
   },
   "1363068": {
-   "h": "5e4f0a3f987b92e0",
+   "h": "20285e7d8fda9e73",
    "name": "李泽宇",
    "born": "GX",
-   "age": 73,
-   "cause": "stroke",
+   "age": 52,
+   "cause": "heart",
    "edu": 5,
-   "money": 766753
+   "money": 455157
   },
   "1370987": {
-   "h": "60d4d6c53c23d64e",
+   "h": "eaadfc3d083f3ed4",
    "name": "李宸宇",
    "born": "GZ",
-   "age": 68,
+   "age": 83,
    "cause": "heart",
    "edu": 7,
-   "money": 164346
+   "money": 552757
   },
   "1378906": {
-   "h": "15db698e2bbfb8ea",
+   "h": "ebfa6fbb3e90c14b",
    "name": "刘梓涵",
    "born": "GZ",
-   "age": 82,
-   "cause": "resp",
+   "age": 92,
+   "cause": "cancer",
    "edu": 7,
-   "money": 641399
+   "money": 597526
   },
   "1386825": {
    "h": "4bef5b0ca31345d5",
@@ -1594,85 +1594,85 @@
    "money": 939878
   },
   "1402663": {
-   "h": "9f3b6102346e8414",
+   "h": "5dde5a4e5f460156",
    "name": "张君泽",
    "born": "ZJ",
-   "age": 77,
-   "cause": "diabetes",
-   "edu": 5,
-   "money": 2109151
-  },
-  "1410582": {
-   "h": "6112f71f4ad43d82",
-   "name": "李雅",
-   "born": "JS",
-   "age": 87,
-   "cause": "cancer",
-   "edu": 5,
-   "money": 2897
-  },
-  "1418501": {
-   "h": "257f5be29cdf2378",
-   "name": "胡芷若",
-   "born": "SC",
-   "age": 85,
+   "age": 76,
    "cause": "stroke",
    "edu": 5,
-   "money": 1927660
+   "money": 663508
+  },
+  "1410582": {
+   "h": "695ba963f95bd6b9",
+   "name": "李雅",
+   "born": "JS",
+   "age": 90,
+   "cause": "stroke",
+   "edu": 5,
+   "money": 0
+  },
+  "1418501": {
+   "h": "55a335e29eccd4e4",
+   "name": "胡芷若",
+   "born": "SC",
+   "age": 97,
+   "cause": "resp",
+   "edu": 5,
+   "money": 1081572
   },
   "1426420": {
-   "h": "432c1d727c15ce0b",
+   "h": "a8ec0151193c4572",
    "name": "杨星月",
    "born": "HL",
-   "age": 78,
-   "cause": "accident",
+   "age": 100,
+   "cause": "resp",
    "edu": 5,
-   "money": 748961
+   "money": 489857
   },
   "1434339": {
-   "h": "a496c33d7121e92a",
+   "h": "2b88161261c336be",
    "name": "李知意",
    "born": "JS",
    "age": 78,
-   "cause": "cancer",
+   "cause": "stroke",
    "edu": 5,
-   "money": 877103
+   "money": 364483
   },
   "1442258": {
-   "h": "379bdb0a820bf146",
+   "h": "3b3dd89cc29e23d3",
    "name": "刘宇宸",
    "born": "LN",
-   "age": 71,
-   "cause": "cancer",
+   "age": 91,
+   "cause": "heart",
    "edu": 6,
-   "money": 571936
+   "money": 1342694
   },
   "1450177": {
-   "h": "c607a055883b274c",
+   "h": "b0d2807705f91200",
    "name": "刘诗涵",
    "born": "SD",
-   "age": 56,
-   "cause": "cancer",
+   "age": 95,
+   "cause": "stroke",
    "edu": 4,
-   "money": 524234
+   "money": 491231
   },
   "1458096": {
-   "h": "28b5d1529b073a15",
+   "h": "b2922b21741e3ce8",
    "name": "赵子谦",
    "born": "GD",
-   "age": 64,
+   "age": 70,
    "cause": "stroke",
    "edu": 6,
-   "money": 61590
+   "money": 4160
   },
   "1466015": {
-   "h": "a18ec21e98f2822a",
+   "h": "f75132c4bb555d52",
    "name": "刘瑞霖",
    "born": "JS",
-   "age": 92,
-   "cause": "stroke",
+   "age": 101,
+   "cause": "heart",
    "edu": 6,
-   "money": 2396
+   "money": 165863
   },
   "1473934": {
    "h": "5c95aaaaa16aca99",
@@ -1684,85 +1684,85 @@
    "money": 1101347
   },
   "1481853": {
-   "h": "60cc3078ef11084c",
+   "h": "e716c6e7212fcbe2",
    "name": "郭瑶",
    "born": "GZ",
-   "age": 91,
-   "cause": "resp",
+   "age": 81,
+   "cause": "pneumonia",
    "edu": 6,
-   "money": 272148
+   "money": 2696
   },
   "1489772": {
-   "h": "ff421c7e719a15a3",
+   "h": "67a81738c71a887b",
    "name": "王宇宸",
    "born": "FJ",
-   "age": 93,
-   "cause": "stroke",
+   "age": 64,
+   "cause": "heart",
    "edu": 5,
-   "money": 6934947
+   "money": 6310460
   },
   "1497691": {
-   "h": "4d75b032b46601d1",
+   "h": "aaafa5c968763210",
    "name": "艾尔肯·肉孜",
    "born": "XJ",
-   "age": 64,
-   "cause": "cancer",
+   "age": 89,
+   "cause": "heart",
    "edu": 4,
-   "money": 341133
+   "money": 38089
   },
   "1505610": {
-   "h": "7bf16b78f729b930",
+   "h": "85f3fa4b2863c47f",
    "name": "周欣妍",
    "born": "SD",
-   "age": 100,
-   "cause": "heart",
+   "age": 71,
+   "cause": "stroke",
    "edu": 3,
-   "money": 74959
+   "money": 65792
   },
   "1513529": {
-   "h": "14f7d647e04b263f",
+   "h": "1fb014edec97313a",
    "name": "谢思妤",
    "born": "HA",
    "age": 84,
-   "cause": "cancer",
+   "cause": "accident",
    "edu": 6,
-   "money": 69881
+   "money": 19248
   },
   "1521448": {
-   "h": "76b3d749ae71ff49",
+   "h": "8221314a390677cc",
    "name": "刘雅萱",
    "born": "GZ",
-   "age": 70,
-   "cause": "resp",
+   "age": 92,
+   "cause": "cancer",
    "edu": 6,
-   "money": 1663984
+   "money": 841920
   },
   "1529367": {
-   "h": "be1423daa81c77aa",
+   "h": "e8f5426aa2248c32",
    "name": "王祁安",
    "born": "SD",
    "age": 88,
-   "cause": "heart",
+   "cause": "cancer",
    "edu": 5,
-   "money": 1502661
+   "money": 1333390
   },
   "1537286": {
-   "h": "cc639dc4da7f5960",
+   "h": "71179023028aa7ea",
    "name": "李俊杰",
    "born": "CQ",
-   "age": 76,
-   "cause": "stroke",
+   "age": 79,
+   "cause": "heart",
    "edu": 5,
-   "money": 357631
+   "money": 361792
   },
   "1545205": {
-   "h": "0797cf01ac096aed",
+   "h": "5dc43627a69e7072",
    "name": "马思琪",
    "born": "GD",
-   "age": 89,
+   "age": 91,
    "cause": "other",
    "edu": 6,
-   "money": 28190
+   "money": 13645
   },
   "1553124": {
    "h": "e74c4e3ec0d42b76",
@@ -1774,45 +1774,45 @@
    "money": 0
   },
   "1561043": {
-   "h": "ca33d0323eb5768b",
+   "h": "ca3620cf696745ad",
    "name": "邓子琪",
    "born": "JS",
-   "age": 94,
+   "age": 85,
    "cause": "stroke",
    "edu": 6,
-   "money": 709301
+   "money": 475821
   },
   "1568962": {
-   "h": "98731534eef8a27d",
+   "h": "a272a58b620f3e56",
    "name": "孙佑安",
    "born": "SC",
-   "age": 80,
-   "cause": "heart",
+   "age": 93,
+   "cause": "other",
    "edu": 4,
-   "money": 168146
+   "money": 134977
   },
   "1576881": {
-   "h": "04de810084c05c5e",
+   "h": "89699ad0af4d0aa3",
    "name": "李子航",
    "born": "GD",
-   "age": 90,
-   "cause": "leukemia",
+   "age": 79,
+   "cause": "heart",
    "edu": 6,
-   "money": 818609
+   "money": 871491
   }
  },
  "main": {
   "424242": {
-   "h": "0a7a360de25de9ff",
+   "h": "eecdffbc5ebe430f",
    "name": "杨佑安",
    "born": "SD",
-   "age": 88,
+   "age": 90,
    "cause": "cancer",
    "edu": 5,
-   "money": 1616455
+   "money": 1263946
   },
   "528971": {
-   "h": "cf34dbd6bf59002b",
+   "h": "34c609104b11e7ec",
    "name": "李屿川",
    "born": "FJ",
    "age": 76,
@@ -1821,7 +1821,7 @@
    "money": 2847690
   },
   "633700": {
-   "h": "827f8e77174cc6a4",
+   "h": "6cc3df70ab9b516a",
    "name": "赵安禾",
    "born": "AH",
    "age": 79,
@@ -1830,25 +1830,25 @@
    "money": 20829551
   },
   "738429": {
-   "h": "6811c07a6986d4a0",
+   "h": "c301585d8af0430f",
    "name": "李若曦",
    "born": "JX",
-   "age": 93,
-   "cause": "stroke",
+   "age": 79,
+   "cause": "resp",
    "edu": 7,
-   "money": 4280853
+   "money": 5948878
   },
   "843158": {
-   "h": "063d0d70204a7658",
+   "h": "4838743eac0759be",
    "name": "马星河",
    "born": "SN",
-   "age": 71,
-   "cause": "cancer",
+   "age": 74,
+   "cause": "heart",
    "edu": 6,
-   "money": 6908757
+   "money": 6977422
   },
   "947887": {
-   "h": "cdbaeb56bac14df7",
+   "h": "5e6c1bb170d17d3d",
    "name": "胡宇宸",
    "born": "HA",
    "age": 76,
@@ -1857,88 +1857,88 @@
    "money": 1392502
   },
   "1052616": {
-   "h": "799ec867f58b41fb",
+   "h": "bf1f19f8682902cc",
    "name": "朱雅琪",
    "born": "HA",
-   "age": 83,
-   "cause": "stroke",
+   "age": 94,
+   "cause": "diabetes",
    "edu": 5,
-   "money": 4160504
+   "money": 2847316
   },
   "1157345": {
-   "h": "2fdb6618c84840f4",
+   "h": "ebe4e57c7fe99201",
    "name": "林思琪",
    "born": "JX",
-   "age": 68,
-   "cause": "other",
+   "age": 87,
+   "cause": "cancer",
    "edu": 6,
-   "money": 10130543
+   "money": 8756762
   },
   "1262074": {
-   "h": "7e7ad347ee5037bb",
+   "h": "44b32a36a97f8201",
    "name": "何梦瑶",
    "born": "YN",
-   "age": 52,
-   "cause": "cancer",
+   "age": 90,
+   "cause": "resp",
    "edu": 6,
-   "money": 1643405
+   "money": 1727116
   },
   "1366803": {
-   "h": "9719da957e54221c",
+   "h": "38b03e993312cd1a",
    "name": "张思远",
    "born": "AH",
-   "age": 58,
-   "cause": "accident",
+   "age": 79,
+   "cause": "cancer",
    "edu": 6,
-   "money": 2351480
+   "money": 2765431
   },
   "1471532": {
-   "h": "538b97282e893a56",
+   "h": "b76f3485a15ad219",
    "name": "李雨萱",
    "born": "HA",
-   "age": 88,
-   "cause": "heart",
+   "age": 76,
+   "cause": "stroke",
    "edu": 4,
-   "money": 2396
+   "money": 175885
   },
   "1576261": {
-   "h": "f45cc7d488db32c6",
+   "h": "a46d85adf81b6cbd",
    "name": "朱心怡",
    "born": "YN",
-   "age": 59,
-   "cause": "cancer",
+   "age": 93,
+   "cause": "stroke",
    "edu": 5,
-   "money": 864216
+   "money": 1116688
   },
   "1680990": {
-   "h": "7354836ec2e86b7c",
+   "h": "f083e2f8fefcb115",
    "name": "高欣然",
    "born": "HE",
-   "age": 89,
-   "cause": "stroke",
+   "age": 87,
+   "cause": "dementia",
    "edu": 6,
-   "money": 1871944
+   "money": 1396836
   },
   "1785719": {
-   "h": "066a1c2f713a79ec",
+   "h": "c5d66ff210766596",
    "name": "王予希",
    "born": "HN",
-   "age": 96,
-   "cause": "dementia",
+   "age": 83,
+   "cause": "heart",
    "edu": 5,
-   "money": 435894
+   "money": 1370722
   },
   "1890448": {
-   "h": "5b0bdcd87838edc2",
+   "h": "3ec6822b426c0cc7",
    "name": "刘祁安",
    "born": "GX",
-   "age": 91,
-   "cause": "cancer",
+   "age": 90,
+   "cause": "leukemia",
    "edu": 6,
-   "money": 498786
+   "money": 451593
   },
   "1995177": {
-   "h": "b535907283394f0e",
+   "h": "fa47135cfae513cb",
    "name": "郭子轩",
    "born": "FJ",
    "age": 85,
@@ -1947,34 +1947,34 @@
    "money": 374326
   },
   "2099906": {
-   "h": "d59785454367936e",
+   "h": "80d02520e4204716",
    "name": "何浩宇",
    "born": "AH",
-   "age": 89,
-   "cause": "cancer",
+   "age": 48,
+   "cause": "stroke",
    "edu": 6,
-   "money": 3339522
+   "money": 2173702
   },
   "2204635": {
-   "h": "07d0dc5d20f8eaab",
+   "h": "c4bcb167d0b5b12d",
    "name": "刘沐宸",
    "born": "GX",
-   "age": 61,
-   "cause": "cancer",
+   "age": 74,
+   "cause": "other",
    "edu": 6,
-   "money": 1072022
+   "money": 5372283
   },
   "2309364": {
-   "h": "cc089f118cdd6f23",
+   "h": "335240e1e8ec2003",
    "name": "张梓萱",
    "born": "HA",
-   "age": 83,
-   "cause": "liver",
+   "age": 93,
+   "cause": "stroke",
    "edu": 5,
-   "money": 2933339
+   "money": 2665478
   },
   "2414093": {
-   "h": "8e0866593665b838",
+   "h": "9d53670c0b91e4d5",
    "name": "赵一航",
    "born": "SD",
    "age": 81,

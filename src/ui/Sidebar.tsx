@@ -168,7 +168,7 @@ export function People() {
   f.kids.forEach((k, i) => {
     const rel = k.sex === 'M' ? '儿子' : '女儿', w = { sex: k.sex, age: k.age, id: k.name };
     if (k.alive) mine.push(<Person key={'k' + i} rel={rel} name={k.name} age={k.age} who={w}
-      facts={[k.path && k.path.replace(/^考上了/, ''), k.ex && k.age < 18 && '跟着对方', k.married != null && '成家了']}
+      facts={[k.path && k.path.replace(/^考上了/, ''), k.ex && k.age < 18 && '跟着对方', !k.ex && k.away && '在老家', k.married != null && '成家了']}
       close={k.age >= 12 ? kin(kidClose(k)) : undefined} />);
     else gone.push(<Person key={'k' + i} rel={rel} name={k.name} age={'享年' + k.age} gone who={w} />);
   });

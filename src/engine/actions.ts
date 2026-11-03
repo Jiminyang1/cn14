@@ -48,7 +48,7 @@ export const grownClose = () => { const ks = kidsAlive().filter(k => k.age >= 18
  *  · 父母：基础 60；住得远 −25；去年回过家 +13、给过钱 +5（每样一年一次）；和你住一起 +20。只看行动，不看格子：
  *    「家人」格子管的是自己的小家（配偶、孩子），父母那边要你自己回去、自己给（见 AGENTS.md）；
  *  · 成年的孩子：基础 45；去年一起旅行、给过钱各 +8；「家人」每格 +12，「工作」每格 −8（忙着工作的父母和孩子远）；
- *  · 小时候的孩子：基础 65；「家人」每格 +12，「工作」每格 −10。
+ *  · 小时候的孩子：基础 65；「家人」每格 +12，「工作」每格 −10；不在身边的低一截（送回老家 −30，另一半带着 −12）。
  *  自动的人生大致落在五六十；常回家的会越来越亲，不管不问的几年就疏远了 */
 export function closeYear() {
   const last = S.actN && S.actN.a === S.age - 1 ? S.actN.n : {}, n = (k: string) => last[k] || 0;
@@ -58,7 +58,9 @@ export function closeYear() {
     addPar((clamp(T, 0, 100) - parClose()) * 0.25);
   }
   for (const k of kidsAlive()) {
-    const T = k.age >= 18 ? 45 + (k.help || 0) + (k.tie || 0) + 8 * Math.min(1, n('trip')) + 8 * Math.min(1, n('giveKid')) + 12 * fam - 8 * work : 65 + 12 * fam - 10 * work;
+    // 没成年、不在身边的（content/kids.ts 的 Kid.away）：送回老家跟着老人的 −30，另一半带着在老家的 −12
+    const far = k.away === 'home' ? 30 : k.away === 'pt' ? 12 : 0;
+    const T = k.age >= 18 ? 45 + (k.help || 0) + (k.tie || 0) + 8 * Math.min(1, n('trip')) + 8 * Math.min(1, n('giveKid')) + 12 * fam - 8 * work : 65 + 12 * fam - 10 * work - far;
     k.close = clamp(kidClose(k) + (clamp(T, 0, 100) - kidClose(k)) * 0.2, 0, 100);
   }
 }

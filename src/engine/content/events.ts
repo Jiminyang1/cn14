@@ -32,6 +32,7 @@ import { reimburse } from '../health';
 import { ECHO_EVENTS, meetCrush, meetPal } from './echoes';
 import { LATE_DOM, LATE_EVENTS } from './late';
 import { KID_DOM, KID_ECHOES, kidSays } from './kid';
+import { KIDS_DOM, KIDS_EVENTS, withMe } from './kids';
 import { slotW } from '../focus';
 import { planOf } from '../plans';
 import { LIVE_MID, liveFx } from '../budget';
@@ -87,9 +88,9 @@ const lbWord = () => {
 };
 const ta = (w: string) => w === '爸妈' ? '他们' : w === '妈妈' ? '她' : '他';
 /** 住厂里的宿舍：没买房、没和配偶孩子住在一起（结了婚、两口子在一座城市的，下了班回自己家） */
-const dorm = () => !S.house && !kidsAlive().some(k => !k.ex && k.age < 18) && !(S.fam.married && S.fam.partner?.alive && S.fam.partner.city === S.loc.city);
-/** 跟着你过的孩子里有没有这个年纪的（离婚后跟着对方的不算）：写「陪孩子写作业」「孩子要中考了」之前先看孩子多大 */
-const kidAt = (lo: number, hi: number) => kidsAlive().some(k => !k.ex && k.age >= lo && k.age <= hi);
+const dorm = () => !S.house && !kidsAlive().some(k => withMe(k) && k.age < 18) && !(S.fam.married && S.fam.partner?.alive && S.fam.partner.city === S.loc.city);
+/** 跟着你过的孩子里有没有这个年纪的（离婚后跟着对方的、送回老家的不算，content/kids.ts 的 withMe）：写「陪孩子写作业」「孩子要中考了」之前先看孩子多大 */
+const kidAt = (lo: number, hi: number) => kidsAlive().some(k => withMe(k) && k.age >= lo && k.age <= hi);
 
 // ===== 工作 =====
 /** 有单位的工作（能升职、有同事随份子）：不是骑手、司机、个体户、小老板、务农、进城打零工、建筑工地 */
@@ -349,7 +350,10 @@ export const EVENTS = [
     eff({ h: 2, so: 2 }); const fw = famWord(), at = S.home.kind === 'rural' ? '村口' : '小区门口';
     return varyOk('springHome', [`春运抢票抢了三天，坐了${ri(4, 9)}个小时的高铁回家过年。`, `只抢到一张高铁的站票，在车厢连接处站了${ri(2, 5)}个小时，到家的时候腿都是酸的。`, [S.flags.car != null, `今年开车回家，高速上堵了${ri(5, 12)}个小时，服务区排队充电又排了一个钟头。`], '年三十那天才到家，一进门，饺子已经下锅了。',
       '今年抢到了一张夜车的卧铺。半夜醒过来，车窗外黑漆漆的，只有偶尔一个小站的灯一闪而过。',
-      kidsAlive().some(k => k.age < 10 && !k.ex) ? '带着孩子回家过年，大包小包拎了五个。孩子在车上睡了一路，你一路没合眼。' : '回家过年的车上，邻座的人一路都在打电话报平安。你也给家里发了一条：快到了。',
+      kidsAlive().some(k => k.age < 10 && withMe(k)) ? '带着孩子回家过年，大包小包拎了五个。孩子在车上睡了一路，你一路没合眼。'
+        // 孩子在老家（content/kids.ts）：回家过年就是回去看孩子
+        : kidsAlive().some(k => k.age < 14 && k.away === 'home') ? `春运回家，一路上你都在想孩子又长多高了。到了${at}，孩子跑过来，跑到跟前又站住了，不知道该叫什么。`
+        : '回家过年的车上，邻座的人一路都在打电话报平安。你也给家里发了一条：快到了。',
       S.age >= 40 ? `回家过年。车窗外的田一年比一年少，楼一年比一年多。${fw}在${at}等着，又老了一些。` : `坐了一夜的车回家过年。下车的时候天刚亮，${fw}已经在出站口等了一个钟头。`]);
   } },
   { id: 'smoke', a: [15, 40], once: 1, w: () => S.sex === 'M' ? 1.6 : 0.1, run: () => { S.flags.smoke = 1; eff({ hl: -3 }); return { t: S.age < 18 ? '和几个同学躲在厕所里学会了抽烟。' : S.age < 22 ? '开始抽烟了。宿舍里的人都抽，你也跟着抽上了。' : '开始抽烟了。一开始是应酬时别人递过来的。', f: S.sex === 'M' ? '中国成年男性的吸烟率远高于女性' : '中国成年女性的吸烟率约2%，男性约50%（2018年中国成人烟草调查）' }; } }, // 脚注按性别：女孩学会抽烟，配「男性的吸烟率远高于女性」读着像说错了人
@@ -548,7 +552,7 @@ export const EVENTS = [
   { id: 'famParents', a: [28, 65], gap: 3, max: 5, w: 0.5, c: () => bothParents() && !S.flags.parDiv, run: () => { eff({ h: 2, so: 1 }); return vary('famParents', ['带爸妈去做了一次全面体检，排了一上午的队。爸爸一直说「花这个钱干什么」。', '周末陪妈妈去逛菜市场，她跟每个摊主都介绍「这是我孩子」。', '给爸妈换了一台大电视，遥控器教了三遍。', '过年给爸妈拍了一张合影，洗出来装了框。妈妈把它摆在了电视机旁边。', '带爸妈出去旅游了一趟。爸爸一路上嫌这嫌那，回来以后逢人就讲。']); } },
   { id: 'famHome', a: [24, 85], gap: 4, max: 5, w: 0.4, c: () => S.fam.married && !!S.fam.partner && S.fam.partner.alive, run: () => {
     const p = S.fam.partner, tp = p.sex === 'M' ? '他' : '她'; eff({ h: 3 }); p.love = clamp((p.love ?? 63) + 3, 0, 100);
-    return vary('famHome', [kidsAlive().some(k => !k.ex) ? '一家人难得在家吃了一顿晚饭，谁都没看手机。' : `难得和${p.name}都在家，两个人做了一桌菜，谁都没看手机。`, `结婚纪念日，你和${p.name}回到了第一次约会的那家店。店还在，老板换了。`, `周末和${p.name}把家里大扫除了一遍，翻出了结婚时的照片，看了一下午。`,
+    return vary('famHome', [kidsAlive().some(k => withMe(k)) ? '一家人难得在家吃了一顿晚饭，谁都没看手机。' : `难得和${p.name}都在家，两个人做了一桌菜，谁都没看手机。`, `结婚纪念日，你和${p.name}回到了第一次约会的那家店。店还在，老板换了。`, `周末和${p.name}把家里大扫除了一遍，翻出了结婚时的照片，看了一下午。`,
       `难得都休息，和${p.name}去看了一场电影。散场出来才想起来，上一次两个人一起看电影已经是好几年前了。`, p.city === S.loc.city ? `${p.name}病了几天，你在家照顾。病好了，${tp}说这几天你熬的粥比外面的好喝。` : `${p.name}病了几天，你请了假赶过去。病好了，${tp}说这几天你熬的粥比外面的好喝。`]);
   } },
   { id: 'halfMara', a: [20, 60], once: 1, w: 0.3, run: () => { eff({ hl: 2, h: 4 }); return { t: '跑完了人生第一个半程马拉松。到终点的时候，腿已经不是自己的了。', k: 'good' }; } },
@@ -587,6 +591,7 @@ export const EVENTS = [
   ...ECHO_EVENTS,
   ...LATE_EVENTS, // 晚年的回响（content/late.ts）
   ...KID_ECHOES, // 童年抉择的回响（content/kid.ts）
+  ...KIDS_EVENTS, // 当了父母那一段的回响（content/kids.ts）
 ];
 // 坐办公室的工作：出差、饭局、领导、客户、方案、工位。务农、打工、开店、跑外卖的没有这些（原来回老家种地以后照样「项目拿了年度奖」「被客户投诉」）
 function office() { return isWorking() && !JOBS[S.job].blue; }
@@ -635,4 +640,5 @@ export const EV_DOM: Record<string, string> = {
 };
 Object.assign(EV_DOM, LATE_DOM);
 Object.assign(EV_DOM, KID_DOM);
+Object.assign(EV_DOM, KIDS_DOM);
 EVENTS.forEach(e => { EVMAP[e.id] = e; });

@@ -492,7 +492,8 @@ export function marriedStep(p) {
   const v = p.love ?? 63;
   p.love = clamp(v + (T - v) * WED_K + gauss(0, WED_SD), 0, 100);
   // 两地分居：退休了就过来；分居两年以后，每年约四分之一的可能 Ta 调到你这边（估计）
-  if (apart && (p.retired || p.apart != null && nowM() - p.apart >= 24 && chance(APART_END))) {
+  // 回老家陪着孩子的（content/kids.ts 的 Partner.care）：说好陪到孩子中考、高考，这期间不过来
+  if (apart && !(p.care != null && nowM() < p.care) && (p.retired || p.apart != null && nowM() - p.apart >= 24 && chance(APART_END))) {
     p.city = S.loc.city; p.apart = undefined;
     if (p.jk && !p.retired) partnerJob(p);
     log(p.retired ? `${p.name}退休了，搬来${S.loc.city}和你一起住。两地分居的日子总算到头了。` : `${p.name}在${S.loc.city}找到了工作，搬了过来。两地分居的日子总算到头了。`, 'good');
