@@ -41,10 +41,11 @@ test('the end page leads with the death scene, then the story, the key forks and
 });
 
 test('the story mentions the rarest moments, and the childhood friend reads the same everywhere', () => {
-  const L = finish(222);
+  // 找一局少见的事有两件以上的（规则变了以后具体哪个种子会变，所以从一批里找）
+  const L = [222, 77, 919, 1010, 2027, 11, 31337, 3333].map(finish).find(X => E.storyMoments(X).length >= 2);
+  expect(L).toBeTruthy();
   const story = E.lifeStory(L).join('');
   for (const m of E.storyMoments(L)) expect(story).toContain(m.t);
-  expect(E.storyMoments(L).length).toBeGreaterThanOrEqual(2);
   for (const seed of [222, 77, 919, 1010, 2027, 11, 31337, 3333]) {
     const L = finish(seed), p = L.ppl?.pal;
     if (!p) continue;
@@ -107,9 +108,10 @@ test('the story looks back at highs and lows, names the longest companion and th
   expect(backs.size).toBe(6);
   // 找一局一辈子没结婚、身边一直有个人的（规则变了以后具体哪个种子会变，所以从一批里找）
   let L: E.Life | null = null;
-  for (let seed = 12345; seed < 12345 + 400 && !L; seed += 7) {
+  for (let seed = 12345; seed < 12345 + 1000 && !L; seed += 7) {
     const X = finish(seed);
-    if (!X.fam.married && X.flags.widowed == null && !X.loves?.some(l => l.wed != null) && X.loves?.some(l => l.kind === 'love' && l.wed == null && l.end == null && X.death.age - l.at >= 3)) L = X;
+    // 「一辈子没有结婚」是活过 35 岁才写的（story.ts）
+    if (!X.fam.married && X.flags.widowed == null && X.death.age >= 35 && !X.loves?.some(l => l.wed != null) && X.loves?.some(l => l.kind === 'love' && l.wed == null && l.end == null && X.death.age - l.at >= 3)) L = X;
   }
   expect(L).not.toBeNull();
   const st = E.lifeStory(L).join('');

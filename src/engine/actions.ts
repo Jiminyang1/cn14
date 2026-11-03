@@ -6,9 +6,9 @@
 // · 玩家每做一件，记一条输入（game/replay.ts 的 applyInput，type 'act'），重放时一样；
 // · 自动抉择、无界面的人生按普通人的习惯做一些（autoActs），不然自动的人生个个都和父母、孩子疏远。
 import { S } from './state';
-import { chance, clamp, ri } from './rng';
+import { chance, clamp, pick, ri } from './rng';
 import { eff } from './stats';
-import { log, moneyAround, vary } from './journal';
+import { log, moneyAround } from './journal';
 import { placeInc, farFromParents } from './place';
 import { anyParent, parentsWord } from './parents';
 import { kidsAlive } from './family';
@@ -17,6 +17,7 @@ import { slotW } from './focus';
 import { nowM } from './calendar';
 import { liquidBalance } from './accounts';
 import { wan } from './format';
+import { inHand } from './content/deck';
 
 declare module './types' {
   interface Life {
@@ -72,7 +73,38 @@ export function closeYear() {
 export interface Act {
   n: string; g: 'kin' | 'life' | 'health' | 'money' | 'study'; d: () => string; max: number; gap?: number; cost: () => number; ok: () => boolean; run: () => string; fx?: () => string[];
   no?: () => string; self?: boolean; big?: boolean; auto?: () => boolean;
+  keep?: boolean; // 自动的人生替你做的也总要写一句（买车、装修这种改了处境的；见 doAct）
 }
+
+// ===== 说法 =====
+// 每项行动备好几种说法（[条件, 文字] 或文字），一生里没用过的先用，都用过了再一轮一轮地轮着用：玩家自己点的，每一次都要有一句话。
+// 自动的人生替你做的（doAct 的 auto）只写这一生手里的牌（content/deck.ts）、又没写过的那几句，用完了这一回就不写：
+// 原来自动的人生一年一趟地带家人出去玩，一生十几回「一家人去厦门，路上堵了三个小时」，局局都是那几句。
+// S.vary[id] 记这一生写过哪几句（不清零，写过的再轮到也不算新的），S.vary[id + '~'] 记这一轮轮到过哪几句
+const P_ACT = 0.5;
+let actFresh = true;
+function actSay(id: string, xs: (string | [unknown, string])[]): string {
+  const V = (S.vary ||= {}), cyc = id + '~', ok = xs.map((x, i) => typeof x === 'string' || x[0] ? i : -1).filter(i => i >= 0);
+  if (!ok.length) return '';
+  let free = ok.filter(i => !(V[id] & (1 << i)));
+  const mine = free.filter(i => inHand(`a:${id}.${i}`, P_ACT));
+  actFresh = mine.length > 0;
+  if (mine.length) free = mine;
+  else if (!free.length) {
+    free = ok.filter(i => !(V[cyc] & (1 << i)));
+    if (!free.length) { for (const i of ok) V[cyc] &= ~(1 << i); free = ok; }
+  }
+  const i = pick(free), x = xs[i];
+  V[id] = (V[id] || 0) | (1 << i); V[cyc] = (V[cyc] || 0) | (1 << i);
+  return typeof x === 'string' ? x : x[1];
+}
+// 旅行去哪儿：海边、山里、古城、吃的、看雪……说法跟着地方走（「在沙滩上挖坑」只在海边）
+const DEST: [string, 'sea' | 'hill' | 'old' | 'food' | 'snow' | 'sand' | 'south'][] = [
+  ['三亚', 'sea'], ['青岛', 'sea'], ['厦门', 'sea'], ['北海', 'sea'], ['大理', 'hill'], ['桂林', 'hill'], ['张家界', 'hill'], ['黄山', 'hill'],
+  ['西安', 'old'], ['北京', 'old'], ['南京', 'old'], ['洛阳', 'old'], ['成都', 'food'], ['重庆', 'food'], ['长沙', 'food'], ['哈尔滨', 'snow'], ['长白山', 'snow'],
+  ['敦煌', 'sand'], ['西双版纳', 'south'],
+];
+const ABROAD = ['日本', '泰国', '新加坡', '韩国', '法国', '意大利', '新西兰', '埃及', '冰岛', '土耳其', '越南', '西班牙', '澳大利亚', '马来西亚'];
 const inc = () => placeInc();
 // 养车（油钱、保险、停车、保养）：每年约当地人均可支配收入的两成（估计：一般城市一年一万上下，大城市停车贵、一年两万多）。
 // 75 岁以后不再开车。每月从余钱里出，记进生活开销（finance.ts 的 moneyMonth）；any：不管现在有没有车（买车之前的行动单上写）
@@ -91,8 +123,12 @@ export const ACTS: Record<string, Act> = {
     fx: () => [`和${parentsWord()} ↑`, '人际 +1'],
     run: () => {
       addPar(3); eff({ so: 1 }); // 幸福不在这里加：自动的人生年年回家，年年加就成了持续的加成；跟爸妈亲，幸福的目标值高一点（stats.ts）
-      const w = parentsWord(), ta = w === '爸妈' ? '他们' : w === '妈妈' ? '她' : '他';
-      return vary('actVisit', [`请了几天假回去看${w}。${ta}一大早就在路口等着。`, `回家住了几天。走的时候，${w}往你的箱子里塞满了吃的。`, `回去陪${w}吃了几顿饭，听${ta}把邻居家的事讲了一遍又一遍。`, `回家帮${w}把屋顶漏雨的地方修好了。`]);
+      const w = parentsWord(), ta = w === '爸妈' ? '他们' : w === '妈妈' ? '她' : '他', oldP = [S.fam.mom, S.fam.dad].some(p => p.alive && p.age >= 62);
+      return actSay('actVisit', [`请了几天假回去看${w}。${ta}一大早就在路口等着。`, `回家住了几天。走的时候，${w}往你的箱子里塞满了吃的。`, `回去陪${w}吃了几顿饭，听${ta}把邻居家的事讲了一遍又一遍。`,
+        [S.home.kind === 'rural', `回家帮${w}把屋顶漏雨的地方修好了。`], `回了一趟${S.home.city}。你的房间${ta}早就收拾好了，被子晒过，有太阳的味道。`,
+        `回家待了一个周末。${w}一大早去菜市场买了你爱吃的菜，做了满满一桌，自己没怎么动筷子。`, `回去才发现，家里的热水器坏了小半年，${ta}一直没跟你说。你找人修好了才走。`,
+        `回家那几天，晚上和${w}坐在一起看电视，谁也没怎么说话，${ta}却一直不肯去睡。`, [oldP, `回去陪${w}去医院复查，排了一上午的队。医生说没什么大事，${ta}一出医院就说饿了。`],
+        `过节回了趟家。${w}把亲戚都叫来吃饭，饭桌上一直说你在${S.loc.city}过得多好。`]);
     },
   },
   giveParents: {
@@ -101,15 +137,23 @@ export const ACTS: Record<string, Act> = {
     fx: () => [`和${parentsWord()} ↑`, '钱进爸妈的存款'],
     run: () => {
       addPar(3);
-      const w = parentsWord();
-      return vary('actGive', [`给${w}转了一笔钱。${w}嘴上说不要，第二天发来一张新衣服的照片。`, `给${w}包了个红包，${w}推辞了半天才收下。`, `给${w}转了钱，让${w === '爸妈' ? '他们' : '自己'}别省着。`]);
+      const w = parentsWord(), ta = w === '爸妈' ? '他们' : w === '妈妈' ? '她' : '他';
+      return actSay('actGive', [`给${w}转了一笔钱。${w}嘴上说不要，第二天发来一张新衣服的照片。`, `给${w}转了一个月的工资。过了几天打电话，才知道${ta}一分没动，说给你存着。`,
+        `给${w}转了钱，叮嘱${ta}别省着。${ta}说知道了，下回打电话，还是在说菜又涨价了。`, `给家里寄了钱，又在网上给${w}买了一台新洗衣机。${ta}在电话里说：「旧的还能用。」`,
+        `转给${w}一笔钱。${ta}回了一条语音，说了好长一段，最后一句是「你自己留着点」。`, `把年终奖分了一半给${w}。${ta}拿去把家里的窗户换了，说冬天不漏风了。`]);
     },
   },
   giveKid: {
     n: '给孩子钱', g: 'kin', max: 1, d: () => '贴补成家立业的孩子',
     cost: () => Math.round(inc() * 0.5 / 1e3) * 1e3, ok: () => S.indep && kidsAlive().some(k => k.age >= 22),
     fx: () => ['和孩子 ↑'],
-    run: () => { addKids(3, true); return vary('actGiveKid', ['给孩子转了一笔钱，说是给小两口过日子用的。', '孩子说手头紧，你没多问，转了一笔过去。', '孩子换工作的那几个月，你每个月都给他转点钱。']); },
+    run: () => {
+      addKids(3, true);
+      const k = kidsAlive().filter(x => x.age >= 22).sort((a, b) => b.age - a.age)[0], ta = k?.sex === 'F' ? '她' : '他', me = S.sex === 'F' ? '妈' : '爸';
+      return actSay('actGiveKid', [[!!k?.married, '给孩子转了一笔钱，说是给小两口过日子用的。'], '孩子说手头紧，你没多问，转了一笔过去。', `孩子换工作的那几个月，你每个月都给${ta}转点钱。`,
+        `给孩子转了一笔钱。孩子回了一句「不用」，过了一会儿，又回了一句「谢谢${me}」。`, '孩子要换房子，你把攒了几年的钱转了过去，说是借的，其实没打算要回来。',
+        `过年给孩子包了一个厚厚的红包。${ta}说都多大了，你说多大也是孩子。`]);
+    },
   },
   trip: {
     n: '带家人旅行', g: 'kin', max: 1, d: () => '一家人出去玩几天',
@@ -121,9 +165,17 @@ export const ACTS: Record<string, Act> = {
       eff({ h: 4 });
       if (p) p.love = clamp((p.love ?? 63) + 5, 0, 100);
       addKids(3);
-      const where = ['三亚', '大理', '西安', '青岛', '桂林', '敦煌', '厦门', '张家界', '成都', '哈尔滨'][ri(0, 9)];
-      const kid = kidsAlive().some(k => k.age < 12);
-      return vary('actTripFam', [kid ? `一家人去${where}玩了几天。孩子在沙滩上挖了一下午的坑。` : `一家人去${where}玩了几天，照片发满了一个朋友圈。`, `带家人去${where}，在酒店的阳台上看了一场日落。`, `一家人去${where}，路上堵了三个小时，到了以后都说值。`]);
+      const [where, t] = DEST[ri(0, DEST.length - 1)];
+      const kid = kidsAlive().some(k => k.age < 12 && !k.ex);
+      return actSay('actTripFam', [[t === 'sea' && kid, `一家人去${where}玩了几天。孩子在沙滩上挖了一下午的坑，回酒店的时候，鞋里倒出来半把沙子。`], `一家人去${where}玩了几天，照片发满了一个朋友圈。`,
+        [t === 'sea' || t === 'south', `带家人去${where}，在酒店的阳台上看了一场日落。`], `一家人去${where}，路上堵了三个小时，到了以后都说值。`,
+        [t === 'hill', `一家人去${where}爬山，${kid ? '孩子爬到一半就要人背' : '爬到一半就有人喊着要坐缆车'}，到了山顶，又都说值。`],
+        [t === 'old', `带家人去${where}看古迹。导游讲了一路，回来以后谁也记不清讲了什么，只记得那里的面好吃。`],
+        [t === 'food', `一家人去${where}，三天吃了九顿，回来一上秤，每个人都胖了两斤。`],
+        [t === 'snow', `一家人去${where}看雪。${kid ? '孩子第一次见这么厚的雪，躺在雪地里不肯起来' : '冻得直跺脚，还是在雪地里拍了一下午的照片'}。`],
+        [t === 'sand', `一家人去${where}，在沙山上骑了骆驼。晚上的星星多得数不过来。`],
+        `去${where}的那几天一直下雨，一家人在酒店里打了三天牌，倒也开心。`, [kid, `带孩子去${where}。孩子最喜欢的不是景点，是酒店里的自助早餐。`],
+        [!!p && kid, `一家人去了${where}。晚上孩子睡了，你和${p?.name}在老街上走到很晚，像刚认识那会儿。`], [!!p && !kidsAlive().some(k => k.age < 18 && !k.ex), `和${p?.name}去了${where}。晚上两个人在老街上走到很晚，像刚认识那会儿。`]]);
     },
   },
   hostParents: {
@@ -136,8 +188,11 @@ export const ACTS: Record<string, Act> = {
       const p = S.fam.married && S.fam.partner?.alive ? S.fam.partner : null;
       if (p) p.love = clamp((p.love ?? 63) - 2, 0, 100); // 住一个月，难免有点摩擦
       const w = parentsWord(), ta = w === '爸妈' ? '他们' : w === '妈妈' ? '她' : '他';
-      return p ? vary('actHostM', [`把${w}接来住了一个月。${ta}每天早上五点起来做饭，${p.sex === 'M' ? '丈夫' : '妻子'}嘴上没说什么。`, `${w}来住了一个月，家里的菜咸了不少。走的那天，冰箱里塞满了包好的饺子。`])
-        : vary('actHost', [`把${w}接来住了一个月，带${ta}在${S.loc.city}到处转了转。${ta}说城里太挤，住不惯。`, `${w}来住了一个月，你的出租屋第一次这么干净。`]);
+      const own = !!S.house && S.house.city === S.loc.city;
+      return p ? actSay('actHostM', [`把${w}接来住了一个月。${ta}每天早上五点起来做饭，${p.sex === 'M' ? '丈夫' : '妻子'}嘴上没说什么。`, `${w}来住了一个月，家里的菜咸了不少。走的那天，冰箱里塞满了包好的饺子。`,
+        `${w}来住了一个月，每天天不亮就下楼，没几天就和小区里的老人混熟了。`, `把${w}接来住了一阵。${ta}嫌空调太凉、菜太淡，走的时候却说下回还来。`])
+        : actSay('actHost', [`把${w}接来住了一个月，带${ta}在${S.loc.city}到处转了转。${ta}说城里太挤，住不惯。`, [!own, `${w}来住了一个月，你的出租屋第一次这么干净。`],
+          `把${w}接来住了一个月。${ta}每天给你做饭，你下班回到家，桌上的菜总是热着。`, `${w}来${S.loc.city}住了一个月。你带${ta}去坐地铁，${ta}一直抓着扶手，说比老家的公交稳当。`]);
     },
   },
   abroad: {
@@ -146,15 +201,22 @@ export const ACTS: Record<string, Act> = {
     fx: () => ['幸福 +6', '学识 +1'],
     run: () => {
       eff({ h: 6, kn: 1 });
-      const where = ['日本', '泰国', '新加坡', '韩国', '法国', '意大利', '新西兰', '埃及', '冰岛', '土耳其'][ri(0, 9)];
-      return vary('actAbroad', [`一个人去了${where}。语言不通，比划着点了一桌菜，吃得很开心。`, `去${where}待了十天，回来以后看什么都觉得新鲜了一阵。`, `第一次出国，去的${where}。在机场排队盖章的时候，手心都是汗。`]);
+      const where = ABROAD[ri(0, ABROAD.length - 1)], first = S.actAt?.abroad == null;
+      return actSay('actAbroad', [`一个人去了${where}。语言不通，比划着点了一桌菜，吃得很开心。`, `去${where}待了十天，回来以后看什么都觉得新鲜了一阵。`, [first, `第一次出国，去的${where}。在机场排队盖章的时候，手心都是汗。`],
+        `去${where}待了一个星期，手机里存了几百张照片。回来发了一条朋友圈，删了又发。`, `去了${where}，在街边的小店里坐了一下午，什么也没干，觉得很好。`,
+        `跟团去了${where}，每天五点起床赶路，购物店进了三家。回来的飞机上，你睡了一路。`, `去${where}之前做了一个月的攻略，到了以后一样也没按计划来。`]);
     },
   },
   dinner: {
     n: '请朋友吃饭', g: 'life', max: 1, d: () => '叫上几个老朋友聚一聚',
     cost: () => Math.round(inc() * 0.01 / 100) * 100, ok: workingAdult,
     fx: () => ['人际 +2', '幸福 +1'],
-    run: () => { eff({ so: 2, h: 1 }); return vary('actDinner', ['请几个老朋友吃了顿饭，聊到饭店打烊。', '组了个饭局，有人带了自己酿的酒，大家都喝多了。', '请朋友吃火锅。说起上学时候的事，笑了一晚上。']); },
+    run: () => {
+      eff({ so: 2, h: 1 });
+      return actSay('actDinner', ['请几个老朋友吃了顿饭，聊到饭店打烊。', '组了个饭局，有人带了自己酿的酒，大家都喝多了。', '请朋友吃火锅。说起上学时候的事，笑了一晚上。',
+        [isWorking(), '请几个同事吃饭。说起刚进来那几年一起加班的日子，都说那时候苦，说着说着都笑了。'], '叫了几个朋友来家里吃饭。你下厨做了一桌菜，有两个咸了，大家还是吃光了。',
+        '请朋友吃饭，有个人带了刚上小学的孩子，一桌人都在逗孩子。', '组了个局，来的人比说好的少了两个。剩下的几个喝到很晚，谁也没提那两个人。']);
+    },
   },
   pet: {
     n: '养只猫或狗', g: 'life', max: 1, d: () => '家里添个伴',
@@ -162,14 +224,20 @@ export const ACTS: Record<string, Act> = {
     fx: () => ['幸福 +4'],
     run: () => {
       S.flags.pet = S.age; eff({ h: 4 });
-      return vary('actPet', ['从朋友那里抱回来一只小猫。它第一天躲在床底下，第三天就睡在你的枕头上了。', '养了一只狗。每天早晚下楼遛两次，慢慢认识了小区里一半的人。']);
+      return actSay('actPet', ['从朋友那里抱回来一只小猫。它第一天躲在床底下，第三天就睡在你的枕头上了。', '养了一只狗。每天早晚下楼遛两次，慢慢认识了小区里一半的人。',
+        '在楼下捡了一只流浪猫，带去打了疫苗，取了个名字。从此每天下班，它都蹲在门口等你。', '从救助站领养了一只老狗。它不爱动，整天趴在你脚边。']);
     },
   },
   car: {
     n: '买车', g: 'life', max: 1, d: () => '买一辆车',
     cost: () => Math.round(inc() * 1.0 / 1e3) * 1e3, ok: () => workingAdult() && S.flags.car == null && S.age <= 65,
     fx: () => [`养车每年约${wan(carUpkeepY(true))}`, '幸福 +5'],
-    run: () => { S.flags.car = S.age; eff({ h: 5 }); return farFromParents() ? '买了一辆车。过年终于可以自己开车回家了。' : '买了一辆车，周末终于可以开出去转转了。'; },
+    keep: true,
+    run: () => {
+      S.flags.car = S.age; eff({ h: 5 });
+      return actSay('actCar', [[farFromParents(), '买了一辆车。过年终于可以自己开车回家了。'], '买了一辆车，周末终于可以开出去转转了。', '提车那天，你开着它绕着城里转了一大圈，舍不得停下来。',
+        [kidsAlive().some(k => k.age >= 6 && k.age < 12 && !k.ex), '买了一辆车。第一回开车送孩子上学，孩子坐在后座上，一路都在按车窗。']]);
+    },
   },
   // 车开到 CAR_LIFE 年，可以换一辆（自动的人生：手上的钱够买三辆、车开了十二年以上才换）
   carNew: {
@@ -178,31 +246,47 @@ export const ACTS: Record<string, Act> = {
     fx: () => ['幸福 +3'],
     run: () => {
       const y = S.age - S.flags.car; S.flags.car = S.age; eff({ h: 3 });
-      return vary('actCarNew', [`那辆车开了${y}年，修车铺的师傅都劝你换了。换了一辆新的，旧车卖了不到一万块。`, `换了一辆车。旧车开了${y}年，交出钥匙的时候，你拍了拍方向盘。`]);
+      return actSay('actCarNew', [`那辆车开了${y}年，修车铺的师傅都劝你换了。换了一辆新的，旧车卖了不到一万块。`, `换了一辆车。旧车开了${y}年，交出钥匙的时候，你拍了拍方向盘。`,
+        '换了一辆新车。车上的按钮多得你琢磨了一个星期，最后常用的还是那几个。', `旧车开了${y}年。换车那天，你把挂在后视镜上的平安符摘下来，挂到了新车上。`]);
     },
+    keep: true,
     auto: () => S.age - S.flags.car >= 12 && liquidBalance() > ACTS.carNew.cost() * 3,
   },
   renovate: {
     n: '装修房子', g: 'life', max: 1, gap: 10, d: () => `把${S.house?.city}的房子翻新一遍`,
     cost: () => Math.round(inc() * 0.8 / 1e3) * 1e3, ok: () => !!S.house && S.indep,
     fx: () => ['幸福 +5'],
-    run: () => { eff({ h: 5 }); return vary('actReno', ['把房子重新装修了一遍。搬回去的那天，你在客厅里站了很久。', '装修拖了三个月，吵了好几架，住进去以后都觉得值。']); },
+    keep: true,
+    run: () => {
+      eff({ h: 5 });
+      const fam = !!(S.fam.married && S.fam.partner?.alive) || kidsAlive().some(k => k.age < 18 && !k.ex);
+      return actSay('actReno', ['把房子重新装修了一遍。搬回去的那天，你在客厅里站了很久。', [fam, '装修拖了三个月，吵了好几架，住进去以后都觉得值。'],
+        '把厨房和卫生间重新弄了一遍。装修那两个月，借住在亲戚家，天天两头跑。', [fam, '房子翻新了，墙刷成了你一直想要的颜色。家里人说太亮，住了几天也都习惯了。'],
+        '装修的时候和师傅吵了好几回，最后瓷砖还是铺歪了一块。你每次进卫生间都要看它一眼。', '房子重新装了一遍。换下来的旧家具舍不得扔，堆在阳台上，一堆就是好几年。']);
+    },
   },
   hobbyClass: {
     n: '报个兴趣班', g: 'study', max: 1, d: () => '学画画、学乐器、学游泳',
     cost: () => Math.round(inc() * 0.04 / 100) * 100, ok: workingAdult,
     fx: () => ['幸福 +3', '学识 +1'],
-    run: () => { eff({ h: 3, kn: 1 }); return vary('actHobby', ['报了个周末的画画班。画得不怎么样，但每周最盼那两个小时。', '学了半年吉他，终于能完整弹下来一首歌。', '报了个游泳班，三十多岁才学会换气。']); },
+    run: () => {
+      eff({ h: 3, kn: 1 });
+      return actSay('actHobby', ['报了个周末的画画班。画得不怎么样，但每周最盼那两个小时。', '学了半年吉他，终于能完整弹下来一首歌。', [S.age >= 30 && S.age < 40, '报了个游泳班，三十多岁才学会换气。'],
+        '报了个书法班，每周写两个小时。字没练出来多少，心倒是静了。', '报了个舞蹈班。一屋子人里你跳得最差，可一次课都没落下。',
+        '学了一阵子摄影，买了一台二手相机，周末背着到处拍。', '报了个烘焙班。烤出来的第一个蛋糕塌了一半，你还是拍了照片发给家里人。',
+        `学了半年钢琴，${S.age >= 40 ? '手指头不如年轻人灵活' : '手指头总是跟不上'}，能弹的曲子还是那几首。`]);
+    },
   },
   course: {
-    n: '报班考证', g: 'study', max: 1, gap: 5, d: () => '周末上课，明年考证，考下来能涨工资',
+    n: '报班考证', g: 'study', max: 1, gap: 5, keep: true, d: () => '周末上课，明年考证，考下来能涨工资',
     cost: () => Math.round(inc() * 0.3 / 1e3) * 1e3, ok: () => isWorking() && S.age <= 50 && !!JOBS[S.job]?.m && !S.flags.cert,
     fx: () => ['学识 +2', '幸福 −2', `明年考过约 ${Math.round(clamp(0.6 + (S.st.kn - 50) / 100, 0.3, 0.9) * 100)}% · 涨工资`],
     run: () => {
       // 考不考得过看学识（估计）：学识 50 约六成，70 约八成
       S.flags.cert = { at: nowM() + 12, ok: chance(clamp(0.6 + (S.st.kn - 50) / 100, 0.3, 0.9)) };
       eff({ h: -2, kn: 2 });
-      return '报了个班，每个周末去上课，晚上回来接着看书。';
+      return actSay('actCourse', ['报了个班，每个周末去上课，晚上回来接着看书。', '报了个考证的班。白天上班，晚上和周末上课，一个学期下来，书上画满了红线。',
+        [S.age >= 30, '报了个考证的班。班上的同学大多比你年轻，你坐在第一排。'], '报了个班准备考证。下了班就去单位附近的自习室，一坐坐到十点。']);
     },
   },
 };
@@ -231,9 +315,10 @@ export function doAct(k: string, auto = false) {
   moneyAround(() => A.n, () => {
     if (k === 'giveParents') { S.money -= st.cost; S.famMoney = (S.famMoney || 0) + st.cost; }
     else if (!A.self) eff({ money: -st.cost });
+    actFresh = true;
     const t = A.run(), seen = S.actLog?.[k];
-    // run 自己写了时间线的（求婚：结果可能是好几句），返回空串
-    if (t && (!auto || !QUIET.has(k) || seen == null || S.age - seen >= QUIET_Y)) { log(t, 'ev', null, null, !!A.big); (S.actLog ||= {})[k] = S.age; }
+    // run 自己写了时间线的（求婚：结果可能是好几句），返回空串。自动做的：手里的说法用完了就不写（keep 的总要写，见 actSay）
+    if (t && (!auto || (actFresh || A.keep) && (!QUIET.has(k) || seen == null || S.age - seen >= QUIET_Y))) { log(t, 'ev', null, null, !!A.big); S.log[0].id = 'act_' + k; (S.actLog ||= {})[k] = S.age; }
   });
   if (!S.actN || S.actN.a !== S.age) S.actN = { a: S.age, n: {} };
   S.actN.n[k] = (S.actN.n[k] || 0) + 1;

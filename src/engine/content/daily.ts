@@ -15,6 +15,7 @@ import { loanBal } from '../housing';
 import { MILESTONES } from '../lifecycle';
 import { planOf } from '../plans';
 import { calYear } from '../monthly';
+import { dayHand, markHand } from './deck';
 
 // 开关（测试里会关掉它，验证日常不影响模拟）
 export const DAILY = { on: true };
@@ -117,12 +118,14 @@ const city = () => S.loc.city;
  *  年节这种年年有的，靠一句句随年纪、处境变：小时候抢红包，长大了在群里发红包，老了看孙辈抢 */
 // 记的是「哪一条的第几句」，不是写出来的字：「53岁生日，以前每年都是刘家豪记着……」和三十年后再婚又丧偶的
 // 「85岁生日，以前每年都是刘一鸣记着……」是同一句话，换了名字、岁数、你/你们也不能再写一遍
-let cur = '';
+// 每一句还要是这一生手里的牌（deck.ts 的 dayHand）：不在手里的这一生一般读不到，只有补牌（spare，见 planDaily）时才从牌堆里拿
+let cur = '', dry = false, spare = false, dryN = 0;
 function say(...xs: (string | [unknown, string])[]): string | null {
   const used = (S.dayDone ||= {});
   const fresh: [string, string][] = [];
-  xs.forEach((x, i) => { const k = `${cur}.${i}`; if ((typeof x === 'string' || x[0]) && used[k] == null) fresh.push([k, typeof x === 'string' ? x : x[1]]); });
+  xs.forEach((x, i) => { const k = `${cur}.${i}`; if ((typeof x === 'string' || x[0]) && used[k] == null) { const t = typeof x === 'string' ? x : x[1]; if (spare || dayHand(k, t)) fresh.push([k, t]); } });
   if (!fresh.length) return null;
+  if (dry) { dryN = fresh.length; return DRY; }
   const [k, t] = pick2(fresh);
   used[k] = S.age;
   return t;
@@ -443,28 +446,53 @@ const MARKS: Record<string, DayItem> = {
 const ALL: Record<string, DayItem> = { spring: SPRING, birthday: BIRTHDAY, ...Object.fromEntries(HOLIDAYS.map(h => [h.id, h])), ...FRAG, ...MARKS };
 const lastAt = (id: string) => (S.dayDone || {})[id];
 const fresh = (id: string, gap: number) => lastAt(id) == null || S.age - lastAt(id) >= gap;
+// 这一条现在还有几句话可说：手里有、没写过、此刻说得通的句子还剩几句（试着挑一回，不真的挑、不碰第二条随机数，S.dayDone 原样放回）。
+// 牌少了，排日常时只排有话可说的条目，一年才不会因为抽到一条没句子的而空着
+const DRY = '·';
+function canSay(id: string, it: DayItem, any = false) {
+  const keep = S.dayDone;
+  S.dayDone = { ...keep }; dry = true; spare = any; cur = id; dryN = 0;
+  try { return it.text() != null ? Math.max(1, dryN) : 0; } finally { dry = spare = false; S.dayDone = keep; }
+}
+// 按还剩几句挑条目：剩得多的常来，每一句被写到的机会差不多。原来按条目平均挑，句子少的条目（「健身卡」那一条只有四句）
+// 一生里次次都被挑到、四句全用完，局局都读到同一句；句子多的条目反而有一半的句子很少露面
+function drawW(xs: [string, number][]) {
+  let t = 0; for (const [, w] of xs) t += w;
+  let r = rnd2() * t;
+  for (let i = 0; i < xs.length; i++) { r -= xs[i][1]; if (r < 0) return xs.splice(i, 1)[0][0]; }
+  return xs.pop()![0];
+}
+// 补牌：这一年手里的生活片段一条都排不上（这个年纪的牌少，用完了），就从牌堆里补一条（此刻说得通、这一生还没写过的，不管在不在手里），
+// 一年至少有一条片段，日常不至于空着。补牌的条目在队列里记成「+条目」。补了多少张就是这个年纪缺多少句：
+// DAY_SPARE 记下补过的（几岁、写的是哪一句），只给校准脚本和测试看，不是这一生的状态
+export const DAY_SPARE: { a: number; t: string }[] = [];
 
 export function planDaily() {
   if (!DAILY.on || S.headless) return;
   const add = (id: string, at: number) => S.queue.push({ at: Math.min(0.995, at), type: 'day', id });
   // 日常是底色：一年两三条就够（AGENTS.md「轻重」）。春节大多数年份写一笔，别的节日一半的年份写一个
-  if (SPRING.ok() && chance2(0.7)) add('spring', atMonth(chance2(0.6) ? 2 : 1));
-  const hs = HOLIDAYS.filter(h => h.ok() && fresh(h.id, 2));
-  if (hs.length && chance2(0.45)) { const h = pick2(hs); add(h.id, atMonth(pick2(h.m))); }
-  if (BIRTHDAY.ok() && chance2(0.35)) add('birthday', rnd2() * 0.04);
+  if (SPRING.ok() && canSay('spring', SPRING) > 0 && chance2(0.7)) add('spring', atMonth(chance2(0.6) ? 2 : 1));
+  const hs = HOLIDAYS.filter(h => h.ok() && fresh(h.id, 2)).map(h => [h.id, canSay(h.id, h)] as [string, number]).filter(x => x[1] > 0);
+  if (hs.length && chance2(0.45)) { const id = drawW(hs), h = HOLIDAYS.find(x => x.id === id)!; add(id, atMonth(pick2(h.m))); }
+  if (BIRTHDAY.ok() && canSay('birthday', BIRTHDAY) > 0 && chance2(0.35)) add('birthday', rnd2() * 0.04);
   // 生活片段：一条，一半的年份再多一条；同一类至少隔几年才再出现
-  const frags = Object.keys(FRAG).filter(id => FRAG[id].ok() && fresh(id, 3));
-  for (let i = 0, n = S.age < 6 || !chance2(0.5) ? 1 : 2; i < n && frags.length; i++) add(frags.splice(Math.floor(rnd2() * frags.length), 1)[0], 0.05 + rnd2() * 0.9);
-  for (const id in MARKS) if (lastAt(id) == null && MARKS[id].ok()) add(id, 0.05 + rnd2() * 0.9);
+  const can = Object.keys(FRAG).filter(id => FRAG[id].ok() && fresh(id, 3));
+  const frags = can.map(id => [id, canSay(id, FRAG[id])] as [string, number]).filter(x => x[1] > 0);
+  if (!frags.length) { const sp = can.map(id => [id, canSay(id, FRAG[id], true)] as [string, number]).filter(x => x[1] > 0); if (sp.length) add('+' + drawW(sp), 0.05 + rnd2() * 0.9); }
+  for (let i = 0, n = S.age < 6 || !chance2(0.5) ? 1 : 2; i < n && frags.length; i++) add(drawW(frags), 0.05 + rnd2() * 0.9);
+  for (const id in MARKS) if (lastAt(id) == null && MARKS[id].ok() && markHand(id)) add(id, 0.05 + rnd2() * 0.9);
 }
 
-export function fireDaily(id: string) {
+export function fireDaily(qid: string) {
+  const sp = qid[0] === '+', id = sp ? qid.slice(1) : qid;
   const it = ALL[id];
   if (!it || (it.ok && !it.ok())) return; // 排进来以后处境变了：不写
   if (MARKS[id] && lastAt(id) != null) return;
-  cur = id;
-  const t = it.text();
+  cur = id; spare = sp;
+  let t: string | null;
+  try { t = it.text(); } finally { spare = false; }
   if (!t) return;
   (S.dayDone ||= {})[id] = S.age;
+  if (sp && DAY_SPARE.length < 5000) DAY_SPARE.push({ a: S.age, t });
   log(t, 'day');
 }
