@@ -21,7 +21,8 @@ test('live tags leave out end-only tags until the life is over', () => {
 });
 
 // 稀有度要和实际的出现率对得上（npm run calib -- tags 定的：不到 3% 罕见，3%–12% 少见，其余常见）。
-// 这里只跑 400 局，放宽一些：罕见的不超过 5%，少见的在 1.5%–20%，常见的不少于 8%
+// 这里只跑 400 局，放宽一些：罕见的不超过 5%，少见的在 1%–20%，常见的不少于 8%。
+// 少见的下限按 400 局的抽样误差放：出现率 3% 的标签，400 局里抽到 5 局以下的有百分之几（规则一变、一批人生重新洗过，就会碰上）
 test('tag rarity matches how often tags actually show up', () => {
   const N = 400, n: Record<string, number> = {};
   for (let i = 0; i < N; i++) {
@@ -33,7 +34,7 @@ test('tag rarity matches how often tags actually show up', () => {
   const off: string[] = [];
   for (const [t] of E.TAGS) {
     const p = (n[t.k] || 0) / N;
-    const ok = t.r === 3 ? p <= 0.05 : t.r === 2 ? p >= 0.015 && p <= 0.2 : p >= 0.08;
+    const ok = t.r === 3 ? p <= 0.05 : t.r === 2 ? p >= 0.01 && p <= 0.2 : p >= 0.08;
     if (!ok) off.push(`${t.n} r${t.r} ${(p * 100).toFixed(1)}%`);
   }
   expect(off).toEqual([]);

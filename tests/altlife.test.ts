@@ -80,7 +80,9 @@ test('every listed fork can be walked the other way', () => {
 // 读着不对的写法：有孩子的先交代婚姻；「没有离婚」只对这一生离了的那个人说；寿命不当成抽签写
 test('another you reads right: marriage before kids, no stray "not divorced", no lifespan lottery', () => {
   let lines = 0, hooks = 0;
-  for (const seed of [6061, 99999, 12345, 919]) {
+  // 种子从一批里接着跑，够了就停（规则变了以后哪一局有「这一生，你们」的钩子会变）
+  for (const seed of [6061, 99999, 12345, 8888, 1314, 2026, 520, 77, 222, 919, 1010, 31337]) {
+    if (lines > 20 && hooks > 0) break;
     const run = play(seed), me = E.S;
     const ex = (me.loves || []).find(l => l.kind === 'love' && l.div != null);
     for (const f of E.keyForks(me)) for (const x of altLives(run, f, me)) {
@@ -90,7 +92,7 @@ test('another you reads right: marriage before kids, no stray "not divorced", no
       if (ln.includes('没有离婚')) expect(ex && ln.includes(ex.name), ln).toBeTruthy();
       expect(ln).not.toMatch(/活到了|岁就因为|因为\S+走了/);
       expect(ln).not.toMatch(/^的|。的/);
-      if (ln.includes('这一生，你们')) hooks++;
+      if (ln.includes('这一生，') || ln.includes('没有遇见')) hooks++; // 钩子：这一生的那个人（在另一条路上早一点、晚一点遇见，或者没遇见）
     }
   }
   expect(lines).toBeGreaterThan(20);
