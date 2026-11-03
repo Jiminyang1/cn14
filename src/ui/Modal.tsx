@@ -63,7 +63,9 @@ function AutoFoot() {
   );
 }
 
-function DecisionSheet({ P, photo }: { P: Extract<Pending, { type: 'dec' }>; photo: ReactNode }) {
+type Extra = { label: string; sub: string; onClick: () => void };
+// extra：排在最后、不盖章的一项（高考的「自己一个个填」：点了换成逐个学校填的那张表）
+function DecisionSheet({ P, photo, extra }: { P: Extract<Pending, { type: 'dec' }>; photo: ReactNode; extra?: Extra | null }) {
   const d = P.d;
   const [picked, choose] = useChoose();
   const [hint, setHint] = useState<string | null>(null);
@@ -85,13 +87,23 @@ function DecisionSheet({ P, photo }: { P: Extract<Pending, { type: 'dec' }>; pho
           <span className="lb">{c.label}</span>{c.sub && <small>{c.sub}</small>}
         </Choice>
       ))}
+      {extra && <Choice n={d.choices.length + 1} on={false} picked={false} disabled={!!picked} onClick={extra.onClick}>
+        <span className="lb">{extra.label}</span><small>{extra.sub}</small>
+      </Choice>}
     </div>
     <AutoFoot />
   </>;
 }
 
-// 填报志愿：从冲/稳/保里按顺序勾选最多 3 个学校，每个学校选一个专业，再决定是否服从调剂
+// 高考：先是几种填法（引擎的 gkPlans），最后一项「自己一个个填」换成逐个学校填的表
 function Zhiyuan({ P, photo }: { P: Extract<Pending, { type: 'dec' }>; photo: ReactNode }) {
+  const [self, setSelf] = useState(false);
+  if (self) return <ZhiyuanForm P={P} photo={photo} back={() => setSelf(false)} />;
+  return <DecisionSheet P={P} photo={photo} extra={P.d.ctx.cands.length ? { label: '自己一个个填', sub: '从冲、稳、保里挑最多三所，专业自己定', onClick: () => setSelf(true) } : null} />;
+}
+
+// 填报志愿：从冲/稳/保里按顺序勾选最多 3 个学校，每个学校选一个专业，再决定是否服从调剂
+function ZhiyuanForm({ P, photo, back }: { P: Extract<Pending, { type: 'dec' }>; photo: ReactNode; back: () => void }) {
   const d = P.d, c = d.ctx;
   const [order, setOrder] = useState<number[]>([]);
   // 默认选够得着的专业里排在最前的（专业表大致按热门程度排）；都够不着就选把握最大的
@@ -124,7 +136,7 @@ function Zhiyuan({ P, photo }: { P: Extract<Pending, { type: 'dec' }>; photo: Re
       );
     })}</div>;
   };
-  const rest = d.choices.filter(x => x.k !== 'apply'), noTj = NO_TIAOJI.has(S.home.p);
+  const rest = d.choices.filter(x => !x.k.startsWith('zy:')), noTj = NO_TIAOJI.has(S.home.p);
   return <>
     <Head k="志愿" title={d.title} photo={photo}><p>{d.body}</p>{d.fact && <p className="fact"><b>附注</b>{d.fact}</p>}</Head>
     {c.cands.length ? <>
@@ -142,6 +154,9 @@ function Zhiyuan({ P, photo }: { P: Extract<Pending, { type: 'dec' }>; photo: Re
           <span className="lb">{x.label}</span>{x.sub && <small>{x.sub}</small>}
         </Choice>
       ))}
+      <Choice n={rest.length + (c.cands.length ? 2 : 1)} on={false} picked={false} disabled={!!picked} onClick={back}>
+        <span className="lb">换回几种填法</span>
+      </Choice>
     </div>
     <AutoFoot />
   </>;

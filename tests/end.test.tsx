@@ -41,10 +41,11 @@ test('the end page leads with the death scene, then the story, the key forks and
 });
 
 test('the story mentions the rarest moments, and the childhood friend reads the same everywhere', () => {
-  const L = finish(222);
+  // 找一局有两件以上少见的事的（规则变了以后具体哪个种子会变，所以从一批里找）
+  const L = [222, 77, 919, 1010, 2027, 11].map(finish).find(X => E.storyMoments(X).length >= 2);
+  expect(L).toBeTruthy();
   const story = E.lifeStory(L).join('');
   for (const m of E.storyMoments(L)) expect(story).toContain(m.t);
-  expect(E.storyMoments(L).length).toBeGreaterThanOrEqual(2);
   for (const seed of [222, 77, 919, 1010, 2027, 11, 31337, 3333]) {
     const L = finish(seed), p = L.ppl?.pal;
     if (!p) continue;

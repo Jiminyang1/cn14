@@ -231,7 +231,8 @@ export function genericUnis(hp) {
   const far = () => { const fp = wpick(PROVS.filter(p => p.id !== hp).map(p => [p, p.b])); return [fp, fp.cities[0]]; };
   for (const [tier, x, kind] of [['ben1', G.ben1Out, '省属重点大学'], ['ben1', G.ben1Out, '省属重点大学'], ['ben2', G.ben2Out, '普通本科院校'], ['ben2', G.ben2Out, '普通本科院校']] as const) {
     const [fp, fc] = far();
-    if (!out.some(u => u.prov === fp.id && u.tier === tier)) out.push({ name: `${fp.n}${fc}的一所${kind}`, city: fc, prov: fp.id, tier, line: ben(x), attr: '' });
+    // 直辖市不写两遍（原来是「重庆重庆的一所省属重点大学」）
+    if (!out.some(u => u.prov === fp.id && u.tier === tier)) out.push({ name: `${fc.startsWith(fp.n) ? '' : fp.n}${fc}的一所${kind}`, city: fc, prov: fp.id, tier, line: ben(x), attr: '' });
   }
   return out;
 }
@@ -245,15 +246,21 @@ export function uniThreshold(u, hp) {
 // 录取概率：分数线每年有波动，离投档线越近越没把握。按分差算（宽度见 GK.sd）
 export const admitP = (score, line, w) => 1 / (1 + fexp(-(score - line) / w));
 
-// 生成 冲 / 稳 / 保 的候选院校。每个学校带上投档线 line（分）和各专业的录取线 ml（分）
-export function gkCandidates(rank, hp, score) {
-  const L = gkLines(hp), w = L.total * GK.sd;
+// 这个分数能报的院校：每个学校带上投档线 line（分）、各专业的录取线 ml（分）、投档的把握 p
+export function gkPool(hp, score) {
+  const L = gkLines(hp), w = L.total * GK.sd, nt = NO_TIAOJI.has(hp) ? 1 : 0;
   const pool = UNIS.map(u => ({ ...u })).concat(genericUnis(hp)).filter(u => score >= L.benke || u.tier === 'zhuan');
   for (const u of pool) {
     if (u.line == null) u.line = gkScore(uniThreshold(u, hp), hp);
-    u.p = admitP(score, u.line, w);
+    u.p = admitP(score, u.line, w); u.w = w; u.nt = nt;
     u.ml = Object.fromEntries(majorsOf(u).map(m => [m.n, Math.round(u.line + GK.spread[u.tier] * L.total / 750 * clamp(1.6 - m.heat, 0, 1))]));
   }
+  return pool;
+}
+const asCand = (u, g: string) => ({ name: u.name, city: u.city, prov: u.prov, tier: u.tier, attr: u.attr, line: u.line, ml: u.ml, w: u.w, p: u.p, nt: u.nt, fee: u.fee || 0, group: g });
+// 生成 冲 / 稳 / 保 的候选院校（「自己一个个填」的那张表）
+export function gkCandidates(rank, hp, score, pool = gkPool(hp, score)) {
+  void rank;
   // 冲：先列最有希望的；稳、保：先列线最高的（保底也要尽量好）
   const pickN = (lo, hi, n) => {
     const c = pool.filter(u => u.p >= lo && u.p < hi && !u.taken).sort(hi <= 0.5 ? (a, b) => b.p - a.p : (a, b) => b.line - a.line);
@@ -266,9 +273,8 @@ export function gkCandidates(rank, hp, score) {
     return got;
   };
   const rush = pickN(0.08, 0.5, 3), steady = pickN(0.5, 0.9, 3), safe = pickN(0.9, 1.01, 2);
-  const nt = NO_TIAOJI.has(hp) ? 1 : 0;
-  const tag = (arr, g) => arr.map(u => ({ name: u.name, city: u.city, prov: u.prov, tier: u.tier, attr: u.attr, line: u.line, ml: u.ml, w, p: u.p, nt, fee: u.fee || 0, group: g }));
-  return [...tag(rush, '冲'), ...tag(steady, '稳'), ...tag(safe, '保')];
+  for (const u of pool) u.taken = undefined;
+  return [...rush.map(u => asCand(u, '冲')), ...steady.map(u => asCand(u, '稳')), ...safe.map(u => asCand(u, '保'))];
 }
 export const TIER_N = { '985': '985', '211': '211', ben1: '一本', ben2: '二本', minban: '民办本科', zhuan: '专科' };
 // 报这个学校的这个专业：所在专业组的投档线（「专业+院校」省份就是专业线）、投进这个组的概率、录到这个专业的概率
@@ -295,41 +301,99 @@ export function gkResolve(apps, score, adjust, hp) {
   }
   return { ok: false };
 }
-// 自动填报（开着自动抉择、无界面的人生）：稳妥的填法，滑档应该很少见。玩家自己填的照常可能滑档、退档。
-// · 服从调剂；冲一所（专业把握三成以上）、稳一所（六成以上）、保底的都填上（九成以上，把握最大的放最后）；
-// · 一所把握九成以上的都没有（分数刚过线），把剩下最稳的那所补在最后；
-// · 一半的人先认准想学的专业，冲、稳挑够得着这个专业的学校；
-// · 冲、稳的专业掂量着挑：把握 × 专业有多想读（热门的更想读，名校的冷门专业也想读），再加一点各人的偏好。只看够不够得着的话，
-//   冲的学校只有最冷的专业够得着，三成人冲进去读了哲学、地质；保底的在把握九成以上的里面偏向热一点的
-export function gkAutoApps(ctx) {
-  const by = g => ctx.cands.filter(c => c.group === g);
-  const apps = [], adjust = true, used = new Set<number>();
-  const P = (c, m) => (c.nt ? majorP : groupP)(ctx.score, c, m);
+/** 一张志愿表大概会怎么样（和 gkResolve 同一套规则，不耗随机数）：录到每一条的可能（专业录上 ok、服从调剂分过去 adj）、被退档 rej、滑档 slip */
+export function gkOdds(apps: { c: any; major: string }[], score: number, adjust: boolean) {
+  let left = 1, rej = 0;
+  const r = apps.map(a => {
+    const m = MAJOR_LIST.find(x => x.n === a.major) || MAJOR_LIST[6], g = groupP(score, a.c, m), mp = majorP(score, a.c, m);
+    const ok = left * mp, mid = left * Math.max(0, g - mp), adj = !a.c.nt && adjust ? mid : 0;
+    if (!a.c.nt && !adjust) rej += mid;
+    left *= a.c.nt ? 1 - mp : 1 - g;
+    return { c: a.c, major: a.major, ok, adj, p: ok + adj };
+  });
+  return { r, rej, slip: left };
+}
+
+// ===== 填报志愿：几种填法 =====
+// 一生最大的岔路口之一：冲好学校（去不去外省）还是留本省挑专业，离家近，还是认准一个专业。每种填法写清楚大概去哪类学校、读什么专业、
+// 离家多远（把握按 gkOdds 算，说成「多半」「冲一冲」）；选了以后照样平行志愿投档（gkResolve），把握不等于录取。
+// 每种都冲一所、稳一所、保一所（把握约三成、六成、九成），保底的那所不一定合这种填法的心意：不然滑档太多。
+// 认准一个专业的不服从调剂，差几分就会被退档，写在小字里。逐个学校填的那张表还在（界面上的「自己一个个填」）。
+// 自动抉择的权重（w）偏向冲好学校：认准一个专业的会被退档、滑档，选它的人多了，读本科的就少了（calib sim 看学历）
+const HOT_MAJ = new Set(['计算机', '临床医学', '电子信息', '金融']);
+const TIER_RANK: Record<string, number> = { '985': 6, '211': 5, ben1: 4, ben2: 3, minban: 2, zhuan: 1 };
+const LIKELY = (p: number) => p >= 0.7 ? '多半是' : p >= 0.45 ? '有一半可能去' : '冲一冲';
+export interface GkPlan { k: string; label: string; sub: string; apps: { i: number; major: string }[]; adjust: boolean; w: number; tilt: Record<string, number> }
+export function gkPlans(score: number, hp: string, pool: any[], cands: any[]): GkPlan[] {
+  // 投档的把握：服从调剂的看专业组，「专业+院校」的省份看专业本身；挑专业的填法（热门专业、认准一个专业）看能不能录到这个专业
+  const P = (c, m) => m ? (c.nt ? majorP : groupP)(score, c, m) : 0;
+  const PM = (c, m) => m ? majorP(score, c, m) : 0;
   const best = c => majorsOf(c).reduce((a, m) => P(c, m) > P(c, a) ? m : a);
-  const hot = ms => wpick(ms.map(x => [x, (1.7 - x.heat) * (1.7 - x.heat)]));
-  const want = chance(0.5) ? hot(MAJOR_LIST.filter(m => !m.need)) : null;
-  const add = (c, need: number) => {
-    const ms = majorsOf(c), ok = ms.filter(m => P(c, m) >= need), warm = ok.filter(m => m.heat < 1.5), i = ctx.cands.indexOf(c);
-    let m = want && ok.includes(want) ? want : null;
-    // 名校的冷门专业也值得冲：学校越好，专业冷热看得越淡
-    const top = c.tier === '985' ? 2.8 : c.tier === '211' ? 2.4 : 2;
-    // 没有保底的学校（分数刚过线，够得着的只有一两所）：这一所就是指望，挑把握最大的专业
-    if (!m && need < 0.9 && !by('保').length) m = best(c);
-    if (!m && need < 0.9) { const u = ms.map(x => P(c, x) * (top - x.heat) * (0.75 + rnd() * 0.5)); m = ms[u.indexOf(Math.max(...u))]; }
-    if (!m) m = ok.length ? hot(warm.length ? warm : ok) : best(c);
-    used.add(i); apps.push({ i, major: m.n });
-    return P(c, m);
+  // 看学校的：够得着的专业里挑最热的（录不上服从调剂），但不为了专业把进这所学校的把握丢掉一成以上；够不着就报把握最大的
+  const forSchool = (c, need) => { const b = best(c), lo = Math.max(need, P(c, b) - 0.1); return majorsOf(c).filter(m => P(c, m) >= lo).sort((a, b) => a.heat - b.heat)[0] || b; };
+  const forHot = (c, need) => majorsOf(c).filter(m => HOT_MAJ.has(m.n) && PM(c, m) >= need).sort((a, b) => a.heat - b.heat)[0];
+  // 学校的好坏：先看层次（本科在专科前头：线高一点的公办高职也排在民办本科后面），同一层次看投档线
+  const good = (u: any) => (TIER_RANK[u.tier] ?? 0) * 1000 + u.line;
+  const all = pool.slice().sort((a, b) => good(b) - good(a)), inP = all.filter(u => u.prov === hp);
+  // 离家近：老家那座城市有学校就在那儿读，没有就是省城
+  const home = S.home.city, near = inP.some(u => u.city === home) ? inP.filter(u => u.city === home) : inP.filter(u => u.city === PBY[hp].cities[0]);
+  type Step = [any[], number, (c, need: number) => any, typeof P?];
+  // back：保底的那一所九成把握的都没有（分数刚过线），把剩下最稳的那所补在最后（服从调剂的填法；认准一个专业的不补，滑档的风险写在小字里）
+  const fill = (steps: Step[], back?: any[]) => {
+    const used = new Set<string>(), apps: { u: any; major: string }[] = [];
+    let sure = 0;
+    for (const [list, need, mf, pf = P] of steps) {
+      const u = list.find(x => !used.has(x.name) && pf(x, mf(x, need)) >= need);
+      if (u) { used.add(u.name); apps.push({ u, major: mf(u, need).n }); sure = Math.max(sure, pf(u, mf(u, need))); }
+    }
+    const rest = back && sure < 0.9 ? back.filter(x => !used.has(x.name)).sort((a, b) => P(b, best(b)) - P(a, best(a)))[0] : null;
+    if (rest && P(rest, best(rest)) >= 0.08) apps.push({ u: rest, major: best(rest).n });
+    // 够得着的只有这一两所：最后那一所就是指望，报把握最大的专业
+    else if (back && sure < 0.9 && apps.length) { const a = apps[apps.length - 1]; a.major = best(a.u).n; }
+    return apps;
   };
-  let sure = 0;
-  for (const [g, need] of [['冲', 0.3], ['稳', 0.6]] as const) {
-    const list = by(g); if (!list.length) continue;
-    const fit = want ? list.filter(c => majorsOf(c).includes(want) && P(c, want) >= need) : [];
-    sure = Math.max(sure, add(fit.length ? fit[0] : pick(list), need));
+  // 想学的专业：热门的更多人想读（按每个人抽一个）
+  const want = wpick(MAJOR_LIST.filter(m => !['农学', '哲学', '地质'].includes(m.n)).map(m => [m, (1.7 - m.heat) * (1.7 - m.heat)])) as typeof MAJOR_LIST[number];
+  const forWant = c => majorsOf(c).includes(want) ? want : null;
+  const nt = NO_TIAOJI.has(hp);
+  // 冲好学校：哪个省的都行，冲一所、稳一所、保一所；头一所在外省的，就是「去外省」
+  const topApps = fill([[all, 0.3, forSchool], [all, 0.6, forSchool], [all, 0.9, forSchool]], all);
+  const raw: [string, string, { u: any; major: string }[], boolean, number, Record<string, number>][] = [
+    ['zy:top', '冲一所好学校，专业服从调剂', topApps, true, 3, { r: 0.3, e: 0.2 }],
+    ['zy:hot', '留在本省，挑一个热门专业', fill([[inP, 0.3, forHot, PM], [inP, 0.6, forHot, PM], [inP, 0.9, forHot, PM], [inP, 0.9, best]], inP), true, 1.4, { c: 0.2 }],
+    ['zy:near', near[0]?.city === home ? `就在${home}读，离家近` : '在省城读，离家近些', fill([[near, 0.3, forSchool], [near, 0.9, forSchool], [inP, 0.9, best]], inP), true, 1, { a: 0.3, r: -0.3 }],
+    ['zy:one', nt ? `只报${want.n}` : `认准${want.n}，不服从调剂`, fill([[all, 0.3, forWant, PM], [all, 0.6, forWant, PM], [all, 0.9, forWant, PM]]), false, 0.5, { c: 0.3, n: 0.2 }],
+    // 上面几种大多填不成的（分数刚过线，够得着的只有一两所）：哪所能上报哪所
+    ['zy:any', '哪所能上报哪所，服从调剂', fill([[all, 0.3, forSchool], [all, 0.6, forSchool], [all, 0.9, best]], all), true, 1.5, { r: -0.2 }],
+  ];
+  const out: GkPlan[] = [], seen = new Set<string>();
+  // 普通院校的名字里已经带着层次（「一所民办本科」），名校才注一句 985、211
+  const nm = c => c.tier === '985' || c.tier === '211' ? `${c.name}（${c.tier}）` : c.name;
+  for (const [k, label, apps, adjust, w, tilt] of raw) {
+    if (!apps.length || k === 'zy:any' && out.length >= 2) continue;
+    const o = gkOdds(apps.map(a => ({ c: a.u, major: a.major })), score, adjust);
+    // 十有八九落空的不算一种填法（候选表里也只列把握一成上下以上的学校）
+    if (o.slip + o.rej > 0.8) continue;
+    const top = o.r.reduce((a, b) => b.p > a.p ? b : a), first = o.r[0];
+    // 挑热门专业的：头一所得报上了热门专业；离家近的：多半得落在那座城市
+    if (k === 'zy:hot' && !HOT_MAJ.has(first.major) || k === 'zy:near' && !near.includes(top.c)) continue;
+    // 头一所没把握的：冲哪一所、不行多半去哪一所，都说
+    const alt = o.r.slice(1).reduce((a, b) => !a || b.p > a.p ? b : a, null as typeof first | null);
+    const go = first.p >= 0.7 || !alt || alt.p < 0.15 ? `${LIKELY(first.p)}${nm(first.c)}` : `${first.p >= 0.45 ? '有一半可能去' : '冲'}${nm(first.c)}，不行多半是${nm(alt.c)}`;
+    const cold = COLD.includes(top.major) || ['哲学', '地质'].includes(top.major);
+    const mj = k === 'zy:one' ? `读${want.n}` : top.adj > top.ok ? '专业多半服从调剂' : cold ? `专业多半是${top.major}这类冷门` : `读${top.major}`;
+    const u = top.c, far = u.city === home ? `就在${home}，周末能回家` : u.prov === hp ? `在本省的${u.city}` : `去${PBY[u.prov].n}，离家远`;
+    const miss = o.slip + o.rej, risk = miss >= 0.1 ? `；约${Math.max(1, Math.round(miss * 10))}成可能${o.rej > o.slip ? '被退档' : '落空'}` : '';
+    // 两种填法说出来一样的（老家就在省城，「本省挑热门专业」和「离家近」落在同一所、同一个专业），只留前一种
+    const sig = go + mj + far; if (seen.has(sig)) continue; seen.add(sig);
+    const lb = k === 'zy:top' && first.c.prov !== hp ? '去外省，冲一所好学校' : label;
+    out.push({ k, label: lb, sub: `${go} · ${mj} · ${far}${u.fee ? ' · 学费高' : ''}${risk}`, apps: apps.map(a => ({ i: candIdx(cands, a.u), major: a.major })), adjust, w, tilt });
   }
-  for (const c of [...by('保')].sort((a, b) => a.p - b.p)) sure = Math.max(sure, add(c, 0.9));
-  if (sure < 0.9) {
-    const rest = ctx.cands.filter((_, i) => !used.has(i)).sort((a, b) => P(b, best(b)) - P(a, best(a)));
-    if (rest.length) add(rest[0], 0.9);
-  }
-  return { apps, adjust };
+  return out;
+}
+/** 志愿表里的这所学校是候选表里的第几个（填法用到的学校，候选表里没有的补在后面：「自己一个个填」只列冲、稳、保三组） */
+function candIdx(cands: any[], u) {
+  let i = cands.findIndex(c => c.name === u.name);
+  if (i < 0) { cands.push(asCand(u, '')); i = cands.length - 1; }
+  return i;
 }
