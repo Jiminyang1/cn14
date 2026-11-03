@@ -14,6 +14,7 @@ const DEC_SCENE: Record<string, SceneId> = {
   bigcity: 'train', crisis: 'layoff', baby: 'nursery', illness: 'ward', parentcare: 'oldage', oldcare: 'oldage',
   demolish: 'demolish', kidhome: 'kidhome', sibloan: 'sibloan', heritage: 'heritage', layofflist: 'layofflist', retireplan: 'retire', tight: 'sibloan',
   gkcare: 'nursery', widow: 'oldage', will: 'oldage', lasttrip: 'train', grave: 'heritage',
+  kidstay: 'train', kidschool: 'middle', // 当了父母：送孩子回老家的站台、孩子上初中（content/kids.ts）
 };
 /** 这个抉择配哪张图；画的是谁（父母生病时画父母） */
 export function decScene(P: Pending): { id: SceneId; sex?: 'M' | 'F' } | null {

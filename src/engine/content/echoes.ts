@@ -266,8 +266,8 @@ declare module '../types' {
 const bmnRound = () => { const d = calYear() - S.birthYear; return d > 0 && d % 12 === 0 ? d / 12 : 0; };
 /** 孩子出生的公历年份（bornM 是你出生后的第几个月） */
 const kidBornY = (k: Kid) => S.birthYear + Math.floor((k.bornM + S.birthMonth - 1) / 12);
-/** 今年正是第一个本命年、跟着你生活的孩子 */
-const kidBmn = () => kidsAlive().find(k => !k.ex && calYear() - kidBornY(k) === 12);
+/** 今年正是第一个本命年、跟着你生活的孩子（送回老家的不算，content/kids.ts） */
+const kidBmn = () => kidsAlive().find(k => !k.ex && !k.away && calYear() - kidBornY(k) === 12);
 const taP = (sex: Sex) => sex === 'M' ? '他' : '她';
 /** 留下来没卖的爸妈的老房子（抉择 oldhome 选了留着，房子还在名下） */
 const keptHome = () => S.flags.oldHome?.k === 'keep' && !!S.inheritedHomes?.some(h => h.reviewed);

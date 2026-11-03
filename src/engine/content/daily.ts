@@ -15,6 +15,7 @@ import { loanBal } from '../housing';
 import { MILESTONES } from '../lifecycle';
 import { planOf } from '../plans';
 import { calYear } from '../monthly';
+import { gpWord, withMe } from './kids';
 
 // 开关（测试里会关掉它，验证日常不影响模拟）
 export const DAILY = { on: true };
@@ -63,7 +64,7 @@ const inHome = () => S.flags.oldLive === 'home'; // 住养老院
 // 养老院里住你屋里的：老两口一起住进去的是双人房，「同屋的老人」就是老伴，别的老人在隔壁
 const roomW = () => married() ? '隔壁屋' : '同屋';
 // 一个人住：没有在世的配偶，不和子女、父母同住，不住养老院，家里也没有没成年的孩子
-const alone = () => !married() && !withKids() && !S.flags.oldLive && !withParents() && !kidsAlive().some(k => k.age < 18 && !k.ex);
+const alone = () => !married() && !withKids() && !S.flags.oldLive && !withParents() && !kidsAlive().some(k => k.age < 18 && withMe(k));
 const noParents = () => !S.fam.mom.alive && !S.fam.dad.alive;
 const leftBehind = () => !!S.flags.lb && S.age < 16;
 // 留守时在外打工的是谁（父母去世时 family.ts 的 parentGone 会跟着改）
@@ -80,10 +81,13 @@ const homeW = () => momHome() && dadHome() ? (S.flags.parDiv ? null : '爸妈') 
 // 孩子：「孩子们」要两个以上
 const nKids = () => kidsAlive().length;
 const kidsW = () => nKids() >= 2 ? '孩子们' : '孩子';
-const youngKids = () => kidsAlive().some(k => k.age < 12);
-const schoolKids = () => kidsAlive().some(k => k.age >= 6 && k.age < 18 && !k.ex);
+// 跟着你过的孩子：离婚后跟着对方的、送回老家的（content/kids.ts 的 withMe）不算。写「送孩子上学」「家长群」「下楼看月亮」之前先看这个
+const youngKids = () => kidsAlive().some(k => k.age < 12 && withMe(k));
+const schoolKids = () => kidsAlive().some(k => k.age >= 6 && k.age < 18 && withMe(k));
 // 跟着你过的孩子里有这个年纪的（「进入青春期」「送孩子上学」先看孩子多大）
-const kidAt = (lo: number, hi: number) => kidsAlive().some(k => !k.ex && k.age >= lo && k.age <= hi);
+const kidAt = (lo: number, hi: number) => kidsAlive().some(k => withMe(k) && k.age >= lo && k.age <= hi);
+// 不在身边、在老家的孩子里有这个年纪的：w 是跟着谁（home 老人或者住校，pt 另一半）
+const farAt = (lo: number, hi: number, w?: 'home' | 'pt') => kidsAlive().some(k => !k.ex && !!k.away && (!w || k.away === w) && k.age >= lo && k.age <= hi);
 // 和配偶住在一座城市（两地分居的不写「留一盏灯」「晚饭后在小区里走走」）
 const near = () => married() && S.fam.partner.city === S.loc.city;
 const grownKids = () => kidsAlive().some(k => k.age >= 22);
@@ -167,7 +171,10 @@ const SPRING: DayItem = {
       // 两边老家在一个省，才能除夕一家、初二一家；不在一个省的，结婚后头一个春节就定了回谁家（抉择 newyear）
       [married() && S.age < 50 && anyParent() && S.fam.partner.home === S.home.p, '今年回谁家过年，你们商量了半个月，最后决定除夕在一家、初二去另一家。'],
       // 老家在农村、人在外面，家里还有人
-      [kidsAlive().some(k => k.age >= 2 && k.age < 12) && awayFromHome() && S.home.kind === 'rural' && anyParent(), '带着孩子回老家过年。孩子不习惯旱厕和冷屋子，哭了好几回。'],
+      [kidsAlive().some(k => k.age >= 2 && k.age < 12 && withMe(k)) && awayFromHome() && S.home.kind === 'rural' && anyParent(), '带着孩子回老家过年。孩子不习惯旱厕和冷屋子，哭了好几回。'],
+      // 孩子在老家（content/kids.ts）：回去过年就是回去看孩子
+      [farAt(7, 14, 'home') && !!gpWord(), `回老家过年。孩子的寒假作业摊在桌上，你翻了翻，好几页的签字都是${gpWord()}一笔一画写的「阅」。`],
+      [farAt(4, 13, 'home') && awayFromHome(), '大年初六要走了。前一天晚上，孩子把你的鞋藏了起来，藏在床底下最里面。'],
       [youngKids(), '孩子收到一堆红包，你又一个个原样包了回去。'],
       // 孩子回来过年：不和孩子住在一起（withKids）、不住养老院才说得上「回来」
       [old() && grownKids() && !withKids() && !S.flags.oldLive, gk >= 2 ? '孩子们都回来了，屋子里一下子满了。你从早忙到晚，累，但高兴。' : '孩子回来过年了，屋子里一下子热闹起来。你从早忙到晚，累，但高兴。'],
@@ -381,8 +388,17 @@ const FRAG: Record<string, DayItem> = {
   soloLife: { ok: () => !!S.flags.noWed && single() && S.age >= 33, text: () => say('一个人去了趟云南，没跟团，走到哪儿算哪儿。', '给自己买了一份商业养老保险，填受益人那一栏时想了很久。', [S.fam.sibs.some(b => b.alive), '侄子侄女来拜年，你包的红包最厚。'], '周末在家做了三个菜，开了瓶酒，一个人吃得挺好。', [S.age >= 45, '体检报告出来，你一个人去拿，一个人看，一个人去复查。']) },
   dating: { ok: () => !!S.fam.dating, text: () => say(`和${S.fam.dating.name}看完电影，在路边吃了一碗面。`, `${S.fam.dating.name}送了你一个小礼物，你一直放在包里。`, `和${S.fam.dating.name}为了周末去哪儿吵了几句，晚上又和好了。`) },
   marriedLife: { ok: () => married() && S.age < 65, text: () => say([near(), `你和${S.fam.partner.name}为了谁洗碗吵了一架，第二天谁都不记得了。`], `结婚纪念日，${S.fam.partner.name}记得，你忘了。`, [near() && unit() && ptUnit(), `晚饭后和${S.fam.partner.name}在小区里走了几圈，说了说各自单位的事。`], [near() && ptWorks(), `${S.fam.partner.name}加班到很晚，你留了一盏灯。`], [!near(), `${S.fam.partner.name}在视频里给你看新买的窗帘。你说好看，其实屏幕上只看得清一块颜色。`]) },
-  baby: { ok: () => kidsAlive().some(k => k.age < 3), text: () => { const us = married() ? '你们' : '你'; return say(`孩子半夜哭醒好几次，${us}${married() ? '轮流' : '一次次'}抱着在屋里走。`, '孩子会叫“爸爸”“妈妈”了，全家人高兴了一整天。', `孩子发烧，${us}在儿童医院的走廊里坐了一夜。`); } },
+  baby: { ok: () => kidsAlive().some(k => k.age < 3 && withMe(k)), text: () => { const us = married() ? '你们' : '你'; return say(`孩子半夜哭醒好几次，${us}${married() ? '轮流' : '一次次'}抱着在屋里走。`, '孩子会叫“爸爸”“妈妈”了，全家人高兴了一整天。', `孩子发烧，${us}在儿童医院的走廊里坐了一夜。`); } },
   parenting: { ok: () => schoolKids(), text: () => say('家长群里每天几十条消息，你只敢在深夜一条条看。', '孩子的期末成绩出来了，你忍着没发火。', [kidAt(6, 12) && !S.flags.disabled, '每天早上送孩子上学，路上堵得要命。'], [kidAt(6, 12), '给孩子报了兴趣班，孩子坚持了两个月。'], [kidAt(12, 17), '孩子进入了青春期，关上房门不太跟你说话了。']) },
+  // 孩子在老家（content/kids.ts 的 Kid.away）：打电话、寄东西、老人说孩子怎么样
+  kidFar: { ok: () => farAt(4, 17) && S.age < 65, text: () => { const g = gpWord() || '', p = married() ? S.fam.partner.name : null; return say(
+    [farAt(4, 14, 'home') && !!g, `给老家的孩子寄了一箱零食和一双新球鞋。${g}打电话来说鞋大了一码，留着明年穿。`],
+    [farAt(7, 15, 'home') && !!g, `${g}在电话里说，孩子期中考试考了全班第五。你高兴了一晚上，第二天跟身边的人说了好几遍。`],
+    [farAt(6, 17, 'home') && !!g, `开学前给${g}转了一笔钱，让给孩子交学费、买书包。${g}说用不了这么多，你说多的给${g.length > 2 ? '你们' : '您'}买点肉。`],
+    [farAt(4, 17, 'pt') && !!p, `${p}在视频里说，孩子又长高了，去年买的裤子短了一截。`],
+    [farAt(12, 17), '孩子在电话里话越来越少，问一句答一句。挂了电话，你盯着手机看了很久。'],
+    [farAt(4, 13, 'home'), '夜里刷到一个视频，留守的孩子对着镜头说想爸妈。你看完，把手机扣在了床上。'],
+  ); } },
   kidsAway: { ok: () => grownKids() && S.age >= 45 && !S.flags.oldLive && !withKids(), text: () => say('孩子在外地工作，一个月打一次电话，每次都说“挺好的”。', [kidsAlive().some(k => k.age >= 22 && !k.married), '孩子带对象回家吃饭，你提前三天就开始准备菜。'], [kidsAlive().some(k => k.age >= 24 && k.age <= 40 && !k.ex && k.hk !== 'house'), `孩子说想买房，${married() ? '你们' : '你'}把存折翻出来算了一晚上。`]) }, // 二十多到四十岁、婚房还没让你出过钱的孩子
   // 父母老了：只看还在世的那一位（去世的父母年龄停在去世那年）
   parentsAging: { ok: () => S.age >= 30 && (mom() && S.fam.mom.age >= 60 || dad() && S.fam.dad.age >= 60), text: () => {
@@ -432,9 +448,11 @@ const MARKS: Record<string, DayItem> = {
     : S.fam.dad.jk === 'migrant' ? '爸爸不再出去打工了，每个月领一点养老金。他说在外面干了大半辈子，这回该歇歇了，没过几天又去帮人家盖房子。' : '爸爸退休了。他说终于可以好好歇歇，结果没几天就闲不住了。' },
   momRetire: { ok: () => S.age >= 10 && S.fam.mom.alive && parentRetired(S.fam.mom, false), text: () => S.fam.mom.jk === 'farmer' ? '妈妈到了领养老金的年纪。钱不多，头一个月她就去集上买了一口新锅，地还是天天去。'
     : S.fam.mom.jk === 'migrant' ? '妈妈不再出去打工了，每个月领一点养老金。她说钱够买菜，剩下的都存着。' : S.fam.mom.jk === 'home' ? '妈妈到了领养老金的年纪。她一辈子没上过班，拿到第一笔钱那天，高兴得给每个人都打了电话。' : '妈妈退休了，开始每天去跳广场舞，比上班时还忙。' },
-  kidJunior: { ok: () => kidsAlive().some(k => k.age === 12), text: () => '孩子上初中了，个子快赶上你了。' },
+  kidJunior: { ok: () => kidsAlive().some(k => k.age === 12 && withMe(k)), text: () => '孩子上初中了，个子快赶上你了。' },
   // 孩子考上了大学、大专，去学校报到（高考在 6 月，family.ts 的 kidsMonth 记下 k.path）
-  kidAway: { ok: () => !!uniKid(), text: () => { const k = uniKid(); return `${k.name}去${k.path.includes('大专') ? '读大专' : '上大学'}了。送走那天，你在空荡荡的房间里坐了很久。`; } },
+  // 在老家长大的（content/kids.ts 的 awayY）：是从老家直接去的学校，家里没有那间空下来的屋
+  kidAway: { ok: () => !!uniKid(), text: () => { const k = uniKid(), w = k.path.includes('大专') ? '读大专' : '上大学', t = k.sex === 'M' ? '他' : '她';
+    return (k.awayY || 0) >= 2.5 ? `${k.name}去${w}了，是从老家直接去的学校。你赶过去送${t}，帮${t}铺好了床。${t}说：「你回去吧，我自己行。」` : `${k.name}去${w}了。送走那天，你在空荡荡的房间里坐了很久。`; } },
   firstRetired: { ok: () => retired(), text: () => '退休后的第一个早晨，你还是六点就醒了，想了一会儿才想起不用上班。' },
   houseHalf: { ok: () => !!S.house && loanBal() > 0 && loanBal() < S.house.paid * 0.4, text: () => '房贷已经还了一大半。你算了算，还要再还几年。' },
 };

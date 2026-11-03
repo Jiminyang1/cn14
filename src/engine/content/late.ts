@@ -170,7 +170,9 @@ export const LATE_DEC = {
       const ch: any[] = [
         { k: 'go', label: same ? `每天去${k.name}家带${w}` : `去${city}带${w}`, sub: `和${k.name}更亲 · 累${same ? '' : ' · 离开老朋友'}${ptStay ? ` · ${p.name}还没退休，得一个人留在家` : ''}`, w: 3 * clamp(c / 70, 0.4, 1.4), tilt: { a: 0.4 } },
       ];
-      if (!same) ch.push({ k: 'back', label: `让${k.name}把${g.nick}送回来带`, sub: `${g.nick}跟着你长大，一年见不了几次爸妈`, w: rural() || S.loc.kind === 'city' ? 1.5 : 0.5, tilt: { c: 0.2 } });
+      // 孩子自己小时候就是在老家长大的（content/kids.ts 的 awayY）
+      const lbKid = (k.awayY || 0) >= 5;
+      if (!same) ch.push({ k: 'back', label: `让${k.name}把${g.nick}送回来带`, sub: `${g.nick}跟着你长大，一年见不了几次爸妈${lbKid ? ` · ${k.name}小时候就是这么过来的` : ''}`, w: rural() || S.loc.kind === 'city' ? 1.5 : 0.5, tilt: { c: 0.2 } });
       if (liquidBalance() >= fee * 1.5) ch.push({ k: 'pay', label: '出钱请个保姆', sub: `帮着付三年，约${wan(fee)}`, w: 0.8, tilt: { c: 0.2, a: -0.2 } });
       ch.push({ k: 'no', label: '不去，过自己的日子', sub: `${k.name}会有想法 · ${k.sex === 'M' ? '儿媳' : '女婿'}那边的老人去带`, w: 1.2, tilt: { a: -0.4, r: 0.2 } });
       return {
@@ -193,7 +195,7 @@ export const LATE_DEC = {
       if (k === 'back') {
         tie(kd, 5); eff({ h: 3, hl: -2 });
         return `${kd.name}把${g.nick}送了回来。${t}走的那天，${g.nick}睡着了，没哭。家里又有了小孩的哭声，${kd.name}每个月往家里打钱，过年回来一次。`
-          + (S.flags.lb ? `你小时候，也是${S.flags.carer || '家里的老人'}这样把你带大的。` : '');
+          + ((kd.awayY || 0) >= 5 ? `临走前，${kd.name}在门口站了一会儿，说：「我小时候，也是这么被送回来的。」你没接话。` : S.flags.lb ? `你小时候，也是${S.flags.carer || '家里的老人'}这样把你带大的。` : '');
       }
       // 出钱请保姆、不去：你的日子照旧，是岔路口但不是人生大事（small）；去带、把孩子送回来带才是
       if (k === 'pay') { eff({ money: -c.fee }); tie(kd, 2); return { t: `你给${kd.name}转了${wan(c.fee)}，让${t}请个保姆。${t}在电话里说了声「谢谢${me()}」，客客气气的。`, small: 1 }; }
