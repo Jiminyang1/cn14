@@ -14,9 +14,13 @@ import { hpfStart } from './housing';
 import { tierK } from './education';
 import { approachPerMonth, calYear } from './monthly';
 import { nowM } from './calendar';
+import type { Loc } from './types';
 
 declare module './types' {
-  interface Flags { civilAt?: number } // 最近一次考公务员是出生后第几个月（考试一年一次，见 content/decisions.ts 的 civilretry）
+  interface Flags {
+    civilAt?: number; // 最近一次考公务员是出生后第几个月（考试一年一次，见 content/decisions.ts 的 civilretry）
+    vocMj?: string;   // 职高学的专业（找工作时对口，见 pickJob）
+  }
   interface Life {
     wageK0?: number; // 刚入这一行时的个人工资系数（学识、学历、运气），升职加薪攒下的部分 = wageK ÷ wageK0
     penP?: string;   // 退休时所在的省（养老金按这个省的水平算，界面「怎么算的」用）
@@ -213,18 +217,114 @@ export function mainWork(L): { job: string; city: string } {
   return { job, city };
 }
 export function mainJob(L) { const { job } = mainWork(L); return job ? JOBS[job].n : ''; }
-// 学了这些专业的，毕业不会去当工程师（原来高职临床医学毕业「做了工程师」）
-const NOT_ENG = new Set(['临床医学', '护理', '师范教育', '汉语言文学', '英语', '法学', '会计', '金融', '哲学', '农学']);
-export function gradJob(big) {
-  const m = S.flags.major, lv = S.edu, kn = S.st.kn;
-  if (m === '临床医学' && (lv >= 6 || chance(0.5))) return 'doctor'; // 高职临床多去乡镇卫生院、社区医院当医生（执业助理医师）
-  if (m === '护理' && chance(0.45)) return 'nurse';
-  if (m === '师范教育' && chance(0.7)) return 'teacher';
-  if (m === '计算机' && chance(big ? 0.6 : 0.3)) return 'tech';
-  if ((m === '机械工程' || m === '土木工程') && chance(0.6)) return 'engineer';
-  if (big && chance(clamp(tierK() + (kn - 60) / 120, 0.02, 0.6))) return 'tech';
-  return wpick({ clerk: 4, sales: 2.5, engineer: NOT_ENG.has(m) ? 0 : lv >= 6 ? 1.5 : 0.5, teacher: lv >= 6 ? 1 : 0.3, factory: lv === 5 ? 1 : 0, rider: 0.3 });
+
+// ===== 找工作：这一代人去了哪些行当 =====
+// 原来毕业、失业后再找、回老家、不读书出去打工各写一套权重，大专以上的大多落在公司职员（权重 4、3、2）和销售上：2000 局里做得最久的
+// 公司职员 28%、销售 23%，二十五岁以后的人读起来像同一个人，各行的日常句子大多数人遇不到。现在都走 pickJob 这一处：
+// 按学历、专业（职高的专业也算）、在哪儿找（大城市、省城、一般城市、老家的县城、农村）、家境、男女、年纪、以前干的那一行给每一行一个权重。
+// 大方向（估计，不追某个统计数）：毕业生专业对口的六七成（学护理的多半当护士、师范的当老师、临床的当医生、计算机的写代码）；
+// 骑手、网约车司机多是初高中学历的男人；县城、农村没有互联网公司；三十五岁以后写字楼里的岗位难找，四十岁上下丢了工作的常去跑网约车、开个小店
+type JobW = Record<string, number>;
+// 各学历能找到的工作（在一般的城市里找）。进城务工、建筑工地是农村户口的人干的（农民工），城里长大的进厂算工厂工人
+const EDU_JOBS: JobW[] = [
+  { factory: 3, migrant: 2, build: 1.2, rider: 1.6, driver: 0.8, shop: 0.8, sales: 0.7 },                                         // 初中及以下
+  { factory: 2.2, sales: 1.1, rider: 1.5, driver: 0.8, shop: 0.8, skilled: 0.9, clerk: 0.6, migrant: 0.8, build: 0.4 },          // 高中
+  { skilled: 2.2, factory: 1.5, sales: 1, clerk: 0.6, rider: 0.9, driver: 0.6, shop: 0.6 },                                    // 中专、职高
+  { clerk: 1.2, sales: 1.2, skilled: 1.5, factory: 0.6, engineer: 0.4, tech: 0.25, shop: 0.5, rider: 0.4, driver: 0.4, teacher: 0.2 }, // 大专
+  { clerk: 1.4, sales: 1, engineer: 0.8, teacher: 0.3, tech: 0.5, skilled: 0.2, shop: 0.25, driver: 0.2 },                         // 本科
+  { clerk: 1.5, engineer: 1.5, tech: 1, teacher: 0.8, sales: 0.3 },                                                               // 硕士
+];
+// 专业对口的去处（加在上面的权重上）。会计、法学、文秘这类坐办公室的算公司职员；金融一半在银行柜台、一半卖理财和保险
+export const MAJOR_JOBS: Record<string, JobW> = {
+  计算机: { tech: 8, engineer: 1, clerk: 0.5, skilled: 0.5 }, 电子信息: { engineer: 4, tech: 3, skilled: 1 },
+  临床医学: { doctor: 14 }, 护理: { nurse: 12 }, 师范教育: { teacher: 11 },
+  汉语言文学: { teacher: 2.5, clerk: 2.5 }, 英语: { teacher: 3, clerk: 2, sales: 1 },
+  会计: { clerk: 4.5, sales: 0.5 }, 金融: { clerk: 3, sales: 3 }, 法学: { clerk: 3.5 },
+  机械工程: { engineer: 5, skilled: 2.5, sales: 1 }, 土木工程: { engineer: 6, sales: 0.8 }, 地质: { engineer: 4, clerk: 1 },
+  电子商务: { sales: 3, clerk: 1.5, shop: 1.5 }, 农学: { sales: 1.5, clerk: 1.5, teacher: 0.5 }, 哲学: { clerk: 2, teacher: 1 },
+  化学: { engineer: 3, teacher: 1, sales: 1, skilled: 0.5 }, 生物: { teacher: 1.5, sales: 1.5, clerk: 1, engineer: 0.5 }, 历史: { teacher: 1.5, clerk: 2 },
+};
+// 学文科、医科、财经的，毕业不太会去当工程师、写代码（原来高职临床医学毕业「做了工程师」，后来哲学毕业也有一成当了工程师）
+const NOT_ENG = new Set(['临床医学', '护理', '师范教育', '汉语言文学', '英语', '法学', '会计', '金融', '哲学', '农学', '历史', '电子商务']);
+// 职高的专业（content/decisions.ts 的中考，记在 flags.vocMj）
+export const VOC_JOBS: Record<string, JobW> = {
+  数控技术: { skilled: 4 }, 汽车维修: { skilled: 3, shop: 0.6, driver: 0.4 }, 计算机应用: { clerk: 1.2, skilled: 1, sales: 0.8, tech: 0.2 },
+  电子商务: { sales: 2, shop: 1, clerk: 0.8 }, 学前教育: { teacher: 2, clerk: 0.6 }, 护理: { nurse: 5 }, 烹饪: { shop: 1.5, sales: 0.8, factory: 0.5 },
+};
+// 在哪儿找：大城市互联网公司多、跑外卖跑网约车的多，工厂少；县城里多是开店的、当老师的，没有互联网公司；回到农村的种地、在镇上开个小店
+const PLACE_JOBS: Record<string, JobW> = {
+  big: { tech: 2, rider: 1.4, driver: 1.3, factory: 0.6, migrant: 0.8, shop: 0.7, teacher: 0.8 },
+  capital: {},
+  city: { tech: 0.4, teacher: 1.1, shop: 1.2 },
+  county: { tech: 0.1, teacher: 1.2, shop: 1.6, clerk: 0.8, engineer: 0.6, driver: 1.2, rider: 0.6, factory: 0.8 },
+  rural: { tech: 0, rider: 0.1, clerk: 0.35, sales: 0.4, factory: 0.4, engineer: 0.2, skilled: 0.5, migrant: 0, shop: 1.6, build: 1.5, driver: 0.8, teacher: 0.8, doctor: 0.8, nurse: 0.6 },
+};
+// 男女（估计）：网约车司机、骑手、工地、技术工人多是男人；护士多是女人，老师、坐办公室的女人多一些
+const SEX_JOBS: Record<string, JobW> = {
+  F: { build: 0, driver: 0.12, rider: 0.25, skilled: 0.4, engineer: 0.6, tech: 0.65, teacher: 1.2, clerk: 1.1 },
+  M: { nurse: 0.15, teacher: 0.7 },
+};
+// 年纪：三十五岁以后互联网公司、写字楼里的岗位难找（「35 岁门槛」）；四十岁以后多去开网约车、做点小生意；骑手要跑得动；网约车要驾龄
+function ageK(k: string, a: number) {
+  switch (k) {
+    case 'tech': return a >= 40 ? 0.15 : a >= 35 ? 0.3 : 1;
+    case 'clerk': return a >= 50 ? 0.4 : a >= 40 ? 0.6 : 1;
+    case 'sales': return a >= 50 ? 0.7 : 1;
+    case 'rider': return a >= 50 ? 0.25 : a >= 40 ? 0.6 : 1;
+    case 'driver': return a < 21 ? 0 : a >= 55 ? 0.6 : a >= 35 ? 2 : 1;
+    case 'shop': return a < 22 ? 0.4 : a >= 35 ? 1.5 : 1;
+    case 'factory': return a >= 45 ? 0.7 : 1;
+    case 'build': return a >= 40 ? 1.3 : 1;
+    default: return 1;
+  }
 }
+// 以前干的那一行（失业后再找、回老家）：做回老本行最容易。自己的店、公司关了门的，再开一家的少；跑外卖、网约车的随时能回去
+const EXP_W: JobW = { boss: 0.6, shop: 2, rider: 2.5, driver: 2.5 };
+export interface JobAsk { L?: Loc; grad?: boolean; last?: string | null; no?: string[] }
+/** 在 L（默认是现在所在的地方）找工作时，每一行的权重。grad：刚毕业（不先去跑外卖、开店）；last：以前干的那一行；no：这回不考虑的 */
+export function jobWeights(o: JobAsk = {}): JobW {
+  const L = o.L || S.loc, e = S.edu, a = S.age, M = S.sex === 'M';
+  const W: JobW = {};
+  const add = (src?: JobW, k = 1) => { if (src) for (const j in src) W[j] = (W[j] || 0) + src[j] * k; };
+  add(EDU_JOBS[e <= 2 ? 0 : Math.min(5, e - 2)]);
+  if (e >= 5) {
+    add(MAJOR_JOBS[S.flags.major], e >= 6 && S.flags.major === '临床医学' ? 1.5 : 1); // 本科的临床几乎都当医生，高职临床一部分去乡镇卫生院
+    if (NOT_ENG.has(S.flags.major)) { if (W.engineer) W.engineer *= 0.15; if (W.tech) W.tech *= 0.4; }
+  }
+  else if (e === 4) add(VOC_JOBS[S.flags.vocMj]);
+  if (S.home.kind !== 'rural') { delete W.migrant; delete W.build; } // 城里长大的不算农民工
+  // 家里有本钱的：自己做生意的多一些（二十五岁以后，手里有了点经验和人脉）
+  if (a >= 25) W.boss = (W.boss || 0) + (e >= 3 ? 0.1 : 0) + 0.35 * Math.max(0, S.q - 3);
+  if (L.kind === 'rural') W.farmer = e >= 5 ? 1.2 : 3; // 回到村里的：读了大学回去种地的少
+  const last = o.last && JOBS[o.last]?.m > 0 && o.last !== 'civil' ? o.last : null; // 公务员要考，不是找得到的
+  if (last) W[last] = (W[last] || 0) + (EXP_W[last] ?? 8);
+  if (last && a >= 30) W.driver = (W.driver || 0) + 0.8; // 人到中年丢了工作，有驾照就能先开网约车
+  // 读得好、学校好的：写代码、当工程师的多（大城市的公司按学校、成绩招人）；读得差的跑业务、进厂的多
+  const smart = e >= 5 ? clamp(1 + (S.st.kn - 60) / 60 + tierK() * 2, 0.5, 2) : 1;
+  const county = L.kind !== 'rural' && L.kind !== 'big' && L.city === homeCounty(L.p);
+  const P = PLACE_JOBS[county ? 'county' : L.kind] || {}, X = SEX_JOBS[M ? 'M' : 'F'];
+  for (const k in W) {
+    let w = W[k] * (P[k] ?? 1) * (X[k] ?? 1) * ageK(k, a);
+    if (k === 'tech' || k === 'engineer') w *= smart; else if (k === 'sales' || k === 'factory' || k === 'rider') w /= smart;
+    if (o.grad && ['rider', 'driver', 'shop', 'boss'].includes(k)) w *= 0.3; // 刚毕业的先找「正经工作」
+    if (S.q <= 1 && ['rider', 'driver', 'factory', 'migrant'].includes(k)) w *= 1.2;
+    if (o.no?.includes(k) || !(JOBS[k]?.m > 0)) w = 0;
+    W[k] = w;
+  }
+  return W;
+}
+export const pickJob = (o: JobAsk = {}): string => wpick(jobWeights(o));
+/** 出去找份工作：人在农村的先去城里（进城打工的城市见 place.ts 的 migrantCity），再按那里的行情找 */
+export function workInCity(o: JobAsk = {}) {
+  const L = S.loc.kind === 'rural' ? migrantCity() : null;
+  hire(pickJob({ ...o, L: L || S.loc }), L);
+}
+/** 毕业去向：在毕业时所在的城市（去了大城市的，先搬过去）按学历和专业找 */
+export const gradJob = () => pickJob({ grad: true });
+// 回老家（人到中年回去照顾爸妈、陪孩子读书、辞职回去）：老师、医生、护士、司机这些到哪儿都能干的接着干；
+// 别的回去按那里的行情从头找（老家的城市没有互联网公司）。回到农村的种地、在镇上开个小店的多
+const PORTABLE = new Set(['teacher', 'doctor', 'nurse', 'engineer', 'clerk', 'sales', 'driver', 'rider', 'factory', 'skilled', 'shop']);
+export const homeJob = (L: Loc) => L.kind !== 'rural' && PORTABLE.has(S.job) ? S.job : pickJob({ L, last: isWorking() ? S.job : S.flags.lastJob });
 // 离开工作（被裁员、公司倒闭、没考上……）：工资按月发，从下个月起没有；公积金账户封存（余额还在，照样计息）
 export function quitJob(why = '离职', c: 'gray' | 'red' = 'gray') {
   if (isWorking()) { S.flags.lastJob = S.job; endJobDoc(why, c); }
@@ -246,7 +346,8 @@ export function civilTry() {
 // 一生里可能不止一回（找不到工作、裁员以后又去跑）：第二回接着第一回写
 export const gig = () => {
   const n = S.jobs.filter(j => j.job === 'rider' || j.job === 'driver').length;
-  hireInCity(chance(0.5) ? 'rider' : 'driver');
+  // 送外卖还是开网约车：女人跑外卖的多一些（开网约车的女司机很少），年纪大了跑不动外卖
+  hireInCity(wpick({ rider: (S.sex === 'F' ? 0.6 : 1) * (S.age >= 45 ? 0.4 : 1), driver: (S.sex === 'F' ? 0.3 : 1) * (S.age < 21 ? 0 : 1) }));
   const w = S.job === 'rider' ? '送外卖' : '跑网约车';
   return !n ? `开始${w}，每天在路上跑十个小时。` : n === 1 ? `又去${w}了。手机支架、充电宝都是现成的，第二天一早就上了路。` : `兜兜转转，又回到了路上，${w}。这些年换来换去，最后接得住你的，总是这一行。`;
 };

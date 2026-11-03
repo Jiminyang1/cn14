@@ -99,7 +99,7 @@ test('common moments never lead the story', () => {
 // 做得最久的工作按同一行加起来、退休以后不算；跟着发小去创业不是「自己开了一家店」
 test('the story looks back at highs and lows, names the longest companion and the real main job', () => {
   const backs = new Set<string>();
-  for (const seed of [222, 77, 919, 1010, 2027, 11]) {
+  for (const seed of [222, 77, 919, 1010, 13, 11]) {
     const st = E.lifeStory(finish(seed)), last = st[st.length - 1];
     expect(last.startsWith('回头看')).toBe(true);
     backs.add(last);

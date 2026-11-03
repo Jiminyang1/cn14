@@ -8,7 +8,7 @@
 
 import type { Kid } from '../types';
 import { divorceDoc } from '../docs';
-import { JOBS, RAISE, hireInCity, inDorm, isWorking, quitJob, raise } from '../career';
+import { JOBS, RAISE, inDorm, isWorking, quitJob, raise, workInCity } from '../career';
 import { severance } from '../turns';
 import { MAJORS } from '../education';
 import { PBY } from '../data';
@@ -298,7 +298,8 @@ export const EVENTS = [
   } },
   { id: 'overtime', a: [22, 45], gap: 3, max: 6, w: () => ['tech', 'clerk', 'engineer', 'sales'].includes(S.job) ? 3 : 0, run: () => { eff({ hl: -4, h: -3, money: placeInc() * 0.1 }); return vary('overtime', ['连续加了一个月的班。项目上线那天，你在工位上睡着了。', '凌晨一点，工作群里还在@你。你回了一句「收到」，关灯躺下，又爬起来改了一版。', '周末也在加班。楼下的保安都认识你了，见面就说「又来了」。', '年底冲业绩，连着三个周末没休。体检的时候医生问你最近是不是睡得很少。', '项目延期，全组在公司住了一个星期，折叠床就塞在工位底下。', '加班到凌晨，下楼的时候突然一阵心慌，在路边蹲了好一会儿才缓过来。第二天照常去上班。']); } },
   { id: 'riderRain', a: [16, 60], gap: 3, max: 6, w: () => S.job === 'rider' ? 4 : 0, run: () => { eff({ hl: -2, h: -2 }); return vary('riderRain', ['下暴雨的晚上订单最多。你在积水里骑了四个小时，超时一单就被扣钱。', '一个顾客给了你差评，说汤洒了。那一单白跑了，还扣了五十。', '电梯坏了，你提着外卖爬上二十七楼。开门的人说了声谢谢，还给了你一瓶水。', '平台又改了算法，同样跑一天，到手少了一百多。', '冬天的早上，手冻得握不住车把。一单一单地跑，到中午才缓过来。', '小区保安不让外卖进门。你在风口等顾客下楼，等了二十分钟，那一单还是超时了。']); } },
-  { id: 'gigExit', a: [20, 58], gap: 2, w: () => ['rider', 'driver'].includes(S.job) && S.jobY >= 2 ? 2 : 0, run: () => { const was = JOBS[S.job].n; hireInCity(wpick({ factory: 2, sales: 2, clerk: S.edu >= 5 ? 2 : 0.5, shop: 1, skilled: S.edu === 4 ? 2 : 0.3 })); const now = JOBS[S.job].n;
+  // 跑了两年以上的换一行：年轻的骑手走得快；三十五岁以后还在跑的，多半就这么一直跑下去了（开网约车的尤其是）
+  { id: 'gigExit', a: [20, 58], gap: 2, w: () => !['rider', 'driver'].includes(S.job) || S.jobY < 2 ? 0 : (S.job === 'rider' ? 1.3 : 1) * (S.age >= 35 ? 0.4 : 1), run: () => { const was = JOBS[S.job].n; workInCity({ no: ['rider', 'driver', 'migrant'] }); const now = JOBS[S.job].n;
     // 第二回接着第一回写（原来二十五岁、五十岁各读到一回「做了几年外卖骑手，换成了销售」）
     return evTimes('gigExit') === 1 ? `做了几年${was}，换成了${now}。` : `又一次从${was}换了出来，这回做${now}。${S.age >= 45 ? '这个年纪，再在路上跑，身子骨顶不住了。' : '跑了这些年，路熟了，人也跑累了。'}`; } },
   { id: 'factoryLine', a: [16, 60], gap: 3, max: 6, w: () => ['factory', 'migrant'].includes(S.job) ? 3 : 0, run: () => { eff({ hl: -2, money: placeInc() * 0.05 }); return vary('factoryLine', [dorm() ? '旺季每天上十二个小时的班，宿舍八个人一间。' : '旺季每天上十二个小时的班，回到家倒头就睡，第二天一睁眼又是六点。', '流水线换了新机器，班组里裁了三个人。你被留了下来，一个人干两个人的活。', '这个月加班多，工资条上的数字是平时的一倍半。你给家里转了一半。', '夜班上到第三个星期，白天怎么也睡不着。', '车间里的机器声太大，下了班耳朵还嗡嗡地响。', '厂里订单少了，一个月只开了半个月的工，工资也只发了一半。']); } },
