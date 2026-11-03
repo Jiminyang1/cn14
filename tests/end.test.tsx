@@ -105,15 +105,24 @@ test('the story looks back at highs and lows, names the longest companion and th
     expect(st.join('')).not.toContain('前后算起来有');
   }
   expect(backs.size).toBe(6);
-  const L = finish(12345);
-  expect(L.loves.some(l => l.kind === 'love' && l.wed == null && l.end == null)).toBe(true);
+  // 找一局一辈子没结婚、身边一直有个人的（规则变了以后具体哪个种子会变，所以从一批里找）
+  let L: E.Life | null = null;
+  for (let seed = 12345; seed < 12345 + 400 && !L; seed += 7) {
+    const X = finish(seed);
+    if (!X.fam.married && X.flags.widowed == null && !X.loves?.some(l => l.wed != null) && X.loves?.some(l => l.kind === 'love' && l.wed == null && l.end == null && X.death.age - l.at >= 3)) L = X;
+  }
+  expect(L).not.toBeNull();
   const st = E.lifeStory(L).join('');
   const pt = L.loves.find(l => l.kind === 'love' && l.end == null);
   expect(st).toContain('一辈子没有结婚');
   expect(st).toContain(pt.name);
-  const M = finish(8888);
-  expect(E.mainJob(M)).toBe('销售');
-  if (M.done.dec_venture != null) expect(E.lifeStory(M).join('')).not.toContain(`${M.done.dec_venture}岁那年，她自己开了一家店`);
+  // 跟着发小去创业的，不写成「自己开了一家店」
+  for (let seed = 8888; seed < 8888 + 600; seed += 7) {
+    const M = finish(seed);
+    if (M.done.dec_venture == null) continue;
+    expect(E.lifeStory(M).join('')).not.toMatch(new RegExp(`${M.done.dec_venture}岁那年，(他|她)自己开了一家店`));
+    break;
+  }
 });
 
 // 结局页在 375 宽的手机上：不换行的东西（岔路口的选项、标签、按钮）都不长；名字再长也能换行；没有写死的宽度

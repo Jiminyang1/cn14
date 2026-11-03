@@ -11,7 +11,7 @@ import { kidsAlive, sibsAlive } from './family';
 import { kidClose } from './actions';
 import { MONTHS } from './monthly';
 import { nowM } from './calendar';
-import { PAL_KEPT, PAL_LIFE } from './content/echoes';
+import { PAL_KEPT, PAL_LIFE, rite, tibetan } from './content/echoes';
 
 // 换着说：第几次挑就用第几个键，同一条路走下来挑的总是同一句
 let nth = 0;
@@ -97,13 +97,15 @@ function company(k: string, a: number): string {
     const baby = kidsAlive().filter(x => nowM() - x.bornM < MONTHS).pop();
     return baby ? `孩子活了下来。${N.pt ? N.pt.name : N.par || '家里人'}抱着${baby.name}，在医院的走廊里站了一夜。` : '肚子里的孩子，也没能留下来。';
   }
-  if (a < 18) return N.par ? say([`${N.par}很多年都没有动过你的书包。`, `${N.par}把你的照片摆在堂屋里，每年你生日那天都多摆一副碗筷。`]) : '带你长大的人，在你的坟前坐了很久。';
+  // 家里的规矩（content/echoes.ts 的 rite）：天葬、水葬的没有坟；信伊斯兰教的人家不摆遗像、没有灵堂
+  if (a < 18) return N.par ? say([`${N.par}很多年都没有动过你的书包。`, rite() === 'muslim' || tibetan() ? `${N.par}每年你生日那天，都多摆一副碗筷。` : `${N.par}把你的照片摆在堂屋里，每年你生日那天都多摆一副碗筷。`])
+    : tibetan() ? '带你长大的人，在寺里给你点了很久的灯。' : '带你长大的人，在你的坟前坐了很久。';
   if (sudden) {
     // 老两口一起住养老院的：Ta 就睡在旁边那张床上
     if (N.pt && S.flags.oldLive === 'home') return `${N.pt.name}就睡在旁边那张床上，喊了你两声，你没有应。`;
     if (N.pt && a >= 75) return say([`${N.pt.name}在厨房里喊你吃饭，喊了两声，没有人应。`, `${N.pt.name}早上醒来，伸手推了推你，你已经没有了呼吸。`]);
     if (N.pt) return say([`${N.pt.name}接到电话的时候，还在等你回家吃饭。`, `${N.pt.name}赶到的时候，你已经说不出话了。`]);
-    if (N.par && a < 50) return `${N.par}白发人送黑发人，在灵前哭得站不起来。`;
+    if (N.par && a < 50) return `${N.par}白发人送黑发人，${rite() === 'muslim' ? '哭得站不起来' : '在灵前哭得站不起来'}。`;
     if (N.closeKids.length) return say([`${names(N.closeKids)}连夜赶回来，没能见上最后一面。`, `${names(N.closeKids)}接到电话就往回赶，到家的时候，你已经走了。`, `${names(N.closeKids)}赶到医院的时候，你已经闭上了眼睛。`]);
     // 很少联系的孩子：也来了，只是晚了
     if (N.kids.length) return `${names(N.kids)}接到电话，第二天才赶到。后事是${N.kids.length > 1 ? '他们' : taW(N.kids[0])}办的。`;

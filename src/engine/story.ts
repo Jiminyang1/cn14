@@ -26,7 +26,7 @@ export const TAGS: [Tag, (L: Life) => boolean][] = [
   [{ k: 'drift', n: '漂泊', d: '在四座以上的城市生活过', r: 1 }, L => L.places.length >= 4],
   [{ k: 'bigcity', n: '大城市的异乡人', d: '从农村走到了一线城市', r: 1 }, L => L.rural && bigCityLife(L)],
   [{ k: 'tiku', n: '小镇做题家', d: '从农村或县城考进了 985、211', r: 2 }, L => (L.rural || L.home.kind === 'city') && (L.flags.tier === 'top' || L.flags.tier === '211')],
-  [{ k: 'top', n: '名校生', d: '读了 985', r: 2 }, L => L.flags.tier === 'top'],
+  [{ k: 'top', n: '名校生', d: '读了 985', r: 3 }, L => L.flags.tier === 'top'],
   [{ k: 'redo', n: '复读过', d: '又考了一次', r: 2 }, L => !!L.flags.zkRedo || L.done.dec_slip != null],
   [{ k: 'early-work', n: '早早出来打工', d: '初中毕业就去工作了', r: 2 }, L => L.edu <= 2 && L.jobs.length > 0],
   [{ k: 'civil', n: '铁饭碗', d: '考上了公务员', r: 2 }, L => hasJob(L, 'civil')],
@@ -198,8 +198,8 @@ export const MOMENTS: MomentDef[] = [
   { k: 'shut', w: 3, p: 0.21, at: evAt('layoff', e => e.t.startsWith('生意越来越难做')), t: (L, he, a) => `${a}岁那年，生意越来越难做，${he}的店关了门。` },
   { k: 'civil', w: 4, p: 0.002, at: L => (L.flags.civilN || 0) >= 3 && hasJob(L, 'civil') ? L.jobs.find(j => j.job === 'civil')?.age : null, t: (L, he, a) => `${he}考了${L.flags.civilN}次公务员，${a}岁那年终于考上了。` },
   { k: 'dibao', w: 4, p: 0.09, at: evAt('dec_tight', e => e.t.startsWith('去社区申请了低保')), t: (L, he, a) => `${a}岁那年，日子实在过不下去，${he}去社区申请了低保。` },
-  { k: 'quake', w: 4, p: 0.055, at: evAt('disaster', e => e.t.includes('地震')), t: (L, he, a) => `${a}岁那年，家里遇上了地震，一家人在帐篷里住了一个月。` },
-  { k: 'flood', w: 1, p: 0.42, at: evAt('disaster', e => e.t.includes('洪水') || e.t.includes('发大水')), t: (L, he, a) => `${a}岁那年发大水，家里一楼被淹了。` },
+  { k: 'quake', w: 4, p: 0.055, at: evAt('disaster', e => e.t.includes('地震')), t: (L, he, a) => `${a}岁那年，${he}遇上了一场地震。` }, // 地震按住处有好几种说法（events.ts 的 disaster），不都是「在帐篷里住了一个月」
+  { k: 'flood', w: 1, p: 0.42, at: evAt('disaster', e => e.t.includes('洪水') || e.t.includes('发大水')), t: (L, he, a) => `${a}岁那年发大水，${he}遭了一回水灾。` },
   { k: 'kidFirst', w: 3, p: 0.095, at: evAt('kidFeast', e => e.t.includes('第一个大学生')), t: (L, he, a) => `${a}岁那年，${he}的孩子考上了大学，是家里第一个大学生。` },
   { k: 'star', w: 3, p: 0.1, at: evAt('star'), t: (L, he, a) => `${a}岁那年，${he}在电视上认出了初中坐在后排的同学，人家成了演员。` },
   // 普通的一生里也有只属于这一生的转折：去大城市、复读、考公、开店、回老家照顾父母、买房、住进养老院

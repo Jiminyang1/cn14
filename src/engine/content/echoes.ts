@@ -12,11 +12,11 @@ import { eff } from '../stats';
 import { wan } from '../format';
 import { placeInc } from '../place';
 import { kidsAlive, sibsAlive } from '../family';
-import { vary } from '../journal';
+import { moneyAround, out, vary } from '../journal';
 import { nowM } from '../calendar';
 import { WHY_N, makePartner, type Love } from '../romance';
 import { hire, isWorking, quitJob } from '../career';
-import { awayFromHome, farFromParents } from '../place';
+import { awayFromHome, farFromParents, plainHome } from '../place';
 import { bothParents, carer, parentsWord } from '../parents';
 import { grownClose } from '../actions';
 
@@ -110,50 +110,148 @@ export function palAtWed(): string | null {
 }
 
 // ===== 白事 =====
-// 父母的丧事按老家的样子办：农村在家里设灵堂、请吹打、村里人帮忙，火化以后照老规矩入棺葬在山上；城里在殡仪馆开告别会、骨灰进公墓。
-// 来的人（兄弟姐妹、老家的发小、你的孩子）、之后的日子（头七、想打电话）都从已有的状态里来。
+// 丧事按家里的规矩办（rite）：信伊斯兰教的几个民族土葬、速葬，不用棺材，请阿訇念经、做站礼；藏族请喇嘛念经，按老家的习俗天葬、火葬或水葬；
+// 蒙古族请喇嘛念经，葬在家里的老坟地；其余的按城乡：农村在家里设灵堂、请吹打、村里人帮忙，火化以后照老规矩入棺下葬；城里在殡仪馆开告别会、骨灰进公墓。
+// 原来不分民族，藏族爸爸的丧事也是「堂屋里搭起了灵棚」「火化以后入了棺」。藏族的写得克制：只写请喇嘛、点灯、送走，不写天葬台上的事。
+// 来的人（兄弟姐妹、老家的发小、你的孩子）、之后的日子（头七、想打电话）都从已有的状态里来；第二场丧事接着第一场写（「又」「上一回」）。
+// 去世的那个月、紧跟着去世那一条写（funerals，lifecycle.ts 的 endMonth 在家人的结算之后调用）：原来排到下个月，中间会夹着随礼、过年。
 // 丧事的花费扣掉收的白包（估计约一半），兄弟姐妹分摊
 declare module '../types' {
-  interface Flags { funeral?: { who: 'dad' | 'mom' | 'pt'; m: number; c: number; apart?: number }[] } // 等着办的丧事：谁、去世是出生后第几个月、当时和父母的亲疏、是不是离婚后不跟着生活的那一位
+  // 等着办的丧事：谁、去世是出生后第几个月、当时和父母的亲疏、是不是离婚后不跟着生活的那一位、去世时是不是跟着你住（parentGone 会清掉 parWithMe）
+  interface Flags { funeral?: { who: 'dad' | 'mom' | 'pt'; m: number; c: number; apart?: number; wm?: number }[] }
 }
+const MUSLIM = new Set(['回族', '维吾尔族', '哈萨克族', '东乡族', '撒拉族', '保安族', '柯尔克孜族', '塔吉克族', '乌孜别克族', '塔塔尔族']);
+/** 家里办白事的规矩。一家人一个规矩：父母、配偶、你自己的后事都照它（按你的民族和老家）。
+ *  muslim 土葬、速葬；sky / fire / water 藏族的天葬、火葬、水葬；mongol 蒙古族；han 其余的（按城乡）。
+ *  藏族各地不一样：西藏，青海、四川、甘肃的农牧区多天葬，有的河谷地方水葬；别处的城里和云南多火葬。哪一家是哪一种按种子定（不耗随机数） */
+export function rite(): 'muslim' | 'sky' | 'fire' | 'water' | 'mongol' | 'han' {
+  const e = S.eth, p = S.home.p;
+  if (MUSLIM.has(e)) return 'muslim';
+  if (e === '藏族') {
+    if (p !== 'XZ' && (S.home.kind !== 'rural' || p === 'YN')) return 'fire';
+    const h = (S.seed >>> 0) % 10;
+    return h < (p === 'XZ' ? 8 : 6) ? 'sky' : h < 9 ? 'fire' : 'water';
+  }
+  return e === '蒙古族' ? 'mongol' : 'han';
+}
+export const tibetan = () => ['sky', 'fire', 'water'].includes(rite());
+/** 农村的坟在哪：平原上的村子没有后山，葬在村外的祖坟地 */
+export const hill = () => plainHome() ? '村外的祖坟地' : '后山';
+/** 信伊斯兰教的人家：念经的人、坟地的叫法（回族说阿訇、坟园；维吾尔族、哈萨克族说墓地） */
+const imam = () => S.eth === '哈萨克族' ? '毛拉' : '阿訇';
+export const yard = () => S.eth === '维吾尔族' || S.eth === '哈萨克族' ? '墓地' : '坟园';
 /** 已经走了至少三年的父母（梦见、听语音） */
 const lostPar = () => { const f = S.fam; return !f.dad.alive && f.dad.diedAt != null && S.age - f.dad.diedAt >= 3 ? f.dad : !f.mom.alive && f.mom.diedAt != null && S.age - f.mom.diedAt >= 3 ? f.mom : null; };
-function parFuneral(e: { who: 'dad' | 'mom' | 'pt'; c: number; apart?: number }) {
+/** 家人走了的那个月，紧接着去世那一条写丧事。三岁以前的不写（记不得） */
+export function funerals() {
+  const F = S.flags;
+  while (F.funeral?.length) {
+    const e = F.funeral.shift();
+    if (!F.funeral.length) F.funeral = undefined;
+    if (S.age < 3) continue;
+    let r; moneyAround(() => '办丧事', () => { r = e.who === 'pt' ? ptFuneral() : parFuneral(e); });
+    out(r, 'ev', false, 'funeral');
+  }
+}
+/** 这一场的仪式：几种说法。十四岁以前是大人带着你；first：这一生第一场丧事（才写「村里人都来帮忙」） */
+function riteLines(w: string, ta: string, rur: boolean, first: boolean): string {
+  const R = rite();
+  if (R === 'muslim') {
+    if (S.age < 14) return `家里一下子来了很多人，大人们跟着${imam()}低声念经。你挤在后面，不太明白发生了什么，只知道${w}不会再回来了。`;
+    const hui = yard() === '坟园';
+    return vary('funeralM', [
+      `按规矩，人走了要尽快入土。第二天一早，洗净了身子，用白布裹好，没有棺材，${hui ? '放进清真寺的经匣里，抬到寺里做了站者那则' : '抬到清真寺做了站礼'}，就送去了${yard()}。`,
+      `${imam()}来了，亲戚邻居站满了院子，跟着一起念经。${S.sex === 'F' ? `按规矩，女人不去${yard()}。你站在门口，看着他们抬着${w}走远。` : `你和几个男人抬着${w}，一路走到了${yard()}。`}`,
+      `没有停灵，没有吹打，也没有花圈。${w}走后的第二天就入了土，${yard()}里多了一个小小的土堆。`,
+    ]) + (!first ? '' : S.eth === '维吾尔族' ? '三天里家里没有动过锅灶，饭都是邻居们一锅一锅送来的。' : S.eth === '哈萨克族' ? '远处牧场上的亲戚都赶来了，院子外面停满了摩托车。' : '邻居们都来帮忙，挖坟、抬经匣、招呼来人，不用谁去请。');
+  }
+  if (R === 'sky' || R === 'fire' || R === 'water') {
+    if (S.age < 14) return `家里请来了喇嘛，日夜念经，酥油灯一直亮着。大人说不要哭出声，怕${w}走得不安心。你就跪在灯前，看着那一点火苗。`;
+    const t = R === 'sky' ? vary('funeralSky', [
+      `家里请来了喇嘛，日夜念经，酥油灯一直没有灭。按喇嘛算好的日子，天还没亮，${w}就被送去了天葬台。你没有跟上山，在佛龛前跪到了天亮。`,
+      `${w}走后，家里停了几天，每天都有喇嘛来念经。出殡那天，亲戚们把${ta}送到${rur ? '村口' : '路口'}，按老家的规矩，送去了天葬台。`,
+    ]) : R === 'fire' ? `家里请来了喇嘛，念了几天经。${w}火化以后，骨灰一部分撒进了河里，一部分掺进泥里做成了擦擦，送到了寺里。`
+      : `家里请来了喇嘛，念了几天经。按老家的规矩，${w}是水葬的：天亮以前，喇嘛在河边念完了经，送${ta}走了。`;
+    return t + (first && rur ? '村里的人都来了，有的送来一包酥油，有的送来一袋青稞，在灯前磕个头就走。' : '');
+  }
+  if (R === 'mongol') {
+    if (S.age < 14) return `家里请了喇嘛来念经，灵前的佛灯一直亮着。你跟着大人跪在后面，不太明白发生了什么，只知道${w}不会再回来了。`;
+    if (!rur) return '在殡仪馆办了告别仪式，又请了喇嘛来家里念经。';
+    return vary('funeralMg', ['请了喇嘛来念经，灵前的佛灯点了三天。出殡那天天还没亮，车往草原深处开了很远。', '亲戚们从各个嘎查赶来，院子外面停满了摩托车。喇嘛念了三天经，出殡选在了清早。'])
+      + (first ? '邻居们都来帮忙，杀羊、熬茶、招呼来人，不用谁去请。' : '');
+  }
+  if (S.age < 14) return `大人让你跪在灵前，给每一个来的人磕头。你不太明白发生了什么，只知道${w}不会再起来了。`;
+  if (rur) return vary('funeralR', ['灵堂设在堂屋，请了吹打班子，唢呐吹了三天三夜。你披麻戴孝，跪在灵前，给每一个来吊唁的人磕头。', '堂屋里搭起了灵棚，长明灯三天三夜没有灭。你跪在灵前烧纸，一张接一张，膝盖跪得没了知觉。', `请先生看了日子，停灵三天。夜里守灵的人围着火盆打牌、说话，说的都是${w}年轻时候的事。`])
+    + (first ? '村里的人都来帮忙，搭棚、做饭、抬棺，不用谁去请。' : '');
+  return vary('funeralC', [`在殡仪馆办了告别仪式。${ta}的老同事来了几个，有人念了悼词，三分钟就念完了一辈子。`, '在殡仪馆办了告别仪式。来吊唁的人排着队鞠躬，很多人你都不认识，他们却都认得你。', `告别厅里放着${ta}生前爱听的歌。你站在门口，一个一个地给来的人回礼，一直回到嗓子哑了。`]);
+}
+function parFuneral(e: { who: 'dad' | 'mom' | 'pt'; c: number; apart?: number; wm?: number }) {
   const F = S.flags, isDad = e.who === 'dad', w = isDad ? '爸爸' : '妈妈', ow = isDad ? '妈妈' : '爸爸', ta = isDad ? '他' : '她';
-  const other = isDad ? S.fam.mom : S.fam.dad, rur = S.home.kind === 'rural', sibs = sibsAlive(), p = pal();
+  const other = isDad ? S.fam.mom : S.fam.dad, rur = S.home.kind === 'rural', sibs = sibsAlive(), p = pal(), R = rite();
   if (S.age < 6) return { t: `${w}的葬礼，你还太小，只记得来了很多人，很吵，有人一直在哭。后来大人说，那几天你一直在问${w}去哪了。`, k: 'loss' };
   const out: string[] = [];
-  // 父母离婚以后，不跟着生活的那一位
-  const apart = !!e.apart, first = S.done.funeralOne == null; S.done.funeralOne ??= S.age; // 第一场丧事才写「村里人都来帮忙」
+  // 父母离了婚的：另一位不是 Ta 的老伴，不写「头七那天妈妈留了一盏灯」「葬在一起」。apart：离婚后不跟着生活、也不亲的那一位
+  // prev：前一场丧事送走的是谁（这是第二场）
+  const div = !!F.parDiv, apart = !!e.apart, first = S.done.funeralOne == null, prev = first ? null : ow;
+  S.done.funeralOne ??= S.age;
   if (apart) out.push(`爸妈离婚以后，你和${w}很少见面。葬礼上，你站在最后面，不知道自己该站在哪里。`);
-  else if (S.age >= 18 && S.loc.city !== S.home.city && e.c >= 35 && e.c < 75 && !F.parWithMe) out.push(`你连夜赶回了${S.home.city}。`); // 很少回去的、一直在身边的，去世那一条已经写了
-  if (S.age < 14) out.push(`大人让你跪在灵前，给每一个来的人磕头。你不太明白发生了什么，只知道${w}不会再起来了。`);
-  else if (rur) out.push(vary('funeralR', ['灵堂设在堂屋，请了吹打班子，唢呐吹了三天三夜。你披麻戴孝，跪在灵前，给每一个来吊唁的人磕头。', '堂屋里搭起了灵棚，长明灯三天三夜没有灭。你跪在灵前烧纸，一张接一张，膝盖跪得没了知觉。', `请先生看了日子，停灵三天。夜里守灵的人围着火盆打牌、说话，说的都是${w}年轻时候的事。`]) + (first ? '村里的人都来帮忙，搭棚、做饭、抬棺，不用谁去请。' : ''));
-  else out.push(vary('funeralC', [`在殡仪馆办了告别仪式。${ta}的老同事来了几个，有人念了悼词，三分钟就念完了一辈子。`, '在殡仪馆办了告别仪式。来吊唁的人排着队鞠躬，很多人你都不认识，他们却都认得你。', `告别厅里放着${ta}生前爱听的歌。你站在门口，一个一个地给来的人回礼，一直回到嗓子哑了。`]));
-  if (sibs.length === 1) out.push(`你和${sibs[0].rel}轮流守灵，谁也没怎么说话。`);
-  else if (sibs.length > 1) out.push(`兄弟姐妹${sibs.length + 1}个轮流守灵，好多年没有凑得这么齐了。`);
-  if (p && p.fate === 'home' && p.close >= 40 && S.age >= 15) { p.close += 5; out.push(`${p.name}也来了，什么都没说，陪你守了一夜。`); }
+  else if (S.age >= 18 && S.loc.city !== S.home.city && e.c >= 35 && e.c < 75 && !e.wm) out.push(R === 'muslim' ? `你连夜赶回了${S.home.city}。按规矩，第二天就要下葬，你差一点没赶上。` : `你连夜赶回了${S.home.city}。`); // 很少回去的、一直在身边的，去世那一条已经写了
+  out.push(riteLines(w, ta, rur, first));
+  // 守灵、发小：第二场接着第一场写（原来两场都是「你和哥哥轮流守灵，谁也没怎么说话」「陪你守了一夜」）
+  const watch = R === 'muslim' ? `守在${w}身边` : tibetan() ? '守在灯前' : '守灵';
+  if (S.age >= 14) {
+    if (sibs.length === 1) out.push(prev ? `又是你和${sibs[0].rel}${watch}。上一回，是${prev}走的时候。` : `你和${sibs[0].rel}轮流${watch}，谁也没怎么说话。`);
+    else if (sibs.length > 1) out.push(prev ? `兄弟姐妹${sibs.length + 1}个又凑齐了，上一回还是${prev}走的时候。` : `兄弟姐妹${sibs.length + 1}个轮流${watch}，好多年没有凑得这么齐了。`);
+  }
+  if (p && p.fate === 'home' && p.close >= 40 && S.age >= 15) {
+    p.close += 5;
+    const last = S.done.palFuneral, him = p.sex === 'M' ? '他' : '她';
+    out.push(last != null ? `${p.name}又来了。${S.age - last >= 5 ? `${S.age - last}年前送${prev}的那一回，也是${him}陪着你。` : `${him}什么都没说，帮着招呼了一天的人。`}`
+      : R === 'muslim' ? `${p.name}也来了，什么都没说，一直陪你站到最后。` : `${p.name}也来了，什么都没说，陪你守了一夜。`);
+    S.done.palFuneral = S.age;
+  }
   const kid = kidsAlive().find(k => !k.ex && k.age >= 4 && k.age <= 12);
   if (kid) out.push(`${kid.name}第一次见这种场面，一直紧紧拉着你的衣角。`);
-  out.push(rur ? `火化以后，照老家的规矩还是入了棺。出殡那天，${w}葬在了后山${other.alive ? '' : `，挨着${ow}`}。` : other.alive ? '骨灰安放在了城郊的公墓。' : `骨灰和${ow}的放在了一起。`);
-  if (other.alive && !apart) out.push(pick([`头七那天晚上，${ow}在门口留了一盏灯，说怕${w}回来找不着家。`, `头七那天，${ow}一个人在${w}的房间里坐了一晚上，第二天早上照样起来做饭。`, `${ow}把${w}的衣服一件件叠好，说要烧过去，「那边冷」。`]));
-  else if (S.age >= 18) out.push(`回去以后，你好几次拿起手机，想给${w}打个电话。`);
+  // 葬在哪：离了婚的不葬在一起
+  const beside = !other.alive && !div;
+  if (R === 'muslim') { if (beside) out.push(`${w}葬在了${ow}旁边。`); }
+  else if (R === 'mongol') out.push(rur ? `${w}葬在了家里的老坟地${beside ? `，挨着${ow}` : ''}。` : beside ? `骨灰和${ow}的葬在了一起。` : '骨灰送回了老家的坟地。');
+  else if (R === 'han') out.push(rur ? `火化以后，照老家的规矩还是入了棺。出殡那天，${w}葬在了${hill()}${beside ? `，挨着${ow}` : ''}。` : beside ? `骨灰和${ow}的放在了一起。` : '骨灰安放在了城郊的公墓。');
+  // 之后的日子：老伴还在的，写老伴；离了婚的、老伴也走了的，写你
+  if (other.alive && !div) out.push(R === 'muslim' ? (yard() === '坟园' ? `第七天，家里炸了油香，请${imam()}来念了经。四十天的时候，${ow}又请了一回。` : `第七天、第四十天，${ow}都${S.eth === '哈萨克族' ? '宰了羊' : '做了乃孜尔'}，请亲戚邻居来家里念经。`)
+    : tibetan() ? `七七四十九天里，家里每七天请喇嘛来念一次经，${ow}每天早上给佛龛前的灯添一勺酥油。`
+    : R === 'mongol' ? `四十九天里，家里的佛灯一直点着，${ow}每天早上都去添一回油。`
+    : pick([`头七那天晚上，${ow}在门口留了一盏灯，说怕${w}回来找不着家。`, `头七那天，${ow}一个人在${w}的房间里坐了一晚上，第二天早上照样起来做饭。`, `${ow}把${w}的衣服一件件叠好，说要烧过去，「那边冷」。`]));
+  else {
+    if (tibetan() && S.age >= 14) out.push(`七七四十九天里，你每隔七天去一趟寺里，给${w}点一盏灯。`);
+    if (S.age >= 18) out.push(`回去以后，你好几次拿起手机，想给${w}打个电话。`);
+  }
   const cost = placeInc(S.home) * (rur ? 0.6 : 0.5) * 0.5;
   eff({ money: -Math.round(cost / (1 + sibs.length) / 100) * 100, h: -2 });
   return { t: out.join(''), k: 'loss' };
 }
 function ptFuneral() {
   const p = S.fam.partner; if (!p || p.alive) return null;
-  const t = taP(p.sex), yrs = S.age - p.marriedAt, grown = kidsAlive().filter(k => !k.ex && k.age >= 18), small = kidsAlive().find(k => !k.ex && k.age < 12);
-  const out = [`${p.name}的葬礼上，遗像是你挑的：${yrs >= 15 ? '你们结婚那年拍的，那时候' + t + '笑得最好看' : '去年过年拍的，' + t + '还嫌自己胖了'}。`];
-  out.push(S.age >= 50 ? '你买了一块双人的墓地。立碑的时候，你的名字也先刻了上去，描的是红字。' : '你在墓前站了很久，不知道以后的日子该怎么过。');
-  // 之后的日子看住在哪儿：住养老院的、和孩子住在一起的，没有「家里的东西一样也没动」「孩子陪你住了一个月」
+  const t = taP(p.sex), yrs = S.age - p.marriedAt, grown = kidsAlive().filter(k => !k.ex && k.age >= 18), small = kidsAlive().find(k => !k.ex && k.age < 12), R = rite();
+  const photo = `${p.name}的葬礼上，遗像是你挑的：${yrs >= 15 ? '你们结婚那年拍的，那时候' + t + '笑得最好看' : '去年过年拍的，' + t + '还嫌自己胖了'}。`;
+  const out: string[] = [];
+  if (R === 'muslim') out.push(`${p.name}走后的第二天就下了葬。按规矩，没有遗像，也没有花圈，${yard()}里多了一个小小的土堆。`, S.age >= 50 ? `你托${imam()}在旁边给自己也留了一块地。` : '你在坟前站了很久，不知道以后的日子该怎么过。');
+  else if (tibetan()) out.push(`${p.name}走后，家里请来了喇嘛，念了七天经。${R === 'sky' ? '按老家的规矩，送去了天葬台' : R === 'water' ? '按老家的规矩，是水葬的' : '火化以后，骨灰掺进泥里做成了擦擦，送到了寺里'}。`,
+    S.age >= 50 ? '七七四十九天里，你每天早上给佛龛前的灯添一勺酥油。' : '你在佛龛前坐了很久，不知道以后的日子该怎么过。');
+  else if (R === 'mongol') out.push(photo + '又请了喇嘛来念了三天经。', S.age >= 50 ? `你在${S.home.kind === 'rural' ? '家里的老坟地' : '墓地'}给自己也留了一块地方，就在${t}旁边。` : '你在墓前站了很久，不知道以后的日子该怎么过。');
+  else {
+    // 第二回丧偶：你的名字早些年已经刻在了前一位的碑上
+    out.push(photo, S.age < 50 ? '你在墓前站了很久，不知道以后的日子该怎么过。' : S.done.redName != null ? '这一回你没有再买双人墓。你的名字，早些年已经刻在了另一块碑上。' : '你买了一块双人的墓地。立碑的时候，你的名字也先刻了上去，描的是红字。');
+    if (S.age >= 50) S.done.redName ??= S.age;
+  }
+  // 之后的日子看住在哪儿：住养老院的、和孩子住在一起的，没有「家里的东西一样也没动」「孩子陪你住了一个月」。
+  // 不写碗筷：「老伴走后的春节，多摆了一副碗筷」是日常里的（原来这里也写「习惯摆两副碗筷」，隔一年又读到一遍）
   const inHome = S.flags.oldLive === 'home', withKid = S.flags.oldLive === 'kid' || !!S.flags.grandHelp && !S.late?.gk?.same;
   if (small) out.push(`${small.name}还小，问你${t}什么时候回来。`);
   else if (grown.length && !inHome && !withKid) out.push(`${grown.length >= 2 ? '孩子们轮流' : grown[0].name}陪你住了一个月。`);
   if (inHome) out.push(pick([`养老院那间屋里，${t}的床空了出来。护工问要不要换个小一点的房间，你说不用。`, `${t}的床头柜你没让人收拾，老花镜、药盒，都还摆在原来的地方。`, `晚上你还是面朝${t}那张床睡，听不见${t}打呼噜，反倒睡不着。`]));
-  else if (withKid) out.push(pick(['那天晚上，你一个人在孩子家的阳台上坐到很晚。孩子们进进出出，说话都放轻了。', '吃饭的时候，你还是习惯给旁边的位子夹一筷子菜，夹了才想起来。', `晚上你一个人在屋里，把${t}的旧衣服叠了又拆、拆了又叠。`]));
-  else out.push(pick([`家里的东西你一样也没动，${t}的牙刷还插在杯子里。`, '吃饭的时候，你还是习惯摆两副碗筷，摆好了才想起来。', `晚上你还是只睡床的一边，另一边留给${t}。`]));
+  else if (withKid) out.push(pick(['那天晚上，你一个人在孩子家的阳台上坐到很晚。孩子们进进出出，说话都放轻了。', `${t}的老花镜你一直放在床头，孩子收拾屋子，你不让动。`, `晚上你一个人在屋里，把${t}的旧衣服叠了又拆、拆了又叠。`]));
+  else out.push(pick([`家里的东西你一样也没动，${t}的牙刷还插在杯子里。`, `${t}的拖鞋还摆在门口，你每天进门都要绕过去。`, `晚上你还是只睡床的一边，另一边留给${t}。`]));
   eff({ money: -Math.round(placeInc() * 0.3 / 100) * 100 });
   return { t: out.join(''), k: 'loss' };
 }
@@ -193,7 +291,8 @@ function bmnLine(r: number): { t: string; who: string } {
   const self = (t: string) => ({ t, who: '自己' });
   if (r === 1) {
     if (S.flags.lb === 'both' && bothParents() && S.flags.carer) return { t: `第一个本命年。${S.flags.carer}从镇上扯了一截红绳，系在你手腕上，说能挡灾。爸妈在电话里特意问了一句：「红绳系上没有？」`, who: S.flags.carer };
-    if (mom) return { t: rural() ? '第一个本命年。妈妈去集上扯了一截红绳，编成手链给你戴上，说是辟邪。你嫌土，第二天就藏进了袖子里。' : pick(['第一个本命年。妈妈买了一条红腰带，非要你系上，说是辟邪。你嫌土，偷偷塞进了书包最底下。', '第一个本命年。妈妈给你买了一身红秋衣秋裤，你死活不肯穿去学校，最后穿在了最里面。', '第一个本命年。妈妈在你手腕上系了一根红绳，打了个死结，说「不许摘」。洗澡的时候也没摘下来。']), who: '妈妈' };
+    // 爸妈离婚后跟着爸爸过的：妈妈已经搬出去了，十二岁这一回是爸爸
+    if (mom && !(S.flags.parDiv && S.flags.parDivWith === 'dad')) return { t: rural() ? '第一个本命年。妈妈去集上扯了一截红绳，编成手链给你戴上，说是辟邪。你嫌土，第二天就藏进了袖子里。' : pick(['第一个本命年。妈妈买了一条红腰带，非要你系上，说是辟邪。你嫌土，偷偷塞进了书包最底下。', '第一个本命年。妈妈给你买了一身红秋衣秋裤，你死活不肯穿去学校，最后穿在了最里面。', '第一个本命年。妈妈在你手腕上系了一根红绳，打了个死结，说「不许摘」。洗澡的时候也没摘下来。']), who: '妈妈' };
     if (f.dad.alive) return { t: '第一个本命年。爸爸不懂这些，听同事说了才去买了一双红袜子回来，大了两个码。', who: '爸爸' };
     const c = carer(); return { t: `第一个本命年。${c}给你系上一根红绳，系好了，又摸了摸你的头。`, who: c };
   }
@@ -407,7 +506,7 @@ export const ECHO_EVENTS: any[] = [
     eff({ h: 3 }); return '回老家翻出了当年用压岁钱买的那套乐高，给孩子玩。缺了好几块，孩子还是玩了一整个下午。';
   } },
   { id: 'echoWallet', a: [25, 45], once: 1, w: 2, c: () => kidPick('kidWallet') === 'keep', run: () => {
-    eff({ h: -1 }); return '刷到一条新闻：有个小学生捡到钱包交给了警察。你想起小时候偷偷留下的那个钱包，里面有一张全家福。';
+    eff({ h: -1 }); return '刷到一条新闻：有个小学生捡到钱包交给了警察。你想起小时候偷偷留下的那两百块钱，藏在书包夹层里，买零食的时候每一口都心里发慌。'; // 和捡钱包那一回写的对上（原来冒出一张捡的时候没提过的全家福）
   } },
   // 留守长大的孩子：现在轮到爸妈等你
   { id: 'echoLb', a: [28, 50], once: 1, w: 3, c: () => !!S.flags.lb && farFromParents() && !!parentsWord(), run: () => {
@@ -442,12 +541,7 @@ export const ECHO_EVENTS: any[] = [
   { id: 'kidsNear', a: [62, 90], once: 1, w: 5, c: () => (grownClose() ?? 0) >= 75, run: () => { eff({ h: 6, so: 4 }); return { t: S.flags.oldLive === 'kid' ? '一家人住在一起，每天晚上的饭桌都是满的。邻居说你有福气，你嘴上说「他们烦人」，心里高兴。' : '孩子们每个周末都回来，冰箱永远是满的。邻居说你有福气，你嘴上说「他们烦人」，心里高兴。', k: 'good' }; } }, // 和子女同住的不说「回来」
   { id: 'kidsFar', a: [62, 90], once: 1, w: 5, c: () => { const c = grownClose(); return c != null && c < 35; }, run: () => { eff({ h: -6, so: -3 }); return S.flags.oldLive === 'kid' ? '和孩子住在一个屋檐下，一天也说不上几句话。孩子下班回来就进了自己的屋，门一关，比一个人住还冷清。' : '孩子一年只回来一次，待两天就走。走的那天你送到楼下，转身回来，屋里比原来还空。'; } },
 
-  // ---- 白事：父母、配偶走后的下一个月办丧事（family.ts 记下 S.flags.funeral）；过几年还会梦见 ----
-  { id: 'funeral', a: [3, 110], pm: () => 1, c: () => !!S.flags.funeral?.length && nowM() > S.flags.funeral[0].m, run: () => {
-    const F = S.flags, e = F.funeral.shift();
-    if (!F.funeral.length) F.funeral = undefined;
-    return e.who === 'pt' ? ptFuneral() : parFuneral(e);
-  } },
+  // ---- 白事之后：过几年还会梦见（丧事本身在去世那个月紧接着写，见 funerals） ----
   { id: 'parDream', a: [20, 95], once: 1, w: 2, c: () => !!lostPar(), run: () => {
     const p = lostPar(), who = p === S.fam.dad ? '爸爸' : '妈妈', t = who === '爸爸' ? '他' : '她';
     eff({ h: -1 });

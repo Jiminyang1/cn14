@@ -13,6 +13,7 @@ import { domK, slotsYear } from './focus';
 import { carer } from './parents';
 import { isWorking, retire, retireAge } from './career';
 import { MILESTONES } from './lifecycle';
+import { plainHome } from './place';
 import { MONTHS, calMonth, calYear, monthStart, posIn } from './monthly';
 import { entryYear, nowM } from './calendar';
 import { reportCard } from './personality';
@@ -29,9 +30,7 @@ declare module './types' {
 }
 /** 正在上幼儿园（上了幼儿园、还没上小学）。写幼儿园的事件、日常、抉择都要看这个 */
 export const inKg = () => S.flags.kg === 1 && !S.school && S.edu === 0;
-// 去村小的路：平原上是田埂，别处是山路（河南、山东的村子没有山路可走）
-const PLAIN = new Set(['HA', 'SD', 'HE', 'JS', 'TJ', 'BJ', 'SH', 'HL', 'JL', 'LN', 'NM', 'XJ', 'NX', 'AH', 'HB']);
-export const plainHome = () => PLAIN.has(S.home.p);
+export { plainHome }; // 在 place.ts（丧事的「后山」也要用，content/echoes.ts 不从这里引，免得模块循环）
 
 /** 放进队列，保持按 at 排序（同一时刻的排在已有条目后面） */
 export function enqueue(e: QueueItem) {

@@ -2,7 +2,7 @@
 // 抉择本身（标题、选项）在 content/decisions.ts 的 layofflist / retireplan，这里是规则和之后每年、每月的后续。
 // 出处见 DATA.md「裁员」「退休以后」。
 import { S } from './state';
-import { log } from './journal';
+import { log, nth } from './journal';
 import { chance, clamp, gauss, pick, ri } from './rng';
 import { eff } from './stats';
 import { JOBS, hire, quitJob, raise } from './career';
@@ -72,7 +72,7 @@ export function turnsYear() {
   const a = S.age, F = S.flags;
   if (F.rehire) {
     if (a < F.rehire.until && S.st.hl > 30) eff({ hl: -0.5 });
-    else { log(`不再上班了。${a >= F.rehire.until ? '单位那边说，年纪到了，该歇歇了。' : '身体吃不消，辞了。'}`); F.rehire = null; }
+    else { const again = nth('rehireEnd') > 1; log(again ? `返聘的活又干到了头。${a >= F.rehire.until ? '这一回，你自己也说不干了。' : '身子骨顶不住，这回是真歇了。'}` : `不再上班了。${a >= F.rehire.until ? '单位那边说，年纪到了，该歇歇了。' : '身体吃不消，辞了。'}`); F.rehire = null; } // 返聘过两回的，第二回接着第一回写
   }
   if (F.snowbird) {
     if (a < F.snowbird && S.st.hl > 35 && S.money > 0) eff({ h: 1, hl: 0.5 });
