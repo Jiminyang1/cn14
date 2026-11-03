@@ -106,15 +106,16 @@ test('the story looks back at highs and lows, names the longest companion and th
   }
   expect(backs.size).toBe(6);
   // 找一局一辈子没结婚、身边一直有个人的（规则变了以后具体哪个种子会变，所以从一批里找）。三十五岁以前走的，小传不写「一辈子没有结婚」
+  // 没领证、在一起到最后的那个人（一辈子没结婚的，或者离了、丧偶以后的），小传要写到 Ta
   let L: E.Life | null = null;
-  for (let seed = 12345; seed < 12345 + 400 && !L; seed += 7) {
+  for (let seed = 12345; seed < 12345 + 1400 && !L; seed += 7) {
     const X = finish(seed);
-    if (!X.fam.married && X.flags.widowed == null && !X.loves?.some(l => l.wed != null) && X.loves?.some(l => l.kind === 'love' && l.wed == null && l.end == null && X.death.age - l.at >= 3)) L = X;
+    if (X.loves?.some(l => l.kind === 'love' && l.wed == null && l.end == null && X.death.age - l.at >= 3)) L = X;
   }
   expect(L).not.toBeNull();
   const st = E.lifeStory(L).join('');
-  const pt = L.loves.find(l => l.kind === 'love' && l.end == null);
-  if (L.death.age >= 35) expect(st).toContain('一辈子没有结婚');
+  const pt = L.loves.find(l => l.kind === 'love' && l.wed == null && l.end == null);
+  if (L.death.age >= 35 && !L.loves.some(l => l.wed != null)) expect(st).toContain('一辈子没有结婚');
   expect(st).toContain(pt.name);
   // 跟着发小去创业的，不写成「自己开了一家店」
   for (let seed = 8888; seed < 8888 + 600; seed += 7) {
