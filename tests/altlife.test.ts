@@ -81,7 +81,7 @@ test('every listed fork can be walked the other way', () => {
 test('another you reads right: marriage before kids, no stray "not divorced", no lifespan lottery', () => {
   let lines = 0, hooks = 0;
   // 种子从一批里接着跑，够了就停（规则变了以后哪一局有「这一生，你们」的钩子会变）
-  for (const seed of [6061, 99999, 12345, 8888, 1314, 2026, 520, 77, 222, 919, 1010, 31337]) {
+  for (const seed of [6061, 99999, 12345, 8888, 1314, 2026, 520, 77, 222, 919, 1010, 31337, 914, 1173, 1987]) {
     if (lines > 20 && hooks > 0) break;
     const run = play(seed), me = E.S;
     const ex = (me.loves || []).find(l => l.kind === 'love' && l.div != null);

@@ -7,6 +7,7 @@ import { chance2, pick2, rnd2 } from '../rng';
 import { log } from '../journal';
 import { awayFromHome, farFromParents } from '../place';
 import { rite } from './echoes';
+import { springLocal, springOnly } from './origin';
 import { JOBS, inDorm, isWorking } from '../career';
 import { gkAge, kidsAlive, sibsAlive } from '../family';
 import { anyParent, bothParents, carer, dadAlive as dad, momAlive as mom, parentRetired, parentsWord } from '../parents';
@@ -146,7 +147,11 @@ interface DayItem { ok?: () => boolean; text: () => string | null; gap?: number;
 const SPRING: DayItem = {
   ok: () => S.age >= 1,
   text: () => {
+    // 民族、地方的过年（content/origin.ts）：四成的年份先从这些里挑；信伊斯兰教的人家不过春节（只放假），只写这些，写完了就不写
+    const loc = springLocal(), og = () => { cur = 'springOg'; const t = say(...loc); cur = 'spring'; return t; };
+    if (springOnly()) return loc.length ? og() : null;
     if (noParents() && S.age >= 18 && !S.dayDone?.springAlone) { (S.dayDone ||= {}).springAlone = S.age; return '父母走后的第一个春节。年夜饭照样做了一桌，可你总觉得少了点什么。'; }
+    if (loc.length && chance2(0.4)) { const t = og(); if (t) return t; }
     const ow = outW(), pw = famW(), gk = grownN();
     // 腊月里说了今年不回去（content/kid.ts 的回响 echoNY）：这个春节只写在外面过的年
     const go = S.flags.nyStay !== calYear();

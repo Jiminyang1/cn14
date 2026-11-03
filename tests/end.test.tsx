@@ -98,14 +98,18 @@ test('common moments never lead the story', () => {
 // 小传：回头看从这一生的高点和低点写（不再是四句里挑一句）；空闲时间只在有意思的时候写；没结婚的一生写陪得最久的那个人；
 // 做得最久的工作按同一行加起来、退休以后不算；跟着发小去创业不是「自己开了一家店」
 test('the story looks back at highs and lows, names the longest companion and the real main job', () => {
+  // 回头看只给活过三十岁的（二十出头就走了的一生，没有「最好的那几年」可说）；各局的回头看各不一样
   const backs = new Set<string>();
-  for (const seed of [222, 77, 919, 1010, 2027, 11]) {
-    const st = E.lifeStory(finish(seed)), last = st[st.length - 1];
-    expect(last.startsWith('回头看')).toBe(true);
-    backs.add(last);
+  let n = 0;
+  for (const seed of [222, 77, 919, 1010, 2027, 11, 3333, 8888]) {
+    const L = finish(seed), st = E.lifeStory(L), last = st[st.length - 1];
     expect(st.join('')).not.toContain('前后算起来有');
+    if (L.death.age < 30) continue;
+    expect(last.startsWith('回头看')).toBe(true);
+    backs.add(last); n++;
   }
-  expect(backs.size).toBe(6);
+  expect(n).toBeGreaterThanOrEqual(5);
+  expect(backs.size).toBe(n);
   // 找一局一辈子没结婚、身边一直有个人的（规则变了以后具体哪个种子会变，所以从一批里找）。三十五岁以前走的，小传不写「一辈子没有结婚」
   // 没领证、在一起到最后的那个人（一辈子没结婚的，或者离了、丧偶以后的），小传要写到 Ta
   let L: E.Life | null = null;

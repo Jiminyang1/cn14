@@ -28,6 +28,7 @@ import { actsMonth, actsYear } from './actions';
 import { plansMonth, plansYear } from './plans';
 import { loveMonth } from './romance';
 import { makeName } from './names';
+import { ethHome } from './content/origin';
 import { balanceW, persInit, persWords, persYear, shape, shownOf, tiltW, whyPick } from './personality';
 
 // ===== 出生 =====
@@ -47,7 +48,7 @@ export function birth(seed, opts: { year?: number; headless?: boolean } = {}) {
   let eth = '汉族', r = rnd();
   for (const [e, sh] of p.eth) { if (r < sh) { eth = e; break; } r -= sh; }
   S.eth = eth;
-  const L = cityLoc(p.id);
+  const L = ethHome(cityLoc(p.id), eth); // 少数民族多半生在聚居的地方（content/origin.ts）
   if (S.rural) L.kind = 'rural';
   S.loc = L; S.home = { ...L }; S.places = [L.city];
   const nm = makeName(S.sex, eth, undefined, S.birthYear);

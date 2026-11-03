@@ -21,6 +21,7 @@ import { kidsAlive } from '../family';
 import { tutorFee } from '../education';
 import { JOBS, isWorking } from '../career';
 import { meetCrush } from './echoes';
+import { LANG, tongue, tongueBody, tongueKind, tongueW } from './origin';
 
 declare module '../types' {
   interface Flags {
@@ -71,14 +72,7 @@ const crop = () => {
   if (p === 'QH' || p === 'XZ') return early ? '种青稞' : '收青稞';
   const n = NORTH.has(p); return early ? (n ? '收麦子' : '插秧') : (n ? '掰玉米' : '收稻子');
 };
-// 家里老人说的话：有自己语言的民族，和方言很重的几个省（汉族）
-const LANG: Record<string, string> = {
-  维吾尔族: '维吾尔语', 哈萨克族: '哈萨克语', 藏族: '藏语', 蒙古族: '蒙古语', 朝鲜族: '朝鲜语', 彝族: '彝语', 傣族: '傣语', 哈尼族: '哈尼话',
-  苗族: '苗话', 侗族: '侗话', 布依族: '布依话', 壮族: '壮话', 瑶族: '瑶话', 白族: '白族话', 黎族: '黎话',
-};
-const DIALECT_CITY: Record<string, string> = { 揭阳: '潮汕话', 湛江: '雷州话', 福州: '福州话', 莆田: '莆仙话', 宁波: '宁波话', 温州: '温州话', 绍兴: '绍兴话', 金华: '金华话', 杭州: '杭州话' };
-const DIALECT_P: Record<string, string> = { GD: '粤语', FJ: '闽南话', SH: '上海话', GX: '白话', HI: '海南话' };
-const tongue = () => LANG[S.eth] || (S.eth === '汉族' ? DIALECT_CITY[S.home.city] || DIALECT_P[S.home.p] : null) || null;
+// 家里老人说的话（民族语言和方言，按老家的城市）在 content/origin.ts
 /** 留守时在外打工的是谁（爸妈都在外 / 一方在外）；不在了是 null */
 const outW = () => {
   const F = S.flags, f = S.fam;
@@ -114,7 +108,8 @@ const KID: KidQ[] = [
   // 跟爸妈去城里上学：快上小学的那个夏天
   { id: 'kidGoCity', a: [5, 7], p: 0.99, m: [5, 6, 7, 8], st: 0, g: 'lb', o: 1, w: () => S.flags.lb === 'both' ? 4 : 0,
     c: () => S.flags.lb === 'both' && bothParents() && !S.flags.parDiv && !S.school && calYear() === entryYear() && !!workCity() },
-  { id: 'kidTongue', a: [6, 9], p: 0.6, st: 1, o: 1, c: () => !!tongue() && !!S.school, w: () => LANG[S.eth] ? 2.5 : tongue() ? 0.6 : 0 },
+  // 两种话：民族语言、和普通话差得远的方言（粤闽客吴湘赣晋）常见；只是口音的（东北、华北）不问
+  { id: 'kidTongue', a: [6, 9], p: 0.6, st: 1, o: 1, c: () => tongueW() > 0 && !!S.school, w: tongueW },
   { id: 'kidPet', a: [6, 11], p: 0.45, st: 1, lite: 1, c: () => !!S.school && S.done.pet == null, w: () => 0.9 },
   { id: 'kidWallet', a: [7, 10], p: 0.6, m: TERM, st: 1, lite: 1, c: () => !!S.school, w: () => 1 },
   { id: 'kidSummer', a: [6, 10], p: 0.5, m: [7, 8], st: 1, g: 'lb', o: 1, c: () => S.flags.lb === 'both' && !!parentsWord(), w: () => S.flags.lb === 'both' ? 1.5 : 0 },
@@ -408,10 +403,10 @@ export const KID_DEC = {
       const where = lb2 || S.fam.gp ? '回到家' : S.flags.mig && S.loc.city !== S.home.city ? '放假回老家' : `周末去${g}家`;
       return {
         title: '两种话',
-        body: minor ? `学校里上课、下课都说普通话。${where}，${g}只会说${lang}，${ta(g)}跟你说话，你常常用普通话回。` : `学校里要说普通话，课间说${lang}会被班干部记名字。${where}，${g}一句普通话也不会说。`,
+        body: tongueBody(lang, g, where),
         choices: [
           { k: 'both', label: `回家跟${g}说${lang}`, sub: `两种话都会说（人际↑） 作文里老冒出${lang}的说法`, w: minor ? 2 : 1.2, tilt: { a: 0.3, e: 0.2 } },
-          { k: 'pth', label: '在家也说普通话', sub: `作文写得顺（学识↑） ${g}的话慢慢听不太懂了`, w: 1.2, tilt: { c: 0.3, a: -0.2 } },
+          { k: 'pth', label: '在家也说普通话', sub: `作文写得顺（学识↑） ${g}的话慢慢${tongueKind() === 'near' ? '说不地道了' : '听不太懂了'}`, w: 1.2, tilt: { c: 0.3, a: -0.2 } },
         ], ctx: { lang, g },
       };
     },
@@ -419,6 +414,8 @@ export const KID_DEC = {
       mark('kidTongue', k); const X = kx(); X.lang = ctx.lang; X.gma = ctx.g;
       if (k === 'both') { eff({ so: 1, h: 1, kn: -0.5 }); return `你跟着${ctx.g}说${ctx.lang}，越说越溜。${ctx.g}高兴，吃饭的时候总多给你夹一筷子菜。`; }
       eff({ kn: 1, h: -1 });
+      // 口音重的官话（四川话、云南话……）听得懂，只是说不地道；差得远的方言、民族语言才要人翻译
+      if (tongueKind() === 'near') return `你在家也说普通话。${ctx.g}笑你“拿腔拿调”，说着说着，也跟着你说起了普通话，说得比你还别扭。`;
       return `你在家也说普通话。${ctx.g}跟你说话，要${homeWord() || '大人'}在旁边翻译，后来${ta(ctx.g)}跟你说的话就少了。`;
     },
   },

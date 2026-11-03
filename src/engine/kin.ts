@@ -1,7 +1,7 @@
-// 家里的几件大事：老房子拆迁、给孩子买婚房、兄弟姐妹之间的钱。
+// 家里的几件大事：老房子拆迁（规则在 demol.ts）、给孩子买婚房、兄弟姐妹之间的钱。
 // 抉择本身（标题、选项）在 content/decisions.ts 的 demolish / kidhome / sibloan / heritage，这里是规则和之后每年的后续。
 // 数字的出处见 DATA.md「拆迁」「婚房」「兄弟姐妹」。
-import { demolDoc } from './docs';
+import { demolYear } from './demol';
 import type { Kid, Sibling } from './types';
 import { S } from './state';
 import { log, nth, out } from './journal';
@@ -18,55 +18,8 @@ declare module './types' {
 }
 
 // ===== 拆迁 =====
-// 父母家的老房子每年被征收的概率（估计）。参照：2013–2022 年全国棚户区改造累计开工 4300 多万套（住建部），
-// 约为全国家庭户（2020 年普查 4.94 亿户）的 9%，即高峰期每年约 0.9%。棚改高峰过去以后，城中村改造的规模小得多，
-// 这里按大城市、省会 0.3%，一般城市 0.2%，农村（征地）0.1% 估计
-export const DEMOL_P = { big: 0.003, capital: 0.003, city: 0.002, rural: 0.001 };
-// 补偿是房子估价的多少倍（估计）。条例规定货币补偿不低于类似房地产的市场价格，另有搬迁费、按期签约的奖励；
-// 产权调换换到的安置房一般面积更大或位置更好，但要等安置房建好；农村征地另有土地补偿和安置补助，倍数更高
-export const DEMOL_K = { cash: { urban: 1.25, rural: 2 }, swap: { urban: 1.4, rural: 2.4 }, swapWait: 3 };
-// 补偿款怎么花（估计）：六成给父母换一套房，孩子已经工作的，再拿出三成分给孩子们，剩下的存起来
-const DEMOL_HOUSE = 0.6, DEMOL_GIFT = 0.3;
-
-const famLiving = () => S.fam.mom.alive || S.fam.dad.alive;
-/** 这一年家里的老房子会不会被征收（只抽一次，抽中了就不会再有） */
-export function demolDue() {
-  const H = S.famHouse;
-  if (S.flags.demol != null || !H || !['self', 'own'].includes(H.type) || !(H.v > 0) || !famLiving()) return false;
-  return chance(DEMOL_P[S.home.kind] ?? 0.002);
-}
-const ur = () => S.home.kind === 'rural' ? 'rural' : 'urban';
-function demolCash(mult: number) {
-  const H = S.famHouse, total = Math.round(H.v * DEMOL_K.cash[ur()] * mult / 1e3) * 1e3;
-  const gift = S.indep ? total * DEMOL_GIFT : 0, mine = gift / (1 + sibsAlive().length);
-  S.famHouse = { type: 'own', v: Math.round(total * DEMOL_HOUSE / 1e3) * 1e3, where: H.where };
-  S.famMoney += total * (1 - DEMOL_HOUSE) - gift;
-  if (mine) S.money += mine;
-  return { total, mine };
-}
-/** 拆迁怎么选：cash 货币补偿、swap 产权调换（等几年换安置房）、hold 先不签 */
-export function demolish(k: string) {
-  const H = S.famHouse, old = S.home.kind === 'rural' ? '老家的宅子' : '家里的老房子';
-  S.flags.demol = S.age;
-  if (k === 'hold') {
-    // 先不签：还没拆，是岔路口但不是人生大事（small）；一年后签了字、真拆了，那一条才是（kinYear）
-    S.flags.demolHold = S.age; eff({ h: -3 });
-    return { t: `${old}划进了征收范围。补偿方案贴出来以后，${parentsWord() || '家里'}觉得给少了，没有签字。邻居一家家搬走，墙上的“拆”字越画越多。`, small: 1 as const };
-  }
-  if (k === 'swap') {
-    S.famHouse = { ...H, v: Math.round(H.v * DEMOL_K.swap[ur()] / 1e3) * 1e3 };
-    S.flags.demolSwap = S.age + DEMOL_K.swapWait;
-    demolDoc('产权调换 · 安置房一套');
-    eff({ h: 2 });
-    // 爸妈已经和你住在一起（接来同住、回老家照顾）：不用另外租房过渡
-    const wait = S.flags.parWithMe ? `这几年${parentsWord()}跟着你住，按月领临时安置费。` : '这几年先在外面租房住，按月领临时安置费。';
-    return { x: 1, t: `${old}拆迁了。${parentsWord() || '家里'}选了产权调换：等安置房建好，换一套新楼房。${wait}`, k: 'good' as const };
-  }
-  const { total, mine } = demolCash(1);
-  demolDoc(`货币补偿 ${wan(total)}`);
-  eff({ h: 4 });
-  return { x: 1, t: `${old}拆迁了，选了货币补偿，一共拿到约${wan(total)}。${parentsWord() || '家里'}在附近买了一套小一点的房子${mine ? `，还给你们兄弟姐妹每人分了约${wan(mine)}` : '，剩下的钱存了起来'}。`, k: 'good' as const };
-}
+// 规则、抉择的说明、之后几十年的事都在 demol.ts（这里转出去，decisions.ts 原来从这里引）
+export { DEMOL_K, DEMOL_P, demolDue, demolish } from './demol';
 
 // ===== 给孩子办婚事 =====
 // 孩子要结婚的那一年先标记 wed，由抉择 kidhome 决定家里出多少钱，再真正结婚
@@ -132,27 +85,10 @@ export function lendSib(rel: string, amt: number) {
 
 // ===== 生日那个月：拆迁和借钱的后续 =====
 // 按月推进以后仍然留在生日那个月：这些本来就是年度判定（小时候拆迁每年抽一次），或者是按「几岁时」定好的节点
-// （安置房几岁交房、先不签的拖一年、借的钱几岁还），改成按月不会更准，只会多抽随机数。
-// demolDue 保持年度概率：你还小的时候在这里每年调用一次；成年以后由抉择那边每年调用一次、落在随机的月份
+// （安置房几岁交房、先不签的几岁有结果、借的钱几岁还），改成按月不会更准，只会多抽随机数。
 export function kinYear() {
   const a = S.age, F = S.flags;
-  // 你还小的时候，拆迁由爸妈决定
-  if (a >= 1 && a < 18 && demolDue()) out(demolish(chance(0.6) ? 'cash' : 'swap'));
-  if (F.demolSwap === a) {
-    F.demolSwap = null;
-    const w = parentsWord();
-    log(!famLiving() ? '安置房交房了，可是爸妈没能等到住进去。' : F.parWithMe ? `安置房交房了。${w}跟着你住惯了，新房子先空着，过年才回去住几天，坐一回电梯。` : `安置房交房了。${w}搬进了新楼，第一次住上了有电梯的房子。`, famLiving() ? 'good' : 'loss');
-  }
-  if (F.demolHold != null && a === F.demolHold + 1) {
-    F.demolHold = null;
-    if (chance(0.5)) {
-      const { total } = demolCash(1.2); eff({ h: 3 });
-      out({ t: `拖了一年，征收方又加了一些。最后签了字，比当初的方案多拿了两成，一共约${wan(total)}。`, k: 'good', x: 1 });
-    } else {
-      const { total } = demolCash(0.95); eff({ h: -6, so: -3 });
-      out({ t: `拖了一年，补偿一分没多，过渡费倒是少领了，和亲戚邻居也闹僵了。最后还是签了，一共约${wan(total)}。`, k: 'bad', x: 1 });
-    }
-  }
+  demolYear(); // 拆迁：小时候爸妈定，之后交房、不签的结果、拆完以后几年的事（demol.ts）
   const L = F.sibLoan;
   if (L) {
     // 借过不止一回的，第二回还钱接着第一回写

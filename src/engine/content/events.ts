@@ -33,6 +33,9 @@ import { ECHO_EVENTS, meetCrush, meetPal, palMeetText } from './echoes';
 import { LATE_DOM, LATE_EVENTS } from './late';
 import { KID_DOM, KID_ECHOES, kidSays } from './kid';
 import { KIDS_DOM, KIDS_EVENTS, withMe } from './kids';
+import { ORIGIN_DOM, ORIGIN_EVENTS, TONGUE_EVENTS } from './origin';
+import { DEMOL_DOM, DEMOL_EVENTS } from '../demol';
+import { BACKING_DOM, BACKING_EVENTS } from './backing';
 import { slotW } from '../focus';
 import { planOf } from '../plans';
 import { LIVE_MID, liveFx } from '../budget';
@@ -609,6 +612,9 @@ export const EVENTS = [
   ...LATE_EVENTS, // 晚年的回响（content/late.ts）
   ...KID_ECHOES, // 童年抉择的回响（content/kid.ts）
   ...KIDS_EVENTS, // 当了父母那一段的回响（content/kids.ts）
+  ...ORIGIN_EVENTS, ...TONGUE_EVENTS, // 这片地方、这个民族才有的事，家乡话的回响（content/origin.ts）
+  ...DEMOL_EVENTS, // 拆迁以后几十年的回响（demol.ts）
+  ...BACKING_EVENTS, // 家里兜底的那几条路，后来的回响（content/backing.ts）
 ];
 // 坐办公室的工作：出差、饭局、领导、客户、方案、工位。务农、打工、开店、跑外卖的没有这些（原来回老家种地以后照样「项目拿了年度奖」「被客户投诉」）
 function office() { return isWorking() && !JOBS[S.job].blue; }
@@ -657,5 +663,5 @@ export const EV_DOM: Record<string, string> = {
 };
 Object.assign(EV_DOM, LATE_DOM);
 Object.assign(EV_DOM, KID_DOM);
-Object.assign(EV_DOM, KIDS_DOM);
+Object.assign(EV_DOM, KIDS_DOM, ORIGIN_DOM, DEMOL_DOM, BACKING_DOM);
 EVENTS.forEach(e => { EVMAP[e.id] = e; });
