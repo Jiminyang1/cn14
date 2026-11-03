@@ -309,7 +309,8 @@ function zkBack(k: Kid) {
   const was = S.fam.kids.find(o => o !== k && o.zk != null);
   k.zk = good ? 1 : 0;
   if (was) { log(`轮到${k.name}回老家中考了。${good ? `${ta(k)}考上了${topW(L)}` : `${ta(k)}考得一般`}，九月也留在老家读高中，住校。`, 'ev'); return; }
-  major(`${k.name}回${homeName()}参加中考。在${S.loc.city}读了这么多年书，${paid}最后还是得回去考：课本不一样，考场在${townW(L)}，人生地不熟。${good ? `${ta(k)}考上了${topW(L)}。` : `${ta(k)}考得一般，上了一所普通高中。`}九月开学，${ta(k)}留在老家读高中，住校${g ? `，周末去${g}那儿` : ''}。`, 'ev');
+  const here = (k.awayY || 0) >= 2 ? `在${S.loc.city}读了三年初中` : `在${S.loc.city}读了这么多年书`; // 小学在老家读的，只跟着你读了初中
+  major(`${k.name}回${homeName()}参加中考。${here}，${paid}最后还是得回去考：课本不一样，考场在${townW(L)}，人生地不熟。${good ? `${ta(k)}考上了${topW(L)}。` : `${ta(k)}考得一般，上了一所普通高中。`}九月开学，${ta(k)}留在老家读高中，住校${g ? `，周末去${g}那儿` : ''}。`, 'ev');
 }
 /** 上初中那一问的回响：中考考得怎么样 */
 function zkLine(k: Kid) {
@@ -340,7 +341,10 @@ function zkRoll(k: Kid, d: number) {
 /** 婚礼那天 */
 function wedLine(k: Kid) {
   const t = ta(k), g = gpWord(), y = Math.round(k.awayY || 0);
-  if (k.cared) { k.tie = (k.tie || 0) + 2; log(`${k.name}的婚礼上，${t}拿着话筒说：「最想谢谢我${ma()}。那几年，${ma()}辞了工作陪着我，天天五点半起来做早饭。」你在台下低着头，抹了一把眼睛。`, 'good'); return; }
+  // 老二的婚礼：接着老大写，不是同一句话换个名字
+  const was = S.fam.kids.find(o => o !== k && o.told && o.married);
+  if (k.cared && !was?.cared) { k.tie = (k.tie || 0) + 2; log(`${k.name}的婚礼上，${t}拿着话筒说：「最想谢谢我${ma()}。那几年，${ma()}辞了工作陪着我，天天五点半起来做早饭。」你在台下低着头，抹了一把眼睛。`, 'good'); return; }
+  if (was) { log(`${k.name}也结婚了。${g ? `敬茶的时候，${t}和${was.name}当年一样，先端给了${g}。` : `婚礼上，${t}说起在老家长大的那些年，和${was.name}说的差不多。`}`, 'ev'); return; }
   if (g) log(`${k.name}的婚礼上，新人改口敬茶，${t}先端给了${g}。${g}的手抖得接不住。你坐在一边，想起那年夏天把${t}送回老家的那个早上。`, 'ev');
   else log(`${k.name}的婚礼上，${t}讲了几句话，说最想谢谢的人是${S.sex === 'M' ? '爷爷奶奶' : '外公外婆'}，可惜没能等到这一天。${y >= 8 ? `${t}在老家长了${y}年。` : ''}你坐在主桌，跟着大家一起鼓掌。`, 'ev');
 }
@@ -561,10 +565,13 @@ export const KIDS_EVENTS: any[] = [
     return { t: `班主任打来电话，说${k.name}上课睡觉，晚上躲在被窝里玩手机玩到两点。${g ? `${g}管不住，在电话那头叹气：「我说什么${t}都不听。」` : `${t}住校，没有人管。`}你在${S.loc.city}，隔着电话骂了${t}一顿，挂了电话又后悔。`, k: 'bad' };
   } },
   // 带在身边的：城中村、家长会
-  { id: 'kdCity', a: [28, 58], once: 1, w: 3, c: () => !!migKid(7, 12), run: () => {
-    const k = migKid(7, 12), t = ta(k);
+  { id: 'kdCity', a: [28, 58], once: 1, w: 3, c: () => !!migKid(7, 13), run: () => {
+    const k = migKid(7, 13), t = ta(k);
     eff({ h: 1 });
-    return vary('kdCity', [`开家长会，班上一大半孩子的爸妈都是外地口音。老师说，${k.name}的作文《我的家乡》写的是${placeName(S.home)}，可${t}只在过年的时候回去过几次。`,
+    // 在老家长大、上初中才接过来的：口音；从小跟着你的：只在过年回去过的「家乡」
+    const home = (k.awayY || 0) >= 2 ? `开家长会，班主任说${k.name}刚来的时候一开口就是老家口音，同学学${t}说话，${t}一个星期没在班上开口。现在好了，${t}还当上了课代表。`
+      : `开家长会，班上一大半孩子的爸妈都是外地口音。老师说，${k.name}的作文《我的家乡》写的是${placeName(S.home)}，可${t}只在过年的时候回去过几次。`;
+    return vary('kdCity', [home,
       `出租屋只有一张桌子，吃完饭收拾干净，就是${k.name}的书桌。楼下炒粉的油烟顺着窗户飘进来，${t}趴在那儿写作业，一写就是一晚上。`]);
   } },
   // 花钱上了私立初中的：同学家里的日子
