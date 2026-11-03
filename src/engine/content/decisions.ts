@@ -52,6 +52,7 @@ import { divorce, rural } from './events';
 import { ECHO_DEC, meetCrush, palAtWed } from './echoes';
 import { LATE_DEC, lateMonth } from './late';
 import { KID_DEC, kidDecisions } from './kid';
+import { KIDS_DEC, kidsDecisions, withMe } from './kids';
 import { autoFocus, domK, setSlot } from '../focus';
 import { grownClose, kidClose } from '../actions';
 import { wan } from '../format';
@@ -215,6 +216,7 @@ export function monthDecisions() {
     (fresh || liquidBalance() < 0 || loanArrears() > 0)) d.push('inheritedhome');
   if (S.job === 'retired' && once('retireplan') && a <= 75) d.push('retireplan');
   d.push(...lateMonth()); // 晚年：带孙辈、老伴走后（content/late.ts）
+  d.push(...kidsDecisions()); // 当了父母：带在身边？上初中（content/kids.ts）
   const lb = loanBal(), inc = lb || S.indep ? placeInc() : 0;
   const arrears = lb && loanArrears() >= Math.max(1, loanPayY() / 12 * 2);
   // 钱的弹窗（房贷还不上了、手头紧了）12 个月里最多一个，别的顺延：欠着的月供、欠款照样记着，到时候一起问。
@@ -602,15 +604,17 @@ export const DEC = {
       const f = S.fam, pw = parentsWord(), ps = [f.mom, f.dad].filter(p => p.alive), op = ps.slice().sort((x, y) => y.age - x.age)[0];
       const two = ps.length === 2, ta = two ? '他们' : f.mom.alive ? '她' : '他', ow = op === f.mom ? '妈妈' : '爸爸', rur = S.home.kind === 'rural';
       const r = placeInc(S.home) / placeInc(), ratio = r >= 0.95 ? '和这里差不多' : `大约只有这里的${Math.max(1, Math.round(r * 10))}成`;
-      const pt = S.fam.married && f.partner?.alive ? f.partner : null, kids = kidsAlive().filter(k => !k.ex && k.age >= 6 && k.age < 18);
+      const pt = S.fam.married && f.partner?.alive ? f.partner : null, kids = kidsAlive().filter(k => withMe(k) && k.age >= 6 && k.age < 18);
+      const far = kidsAlive().find(k => k.away === 'home' && k.age < 18); // 孩子在老家跟着爸妈（content/kids.ts）
       const ownHere = !!S.house && S.house.city === S.loc.city;
       const sign = pick([`走路比去年慢了`, `耳朵有点背了，电话里说话要喊`, `药盒里的药又多了几样`, `${rur ? '地里的活' : '楼上楼下'}，已经有点吃力了`]);
-      const tie = [pt && pt.jk && !pt.retired ? `${pt.name}的工作在这边` : '', kids.length ? `孩子在这边上学` : '', ownHere ? '房子也在这边' : ''].filter(Boolean).join('，');
+      const tie0 = [pt && pt.jk && !pt.retired ? `${pt.name}的工作在这边` : '', kids.length ? `孩子在这边上学` : '', ownHere ? '房子也在这边' : ''].filter(Boolean).join('，');
+      const tie = tie0 + (far ? `${tie0 ? '。' : ''}${far.name}在老家，一直是${ta}带着` : '');
       return {
         title: '回老家？',
         body: `${ow}今年${op.age}岁了。过年回去，你发现${ow}${sign}。你在外面这些年，${ta}一直说「${two ? '我们' : '我'}好着呢，你忙你的」。${tie ? tie + '。' : ''}`,
         choices: [
-          { k: 'home', label: `回${rur ? '老家' : S.home.city}去`, sub: `那边的工资${ratio}；离${pw}近了${kids.length ? '，孩子跟着转学' : ''}${ownHere ? '，这边的房子先空着' : ''}`, w: 1, tilt: { a: 0.4, r: -0.2 } },
+          { k: 'home', label: `回${rur ? '老家' : S.home.city}去`, sub: `那边的工资${ratio}；离${pw}近了${far ? `，天天见得着${far.name}` : ''}${kids.length ? '，孩子跟着转学' : ''}${ownHere ? '，这边的房子先空着' : ''}`, w: far ? 2 : 1, tilt: { a: 0.4, r: -0.2 } },
           { k: 'bring', label: `把${pw}接来`, sub: `${ta}离了老家，在这边谁也不认识${!ownHere ? '；租的房子要换大一点的' : ''}`, w: 1, tilt: { a: 0.3, e: 0.2 } },
           { k: 'stay', label: '留在这里', sub: '一年回去一两趟', w: 3, tilt: { c: 0.2, a: -0.2 } },
         ],
@@ -1024,7 +1028,7 @@ export const DEC = {
     build: () => {
       const p = S.fam.married && S.fam.partner?.alive ? S.fam.partner : null;
       if (!p || p.city === S.loc.city || !p.jk || p.retired) return null;
-      const ta = p.sex === 'M' ? '他' : '她', bz = bianzhi(p.jk), kids = kidsAlive().some(k => k.age >= 6 && k.age < 18 && !k.ex);
+      const ta = p.sex === 'M' ? '他' : '她', bz = bianzhi(p.jk), kids = kidsAlive().some(k => k.age >= 6 && k.age < 18 && withMe(k));
       return {
         title: '一起走？', body: `你要去${S.loc.city}了。${p.name}在${p.city}做${ptJobName(p)}${kids ? '，孩子也在那边上学' : ''}。`,
         card: [['结婚', `${S.age - p.marriedAt}年`], ['感情', loveWord(p.love ?? 63)]],
@@ -1759,4 +1763,5 @@ export const DEC = {
   ...ECHO_DEC,
   // 晚年的岔路口（带孙辈、老伴走后、房子留给谁、趁还走得动、身后事）
   ...LATE_DEC,
+  ...KIDS_DEC,
 };

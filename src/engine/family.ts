@@ -305,10 +305,13 @@ function kidsMonth(m: number) {
     const mo = now - k.bornM, a = Math.floor(mo / MONTHS);
     if (a !== k.age) { k.age = a; kidBirthday(k); }
     // 老二、老三上学、高考：接着老大写（「也」「轮到」），不是同一句话换个名字
-    const big = S.fam.kids.find(x => x !== k && x.alive && !x.ex && x.bornM < k.bornM && x.age >= 7);
-    if (cm === 9 && inR(mo, KID_SCHOOL_MO)) log(!big ? `${k.name}上小学了。` : big.age <= 12 ? `${k.name}也上小学了，和${big.name}在同一所学校。早上你一手牵一个送去。` : `${k.name}也上小学了。${big.name}当年的书包，${k.sex === 'M' ? '他' : '她'}嫌旧，不肯背。`, 'ev');
+    const big = S.fam.kids.find(x => x !== k && x.alive && !x.ex && !x.away && x.bornM < k.bornM && x.age >= 7);
+    // 送回老家的孩子上小学，content/kids.ts 在这个月开始时写（是老人送去的，不是你一手牵一个）
+    if (cm === 9 && inR(mo, KID_SCHOOL_MO) && !k.away) log(!big ? `${k.name}上小学了。` : big.age <= 12 ? `${k.name}也上小学了，和${big.name}在同一所学校。早上你一手牵一个送去。` : `${k.name}也上小学了。${big.name}当年的书包，${k.sex === 'M' ? '他' : '她'}嫌旧，不肯背。`, 'ev');
     if (cm === 6 && inR(mo, KID_GAOKAO_MO)) {
-      const t = wpick([['考上了一所不错的本科', 0.25 + S.q * 0.06 + (S.edu >= 6 ? 0.2 : 0)], ['考上了大专', 0.5], ['没有继续读书，出去工作了', 0.25 - S.q * 0.03]]);
+      // edge：小时候在不在身边、上初中那一问（content/kids.ts）留下的一点倾斜
+      const e = k.edge || 0;
+      const t = wpick([['考上了一所不错的本科', Math.max(0.05, 0.25 + S.q * 0.06 + (S.edu >= 6 ? 0.2 : 0) + e)], ['考上了大专', 0.5], ['没有继续读书，出去工作了', Math.max(0.02, 0.25 - S.q * 0.03 - e / 2)]]);
       const was = S.fam.kids.find(x => x !== k && x.path && x.bornM < k.bornM);
       k.path = t; log(was ? `轮到${k.name}高考了，${t}${was.path === t ? `，和${was.name}当年一样` : ''}。` : `${k.name}参加了高考，${t}。`, 'ev');
     }

@@ -33,7 +33,7 @@ export const inHand = (key: string, p: number) => !DECK.on || p >= 1 || (p > 0 &
 
 // ===== 日常 =====
 /** 日常的一句（没在 DAY_PAT、DAY_ITEM 里的）。再低，30 岁以后的牌就不够用了，补的牌一多，跨局反而更重复（见 calib cross 的「补的牌」） */
-export const P_DAY = 0.5;
+export const P_DAY = 0.42;
 // 句子里有这几个字的，按这个 p（先到先得，比条目的 p 优先）。具体到画面的、一读就记住的放这里
 const DAY_PAT: [string, number][] = [
   // 春节：一年一次，最常写的那几句
@@ -69,7 +69,8 @@ export const dayHand = (key: string, t: string) => {
 
 // 状态节点（daily.ts 的 MARKS）：一生只出现一次的那几句。存款、爸妈退休这些是这一生的数据触发的，
 // 可每一局都是一字不差的同一句话（「存款第一次过了十万」局局都有），读第二遍就没意思了
-const MARK: Record<string, number> = { save10w: 0.35, save100w: 0.5, firstRetired: 0.4, houseHalf: 0.4, kidJunior: 0.45, kidAway: 0.7, dadRetire: 0.55, momRetire: 0.55 };
+// 存款的坎、退休头一天已经按人写了几种说法（markLine），p 不用压得太低
+const MARK: Record<string, number> = { save1w: 0.6, save10w: 0.6, save100w: 0.7, firstRetired: 0.6, houseHalf: 0.45, kidJunior: 0.45, kidAway: 0.75, dadRetire: 0.55, momRetire: 0.55 };
 export const markHand = (id: string) => inHand('m:' + id, MARK[id] ?? 0.5);
 
 // ===== 小事件 =====
@@ -78,20 +79,21 @@ export const markHand = (id: string) => inHand('m:' + id, MARK[id] ?? 0.5);
 // 没列的事件不进牌：人生大事、状态事件（pm）、回响、改变处境的事（抽烟、升职、养老金上调、住院、灾害），
 // 和只在某种处境里才有的事（留守、随迁、务农、骑手、工地……本来就只有一部分人生会遇到）
 type Card = number | { p: number; n?: number; more?: number; live?: () => boolean };
-const MORE = 0.7;
+const MORE = 0.8;
+// 近视、范文、半马、炒股、被骗、低落这几件，content/events.ts 已经改成只落在对的人身上、说法跟着人走（权重低了），这里的 p 就不再压得那么低
 const EV: Record<string, Card> = {
   // 0–5 岁
-  vax: 0.4, steps: 0.6, word: 0.6, oldDrift: 0.55, fever: 0.5, tablet: 0.3, bump: 0.4, picky: 0.45, lostToy: 0.45, redFlower: 0.45,
+  vax: 0.4, steps: 0.6, word: 0.6, oldDrift: 0.55, fever: 0.55, tablet: 0.3, bump: 0.4, picky: 0.45, lostToy: 0.45, redFlower: 0.45,
   kgSick: 0.6, zoo: 0.45, grandStory: 0.45, cartoon: 0.35, sibSquabble: 0.6,
   // 6–14 岁
-  homework: 0.5, myopia: 0.3, cadre: 0.35, phone: 0.4, game: 0.3, river: 0.35, snack: 0.3, parentFight: 0.5, peTest: 0.4, sportsDay: 0.5,
-  chickenpox: 0.4, essay: 0.25, pet: 0.4, firstTrain: 0.35, fightKid: 0.4, keyKid: 0.45, newYearShow: 0.35,
+  homework: 0.55, myopia: 0.45, cadre: 0.35, phone: 0.4, game: 0.3, river: 0.35, snack: 0.3, parentFight: 0.5, peTest: 0.4, sportsDay: 0.5,
+  chickenpox: 0.4, essay: 0.6, pet: 0.4, firstTrain: 0.35, fightKid: 0.4, keyKid: 0.45, newYearShow: 0.35,
   // 高中、大学
   nosleep: 0.5, dorm: 0.45, parttime: 0.5,
-  // 工作与生活
-  overtime: 0.55, redEnv: 0.55, stock: 0.3, drink: 0.45, low: { p: 0.35, live: () => S.st.h < 40 }, kidSchool: 0.6, reunion: { p: 0.35, n: 4 }, scam: 0.3,
-  visitHome: 0.65, checkup: 0.4, dance: 0.4, phoneOld: 0.3, oldFriend: 0.65, workTrip: 0.5, workClash: 0.5, workPraise: 0.45, famKid: 0.5,
-  famParents: 0.6, famHome: 0.5, halfMara: 0.12, hobbyDeep: 0.5, friendsNight: 0.5, travel: { p: 0.6, n: 6 },
+  // 工作与生活：成年以后的事大多在这几件上，p 高一些，三十岁以后的时间线才不至于空
+  overtime: 0.6, redEnv: 0.6, stock: 0.4, drink: 0.5, low: { p: 0.5, live: () => S.st.h < 40 }, kidSchool: 0.6, reunion: { p: 0.35, n: 4 }, scam: 0.4,
+  visitHome: 0.65, checkup: 0.4, dance: 0.4, phoneOld: 0.3, oldFriend: 0.65, workTrip: 0.55, workClash: 0.55, workPraise: 0.5, famKid: 0.55,
+  famParents: 0.6, famHome: 0.55, halfMara: 0.5, hobbyDeep: 0.6, friendsNight: 0.6, travel: { p: 0.6, n: 6 },
 };
 /** 这个事件这一生最多发生几回（没进牌的、此刻是处境的是不限，照事件自己的 once、max） */
 export function evCap(ev: { id: string; once?: number; max?: number }) {

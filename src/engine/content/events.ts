@@ -24,14 +24,15 @@ import { gkAge, kidsAlive, sibsAlive } from '../family';
 import { partnerPay } from '../finance';
 import { wan } from '../format';
 import { sibToWed, sibWed } from '../kin';
-import { shape, tiltW } from '../personality';
+import { pz, shape, tiltW } from '../personality';
 import { calMonth, calYear } from '../monthly';
 import { nowM } from '../calendar';
 import { inKg } from '../schedule';
 import { reimburse } from '../health';
-import { ECHO_EVENTS, meetCrush, meetPal } from './echoes';
+import { ECHO_EVENTS, meetCrush, meetPal, palMeetText } from './echoes';
 import { LATE_DOM, LATE_EVENTS } from './late';
 import { KID_DOM, KID_ECHOES, kidSays } from './kid';
+import { KIDS_DOM, KIDS_EVENTS, withMe } from './kids';
 import { slotW } from '../focus';
 import { planOf } from '../plans';
 import { LIVE_MID, liveFx } from '../budget';
@@ -87,9 +88,9 @@ const lbWord = () => {
 };
 const ta = (w: string) => w === '爸妈' ? '他们' : w === '妈妈' ? '她' : '他';
 /** 住厂里的宿舍：没买房、没和配偶孩子住在一起（结了婚、两口子在一座城市的，下了班回自己家） */
-const dorm = () => !S.house && !kidsAlive().some(k => !k.ex && k.age < 18) && !(S.fam.married && S.fam.partner?.alive && S.fam.partner.city === S.loc.city);
-/** 跟着你过的孩子里有没有这个年纪的（离婚后跟着对方的不算）：写「陪孩子写作业」「孩子要中考了」之前先看孩子多大 */
-const kidAt = (lo: number, hi: number) => kidsAlive().some(k => !k.ex && k.age >= lo && k.age <= hi);
+const dorm = () => !S.house && !kidsAlive().some(k => withMe(k) && k.age < 18) && !(S.fam.married && S.fam.partner?.alive && S.fam.partner.city === S.loc.city);
+/** 跟着你过的孩子里有没有这个年纪的（离婚后跟着对方的、送回老家的不算，content/kids.ts 的 withMe）：写「陪孩子写作业」「孩子要中考了」之前先看孩子多大 */
+const kidAt = (lo: number, hi: number) => kidsAlive().some(k => withMe(k) && k.age >= lo && k.age <= hi);
 
 // ===== 工作 =====
 /** 有单位的工作（能升职、有同事随份子）：不是骑手、司机、个体户、小老板、务农、进城打零工、建筑工地 */
@@ -227,7 +228,8 @@ export const EVENTS = [
   // ---------- 6–14 岁 ----------
   { id: 'redscarf', a: [7, 8], once: 1, w: 2, c: () => !!S.school, run: () => { eff({ h: 1, so: 1 }); return '戴上了红领巾，入了少先队。'; } },
   { id: 'homework', a: [6, 14], gap: 2, max: 4, w:() => rural() ? 1 : 3, c: () => !!S.school, run: () => { eff({ kn: 2, h: -2 }); const w = withWho(); return vary('homework', [`家长群里，老师又@了你${w}。那天的作业写到晚上十点。`, `数学卷子要家长签字。${w}看了一眼分数，没说话，签了。`, '一张手抄报画到半夜，第二天交上去，发现别人的都是打印的。', `${w}在旁边盯着你写作业，橡皮擦破了两块。`]); } },
-  { id: 'myopia', a: [7, 16], once: 1, w: 2, run: () => { eff({ hl: -1 }); return { t: '看黑板越来越模糊，配了人生第一副眼镜。', f: '2025年全国儿童青少年总体近视率为49.9%（国家疾控局）' }; } },
+  // 近视：现实里一半左右的孩子近视（原来 w 2，十年里局局都配了眼镜）。城里的、书读得多的多一些
+  { id: 'myopia', a: [7, 16], once: 1, w: () => (rural() ? 0.15 : 0.3) * (S.st.kn > 60 ? 1.5 : 1), run: () => { eff({ hl: -1 }); return { t: pick(['看黑板越来越模糊，配了人生第一副眼镜。', '体检查出近视两百度。家里说是玩手机玩的，你说是写作业写的。', '坐在后排看不清黑板，被调到了第二排。配上眼镜那天，你才发现对面楼上的每一扇窗户都看得清。']), f: '2025年全国儿童青少年总体近视率为49.9%（国家疾控局）' }; } },
   // 周末的班：城里家里过得去的孩子；跟着爸妈打工的随迁孩子没有（content/kid.ts 抽题时也一样）。
   // 小时候「兴趣班」说了什么都不学的不再有（回响里说「一个班都没上过」）；没学钢琴的不写练琴，说过不去奥数班的不写奥数
   // 说得通的几句用完了就不再有（varyLeft），不重复
@@ -235,7 +237,7 @@ export const EVENTS = [
     eff({ kn: 3, h: -3, money: 0 }); return varyOk('classes', classLines());
   } },
   { id: 'olympiad', a: [9, 14], once: 1, w: () => S.st.kn > 62 ? 2 : 0, run: () => { eff({ kn: 2, h: 4 }); return { t: '数学竞赛拿了奖。奖状被贴在家里最显眼的那面墙上。', k: 'good' }; } },
-  { id: 'bestie', a: [6, 14], once: 1, w: 2, run: () => { eff({ so: 6, h: 3 }); const p = meetPal(); return `交到了一个最好的朋友，叫${p.name}。你们约好以后考同一所高中。`; } },
+  { id: 'bestie', a: [6, 14], once: 1, w: 2, run: () => { eff({ so: 6, h: 3 }); return palMeetText(meetPal()); } },
   // 被欺负：活到 16 岁的人里约三成遇到过（原来约 85%）。人际差的、留守的风险高一些。依据见 DATA.md「校园欺凌」
   { id: 'bully', big: 1, a: [7, 15], once: 1, w: () => (S.st.so < 45 ? 0.3 : 0.1) * (S.flags.lb ? 1.5 : 1), c: () => !!S.school, run: () => {
     eff({ h: -6, so: -3 }); shape({ n: 0.1, e: -0.05 });
@@ -263,7 +265,7 @@ export const EVENTS = [
   // 童年（2026-10 补充）：小学、初中
   { id: 'sportsDay', a: [7, 13], gap: 3, max: 3, w: 1.2, c: () => !!S.school, run: () => { eff({ h: 1, hl: 1 }); return vary('sportsDay', ['运动会上跑了第三名，领到一个印着「奖」字的笔记本。', '运动会接力赛，你跑最后一棒，被人追上了。全班都没怪你，你还是哭了。', '拔河比赛你们班赢了，手心磨出了水泡。']); } },
   { id: 'chickenpox', a: [5, 10], once: 1, w: 1, run: () => { eff({ hl: -1, h: -1 }); return '出了水痘，脸上身上都是，痒得睡不着，在家休息了两个星期。'; } },
-  { id: 'essay', a: [7, 13], once: 1, w: () => S.st.kn > 50 ? 1.5 : 0.6, c: () => !!S.school, run: () => { eff({ h: 1, kn: 1 }); return '作文被老师当成范文在班上念了。你低着头，耳朵都红了。'; } },
+  { id: 'essay', a: [7, 13], once: 1, w: () => S.st.kn > 60 ? 0.6 : S.st.kn > 50 ? 0.2 : 0.05, c: () => !!S.school, run: () => { eff({ h: 1, kn: 1 }); return pick(['作文被老师当成范文在班上念了。你低着头，耳朵都红了。', '作文被贴在了学校的宣传栏上。每次路过你都假装没看见，其实每次都看了一眼。', rural() ? `一篇写${carer()}的作文，被老师送去镇上比赛，得了个三等奖。奖状贴在了堂屋的墙上。` : `一篇写${carer()}的作文，被老师送去区里比赛，得了个三等奖。奖状一直贴在你床头。`]); } },
   { id: 'pet', a: [6, 13], once: 1, w: 1, run: () => { eff({ h: 1 }); return rural() ? '家里的狗生了一窝小狗，你挑了最小的一只，天天带着它满村跑。' : pick([`软磨硬泡了半年，${withWho()}终于同意养一只小猫。`, '从学校门口买了两只小乌龟，养在脸盆里。']); } },
   // 留守的孩子放假去爸妈打工的城市：暑假、寒假（其余月份写「第一次坐高铁」）
   { id: 'firstTrain', a: [6, 14], once: 1, w: () => S.flags.lb || S.flags.mig ? 2 : 1, run: () => { eff({ h: 1 }); const w = lbWord(), cm = calMonth(); return w && [1, 2, 7, 8].includes(cm) ? `${cm >= 7 ? '暑假' : '寒假'}第一次坐火车，去${w}打工的城市。你趴在窗边看了一路。` : '第一次坐高铁，窗外的房子一闪就过去了。'; } },
@@ -336,8 +338,9 @@ export const EVENTS = [
     return t ? { t, k: 'good' } : null;
   } },
   // 炒股：在单位上班的跟着同事，其余跟着朋友、老同事。第一回是「跟着谁买了股票」，后面接着前面写
-  { id: 'stock', a: [25, 65], gap: 6, max: 4, w: 1, c: () => S.money > placeInc() * 0.5, run: () => {
-    const g = gauss(-0.05, 0.25), x = S.money * 0.3 * g, who = unitJob() ? '同事' : isWorking() ? '朋友' : '老同事', first = evTimes('stock') === 1;
+  { id: 'stock', a: [25, 65], gap: 6, max: 4, w: () => (unitJob() && !blue() ? 0.6 : 0.25) * fexp(0.6 * pz('r')), c: () => S.money > placeInc() * 0.5 && S.job !== 'farmer', run: () => {
+    const g = gauss(-0.05, 0.25), x = S.money * 0.3 * g, first = evTimes('stock') === 1;
+    const who = unitJob() ? (blue() ? '工友' : '同事') : ['shop', 'boss'].includes(S.job) ? '生意上的朋友' : isWorking() ? '朋友' : '老同事';
     eff({ money: x, h: g > 0 ? 2 : -3 });
     if (g > 0) return first ? `跟着${who}买了股票，赚了${wan(x)}。` : vary('stockUp', [`又进了一回股市，这次运气不错，赚了${wan(x)}。`, `${who}推荐的一只股票涨了，你跟着赚了${wan(x)}。那天晚饭多喝了两杯。`, `这两年行情好，账户里多出来${wan(x)}。你卖掉的第二天，它又涨了一截。`]);
     return first ? `跟着${who}买了股票，亏了${wan(-x)}。` : vary('stockDown', [`又进了一回股市，还是亏，这次是${wan(-x)}。你把炒股软件删了。`, `${who}说这只股票稳。你买了，跌了一半才割肉，亏了${wan(-x)}。`, `本想着这回能赚一笔，结果套进去${wan(-x)}，到现在也没解套。`]);
@@ -354,7 +357,10 @@ export const EVENTS = [
     eff({ h: 2, so: 2 }); const fw = famWord(), at = S.home.kind === 'rural' ? '村口' : '小区门口';
     return varyOk('springHome', [`春运抢票抢了三天，坐了${ri(4, 9)}个小时的高铁回家过年。`, `只抢到一张高铁的站票，在车厢连接处站了${ri(2, 5)}个小时，到家的时候腿都是酸的。`, [S.flags.car != null, `今年开车回家，高速上堵了${ri(5, 12)}个小时，服务区排队充电又排了一个钟头。`], '年三十那天才到家，一进门，饺子已经下锅了。',
       '今年抢到了一张夜车的卧铺。半夜醒过来，车窗外黑漆漆的，只有偶尔一个小站的灯一闪而过。',
-      kidsAlive().some(k => k.age < 10 && !k.ex) ? '带着孩子回家过年，大包小包拎了五个。孩子在车上睡了一路，你一路没合眼。' : '回家过年的车上，邻座的人一路都在打电话报平安。你也给家里发了一条：快到了。',
+      kidsAlive().some(k => k.age < 10 && withMe(k)) ? '带着孩子回家过年，大包小包拎了五个。孩子在车上睡了一路，你一路没合眼。'
+        // 孩子在老家（content/kids.ts）：回家过年就是回去看孩子
+        : kidsAlive().some(k => k.age < 14 && k.away === 'home') ? `春运回家，一路上你都在想孩子又长多高了。到了${at}，孩子跑过来，跑到跟前又站住了，不知道该叫什么。`
+        : '回家过年的车上，邻座的人一路都在打电话报平安。你也给家里发了一条：快到了。',
       S.age >= 40 ? `回家过年。车窗外的田一年比一年少，楼一年比一年多。${fw}在${at}等着，又老了一些。` : `坐了一夜的车回家过年。下车的时候天刚亮，${fw}已经在出站口等了一个钟头。`]);
   } },
   { id: 'smoke', a: [15, 40], once: 1, w: () => S.sex === 'M' ? 1.6 : 0.1, run: () => { S.flags.smoke = 1; eff({ hl: -3 }); return { t: S.age < 18 ? '和几个同学躲在厕所里学会了抽烟。' : S.age < 22 ? '开始抽烟了。宿舍里的人都抽，你也跟着抽上了。' : '开始抽烟了。一开始是应酬时别人递过来的。', f: S.sex === 'M' ? '中国成年男性的吸烟率远高于女性' : '中国成年女性的吸烟率约2%，男性约50%（2018年中国成人烟草调查）' }; } }, // 脚注按性别：女孩学会抽烟，配「男性的吸烟率远高于女性」读着像说错了人
@@ -362,10 +368,15 @@ export const EVENTS = [
   { id: 'quitSmoke', a: [30, 75], once: 1, w: 0.8, c: () => !!S.flags.smoke && (S.headless || !!S.auto), run: () => { S.flags.smoke = 0; eff({ hl: 3 }); return { t: '戒烟了。试了好几次，这次终于成功。', k: 'good' }; } },
   { id: 'drink', a: [22, 55], gap: 4, max: 4, c: () => office(), w: () => ['sales', 'boss', 'civil'].includes(S.job) ? 2 : 0.3, run: () => { eff({ hl: -2 }); return vary('drink', ['饭局上被一轮轮敬酒，喝到吐。', '酒桌上领导说「感情深，一口闷」。你闷了，第二天头疼了一整天。', '陪客户喝到半夜，打车回家，在楼下坐了半个小时才上楼。', '体检说你有脂肪肝。你看着报告，想起这几年喝过的酒。']); } },
   // 低落：会反复来，第二回起写「又」——认得出它来了，还是不知道跟谁说
-  { id: 'low', a: [14, 70], gap: 6, max: 4, w: () => S.st.h < 40 ? 2 : 0.15, run: () => {
+  // 原来幸福过得去的人也常来，十局里七八局都抑郁过（多在高中那几年）。过得差的人多，过得好的人少；头一回按处境说
+  { id: 'low', a: [14, 70], gap: 6, max: 4, w: () => S.st.h < 35 ? 1.2 : S.st.h < 45 ? 0.3 : S.st.h < 55 ? 0.06 : 0.01, run: () => {
     eff({ h: -3 }); const first = evTimes('low') === 1;
     if (chance(0.15)) { eff({ h: 8 }); return { t: first ? '有一段时间每天都很累，什么都不想做。后来你去医院看了心理科，慢慢好了一些。' : vary('lowCure', ['那种什么都不想做的日子又来了。这一次你没有硬撑，去医院挂了心理科，吃了半年药，慢慢缓了过来。', '又是一段很难熬的日子。你终于跟身边的人说了，他们陪你去看了医生。']), f: '中国抑郁障碍患者中，一年内接受过任何治疗的不到一成（Lancet Psychiatry 2021）。全国心理援助热线：12356' }; }
-    return { t: first ? '有一段时间每天都很累，什么都不想做，觉得一切都没有意义。你没有告诉任何人。' : vary('low', ['那种什么都不想做的日子又回来了。早上醒来盯着天花板，要过很久才起得来。', '又是一段很难熬的日子。你已经认得出它来了，只是还是不知道该跟谁说。', '有好几个月，回到家就往床上一躺，灯也不开，一整天不想说一句话。']), k: 'bad', f: '全国心理援助热线：12356' };
+    const firstT = S.age < 19 && S.school ? '有一阵子，每天早上醒来都不想睁眼。你照常去上学、照常做题，只是越来越不爱说话了。没有人看出来。'
+      : S.flags.divorced != null && S.age - S.flags.divorced <= 2 ? '离婚以后的那段日子，每天下班回到家，你就坐在黑着灯的客厅里，一坐就是半夜。你跟谁都说「挺好的」。'
+      : S.job === 'seeking' ? '找不到工作的那几个月，你白天不想出门，晚上睡不着。手机响了也不想接，你没有告诉任何人。'
+      : '有一段时间每天都很累，什么都不想做，觉得一切都没有意义。你没有告诉任何人。';
+    return { t: first ? firstT : vary('low', ['那种什么都不想做的日子又回来了。早上醒来盯着天花板，要过很久才起得来。', '又是一段很难熬的日子。你已经认得出它来了，只是还是不知道该跟谁说。', '有好几个月，回到家就往床上一躺，灯也不开，一整天不想说一句话。']), k: 'bad', f: '全国心理援助热线：12356' };
   } },
   // 离婚：状态事件，风险见上面的 divorceRisk（每个月取年风险的 1/12）。月初排进来、月中才发生，c 在发生时再查一次（这个月里刚怀上的不离）
   // 婚姻出问题：原来这一下就是离婚，现在是苗头（三个月后问你，抉择 split）。你选了先这么过着的，再出一次事就是 Ta 提离婚。
@@ -380,7 +391,11 @@ export const EVENTS = [
   // 孩子上学：哪一句说得通看孩子多大（五岁的不写作业，七岁的不备考）
   { id: 'kidSchool', a: [28, 55], gap: 3, max: 5, w: 2, c: () => kidAt(6, 17), run: () => { eff({ h: -2, money: -placeInc() * 0.1 }); return varyIf('kidSchool', [[kidAt(6, 11), '为了孩子上学，研究学区、排队报名，跑了好几趟。'], [kidAt(7, 14), '每天晚上辅导孩子写作业，气得血压都上来了。'], [true, '孩子的家长群一天几百条消息。'], [true, '开家长会，老师点名说孩子上课走神。回家的路上，你想了一路该怎么开口。'], [kidAt(12, 17), '孩子要考试了，家里晚上不开电视，说话都压着嗓子。']]); } },
   { id: 'reunion', a: [30, 60], gap: 10, w: 1, run: () => { eff({ so: 2, h: S.relInc > 0 ? 2 : -2 }); return vary('reunion', ['同学聚会。有人开着好车来，有人没来。大家聊着聊着，就开始聊房子和孩子。', '同学聚会，当年的班长致辞，说「二十年了，大家都没怎么变」。所有人都笑了。', '同学聚会上，有人提起了已经不在的一位同学。桌上安静了一会儿，又有人举起了杯子。', '同学聚会，回了一趟母校。教学楼翻新了，你们的教室变成了实验室。']); } },
-  { id: 'scam', a: [25, 90], gap: 10, max: 3, w:() => S.age > 60 ? 1.5 : 0.5, c: () => S.money > 0, run: () => { const x = Math.min(S.money * 0.3, placeInc() * (S.age > 60 ? 0.5 : 0.3)); eff({ money: -x, h: -4 }); return { t: S.age > 60 ? vary('scamOld', [`听了几次“健康讲座”，买了${wan(x)}的保健品。`, `有人上门推销“磁疗床垫”，说能治腰疼。你买了一张，花了${wan(x)}。`, `一个说是“老战友的儿子”的人打来电话借钱，你转了${wan(x)}。后来才知道是骗子。`]) : vary('scam', [`接到自称“公检法”的电话，被骗走了${wan(x)}。`, `在网上碰到一个“稳赚不赔”的投资群，投进去${wan(x)}，群第二天就解散了。`, `网购退款，对方让你下载一个软件。卡里的${wan(x)}没了。`]), k: 'bad' }; } },
+  { id: 'scam', a: [25, 90], gap: 12, max: 2, w:() => S.age > 60 ? 0.6 : 0.15, c: () => S.money > 0, run: () => {
+    const x = Math.min(S.money * 0.3, placeInc() * (S.age > 60 ? 0.5 : 0.3)); eff({ money: -x, h: -4 });
+    const t = S.age > 60 ? varyOk('scamOld', [`听了几次“健康讲座”，买了${wan(x)}的保健品。`, [rural() || S.st.hl < 60, `有人上门推销“磁疗床垫”，说能治腰疼。你买了一张，花了${wan(x)}。`], `一个自称是老同事儿子的人打来电话借钱，说得有鼻子有眼。你转了${wan(x)}，后来才知道是骗子。`, [kidsAlive().some(k => k.age >= 20), `电话里的人哭着喊你，说出了车祸要赔钱。你一听像是孙辈的声音，转了${wan(x)}。挂了电话才想起来打给孩子。`], [!rural(), `楼下新开了一家“养老服务中心”，每天送鸡蛋。你在那儿存了${wan(x)}，说是一年给一成的利息。半年后门上贴了封条。`]])
+      : varyOk('scam', [[!blue(), `接到自称“公检法”的电话，说你的账户涉嫌洗钱。你按他们说的转了${wan(x)}，转完才觉得不对。`], [unitJob() || S.job === 'tech', `在网上碰到一个“稳赚不赔”的投资群，投进去${wan(x)}，群第二天就解散了。`], `网购退款，对方让你下载一个软件。卡里的${wan(x)}没了。`, [blue() || S.job === 'seeking', `一个中介说能介绍去待遇好的厂，先交押金和体检费。你交了${wan(x)}，再打电话已经是空号。`], [['shop', 'boss'].includes(S.job) && x >= 1e4, `一个“大客户”订了一批货，付款的截图做得跟真的一样。货发出去了，钱一分没到，损失了${wan(x)}。`], [!S.fam.married && !S.fam.dating && S.age < 50, `网上认识的人聊了两个月，说带你一起做投资。你投进去${wan(x)}，人就再也联系不上了。`]]);
+    return t ? { t, k: 'bad' } : null; } },
   { id: 'visitHome', a: [22, 60], gap: 4, max: 6, w: () => farFromParents() && anyParent() ? 2 : 0, run: () => { const w = parentsWord(); eff({ so: 2, h: 1 }); return vary('visitHome', [`坐高铁回老家看${w}。${ta(w)}老了很多，饭桌上的菜却还是你小时候爱吃的。`, `请了几天假回去看${w}。走的时候，${ta(w)}往你的行李箱里塞满了吃的，拉都拉不上。`, `回老家住了一个星期。第三天就开始吵架，最后一天又舍不得走。`, `回去看${w}，发现家里的灯泡坏了好几个，${ta(w)}一直没说。你一个个换好了。`, `五一回去了一趟。${w}早早买好了菜，冰箱塞得满满的，说是怕你回来没得吃。`, `回老家待了几天。${ta(w)}拉着你去串门，见人就说你在${S.loc.city}${isWorking() ? '上班' : ''}。`]); } },
   // 体检报告：开着「定期体检」的人由计划自己写结果（plans/health.ts），这里不再重复。
   // 隔几年一回，一生最多四回：每回多一个箭头（血压、血脂、血糖、尿酸各一回），第二回起写「又多了一个」。脚注只挂在血压上（那条是高血压的患病率）
@@ -553,10 +568,10 @@ export const EVENTS = [
   { id: 'famParents', a: [28, 65], gap: 3, max: 5, w: 0.5, c: () => bothParents() && !S.flags.parDiv, run: () => { eff({ h: 2, so: 1 }); return vary('famParents', ['带爸妈去做了一次全面体检，排了一上午的队。爸爸一直说「花这个钱干什么」。', '周末陪妈妈去逛菜市场，她跟每个摊主都介绍「这是我孩子」。', '给爸妈换了一台大电视，遥控器教了三遍。', '过年给爸妈拍了一张合影，洗出来装了框。妈妈把它摆在了电视机旁边。', '带爸妈出去旅游了一趟。爸爸一路上嫌这嫌那，回来以后逢人就讲。']); } },
   { id: 'famHome', a: [24, 85], gap: 4, max: 5, w: 0.4, c: () => S.fam.married && !!S.fam.partner && S.fam.partner.alive, run: () => {
     const p = S.fam.partner, tp = p.sex === 'M' ? '他' : '她'; eff({ h: 3 }); p.love = clamp((p.love ?? 63) + 3, 0, 100);
-    return vary('famHome', [kidsAlive().some(k => !k.ex) ? '一家人难得在家吃了一顿晚饭，谁都没看手机。' : `难得和${p.name}都在家，两个人做了一桌菜，谁都没看手机。`, `结婚纪念日，你和${p.name}回到了第一次约会的那家店。店还在，老板换了。`, `周末和${p.name}把家里大扫除了一遍，翻出了结婚时的照片，看了一下午。`,
+    return vary('famHome', [kidsAlive().some(k => withMe(k)) ? '一家人难得在家吃了一顿晚饭，谁都没看手机。' : `难得和${p.name}都在家，两个人做了一桌菜，谁都没看手机。`, `结婚纪念日，你和${p.name}回到了第一次约会的那家店。店还在，老板换了。`, `周末和${p.name}把家里大扫除了一遍，翻出了结婚时的照片，看了一下午。`,
       `难得都休息，和${p.name}去看了一场电影。散场出来才想起来，上一次两个人一起看电影已经是好几年前了。`, p.city === S.loc.city ? `${p.name}病了几天，你在家照顾。病好了，${tp}说这几天你熬的粥比外面的好喝。` : `${p.name}病了几天，你请了假赶过去。病好了，${tp}说这几天你熬的粥比外面的好喝。`]);
   } },
-  { id: 'halfMara', a: [20, 60], once: 1, w: 0.3, run: () => { eff({ hl: 2, h: 4 }); return { t: '跑完了人生第一个半程马拉松。到终点的时候，腿已经不是自己的了。', k: 'good' }; } },
+  { id: 'halfMara', a: [20, 60], once: 1, w: () => planOf('gym') === 'gym' ? 0.5 : 0.08, c: () => !rural() && !blue() && S.st.hl >= 55, run: () => { eff({ hl: 2, h: 4 }); return { t: pick(['跑完了人生第一个半程马拉松。到终点的时候，腿已经不是自己的了。', `报名了${S.loc.city}的马拉松，跑的是半程。最后三公里是走完的，到了终点，一个不认识的人递给你一瓶水。`, '跟着同事报了一个半马，练了两个月。跑完那天，你把奖牌挂在了床头。']), k: 'good' }; } },
   // 健身：只在健身计划开着时发生（plans/health.ts）
   { id: 'keepFit', a: [18, 75], gap: 4, max: 5, w: 0.4, c: () => planOf('gym') === 'gym', run: () => { eff({ hl: 2, h: 1 }); return vary('keepFit', ['办的健身卡，这次居然坚持了一整年。', '每天晚饭后绕着小区走一万步，保安都认识你了。', '体检的时候，几项指标都比去年好了。', '健身房里的教练换了三拨，你还在。', '爬楼梯一口气上了六楼，到了才发现自己没怎么喘。']); } },
   // 七十岁以后换一套说法：「坐三个小时的车去另一座城市看展」是年轻时候的事
@@ -592,6 +607,7 @@ export const EVENTS = [
   ...ECHO_EVENTS,
   ...LATE_EVENTS, // 晚年的回响（content/late.ts）
   ...KID_ECHOES, // 童年抉择的回响（content/kid.ts）
+  ...KIDS_EVENTS, // 当了父母那一段的回响（content/kids.ts）
 ];
 // 坐办公室的工作：出差、饭局、领导、客户、方案、工位。务农、打工、开店、跑外卖的没有这些（原来回老家种地以后照样「项目拿了年度奖」「被客户投诉」）
 function office() { return isWorking() && !JOBS[S.job].blue; }
@@ -640,4 +656,5 @@ export const EV_DOM: Record<string, string> = {
 };
 Object.assign(EV_DOM, LATE_DOM);
 Object.assign(EV_DOM, KID_DOM);
+Object.assign(EV_DOM, KIDS_DOM);
 EVENTS.forEach(e => { EVMAP[e.id] = e; });
