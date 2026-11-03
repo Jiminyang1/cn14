@@ -4,7 +4,9 @@
 import type { QueueItem } from './types';
 import { S } from './state';
 import { chance, ri, rnd, wpick } from './rng';
-import { log, major } from './journal';
+import { log, major, seedSay } from './journal';
+import { dn, primarySchool } from './docs';
+import { PBY } from './data';
 import { EVENTS, EV_DOM } from './content/events';
 import { huntMonth, monthDecisions, schoolDecision, yearDecisions } from './content/decisions';
 import { planDaily } from './content/daily';
@@ -126,6 +128,52 @@ export function planMonth(m: number) {
   }
 }
 
+// ===== 入学的那几句 =====
+// 上幼儿园、上小学、升初中每一生都有：原来城里的一句、农村的一两句，连着玩局局都一样（「上小学了。开学第一天，门口挤满了拍照的家长。」七成多的局里都有）。
+// 现在拆成几截按这一生挑（journal.ts 的 seedSay，不耗随机数）：在哪上的（学校的名字和成绩单上的一样，docs.ts 的 primarySchool）、谁送去的、那天的一个画面
+/** 开学那天送你去的人：留守的是带你的老人或在家的那一方；父母离了婚的是你跟着的那一位；其余爸爸妈妈里挑 */
+function sendWho(key: string) {
+  if (S.flags.lb || S.flags.parDiv) return carer();
+  const f = S.fam;
+  return seedSay(key, [[f.mom.alive, '妈妈'], [f.dad.alive, '爸爸'], [f.mom.alive && f.dad.alive, '爸妈'], [f.mom.alive && f.dad.alive, '妈妈']]) || carer();
+}
+const taOf = (w: string) => w === '爸妈' ? '他们' : /[爸爷公]/.test(w) ? '他' : '她';
+function kgLine(rural: boolean) {
+  const who = sendWho('kg.who'), ta = taOf(who), mig = !!S.flags.mig && !S.flags.migBack;
+  const where = rural
+    ? seedSay('kg.at', ['上了镇上的幼儿园，每天坐校车来回。', `上了镇上的中心幼儿园。每天早上${who}骑电动三轮送你去，车斗里垫着一床旧棉絮。`, '上了村口的幼儿园，一个班二十来个孩子，大的小的坐在一起。'])
+    : mig ? seedSay('kg.at', [`上幼儿园了，是${S.loc.city}城中村里的一家民办园，老师说话和你家一个口音。`, '上幼儿园了。公办园排不上，上的是巷子里的一家民办园，一楼原来是个服装店。'])
+    : seedSay('kg.at', ['上幼儿园了。', '上幼儿园了，小区旁边的公办园，报名那天门口排到了马路上。', [S.q >= 4, '上幼儿园了，一所双语幼儿园，老师都叫英文名。'], [S.q <= 3, '上幼儿园了，离家两条街的一所民办园，一个月的学费顶家里半个月的菜钱。'], `上幼儿园了。${who}给你买了一个小书包，上面印着你最喜欢的动画片。`]);
+  const scene = seedSay('kg.scene', ['', '分到了小班，午睡的小床在靠窗那一排。', `老师在你衣服上别了一张写着名字的贴纸，晚上回家${who}也没舍得撕。`, '第一天的午饭有鸡腿，你回家说了一晚上。', `下午四点放学，${who}每天都站在门口最前面。`, [rural, `${who}把你送到门口，在外面站了一会儿才走。${ta}说你连头都没回。`], [!rural, '班里的小朋友带着各种各样的水壶，你一个一个看过去，觉得自己的最好看。']]);
+  return scene ? `${where}${where.endsWith('。') ? '' : '。'}${scene}` : where;
+}
+function primaryLine(rural: boolean) {
+  const who = sendWho('pri.who'), ta = taOf(who), sch = primarySchool(), mig = !!S.flags.mig && !S.flags.migBack;
+  if (mig) return `上小学了。在${S.loc.city}借读，开学前${who}跑了好几趟，居住证、社保证明、租房合同，材料凑了一大袋。` + seedSay('pri.mig', ['开学那天，班里一半的孩子和你一样，说话带着老家的口音。', `${who}在校门口叮嘱你：「人家问你是哪儿的，就说是${PBY[S.home.p].n}的。」`, '学校在厂区后面，放学的时候，校门口停满了电动车。']);
+  if (rural) {
+    const go = seedSay('pri.go', [plainHome() ? '背上新书包，沿着田埂走半个小时，去村里的小学。' : '背上新书包，走半个小时的山路去村里的小学。',
+      `上小学了，在${sch}。${who}送你到校门口，往你兜里塞了一个煮鸡蛋，说中午饿了吃。`,
+      `上小学了。村里的小学撤并了，要去镇上的中心小学，每天早上六点半在村口等校车。`,
+      `上小学了，在${sch}。一个年级只有一个班，你们班十几个人，老师教语文也教数学。`]);
+    return go + seedSay('pri.r', ['', `新书包是${who}去镇上赶集买的，你背着它在院子里转了好几圈。`, '开学第一天，老师让你们在本子上写自己的名字，你写了半节课。', [ta !== '他们', `${who}在路口站着，一直看着你走进校门。`]]);
+  }
+  const open = seedSay('pri.open', [`上小学了，进了${sch}。`, `上小学了，在${sch}读一年级。`, '上小学了。']);
+  const scene = seedSay('pri.c', ['开学第一天，门口挤满了拍照的家长。', `${who}请了半天假送你，在校门口给你拍了一张照片。照片上你板着脸，手里攥着书包带。`,
+    '开学第一天，老师让每个人站起来说自己的名字。轮到你的时候，你脑子一下空了。', '第一节课学写自己的名字，你的名字笔画多，写出了格子。',
+    `放学的时候，校门外的家长站成一排，你一眼就找到了${who}。`, '新校服大了一号，袖子挽了两道。', '一年级的教室在一楼，窗外是操场。你上课的时候总往外看。']);
+  return open + scene;
+}
+function middleLine(rural: boolean, town: boolean) {
+  if (rural) {
+    const t = countyMid() ? '小学毕业，去县城读初中，开始住校。每周回家一次。'
+      : S.flags.board ? '小学毕业，去镇上读初中，开始住校。每周回家一次，带一罐家里腌的咸菜。' : town ? '小学毕业，去镇上读初中。' : '小学毕业，去镇上读初中，每天骑车来回，路上二十分钟。';
+    return t + seedSay('mid.r', ['', [S.flags.board || countyMid(), '宿舍是上下铺，一间屋住十二个人，第一个晚上你没怎么睡着。'], [S.flags.board || countyMid(), `第一次离家住。${carer()}给你缝了一个装饭票的小布袋，挂在脖子上。`], '毕业照上，你站在最后一排，只露出半个脑袋。', '小学的同学，一半去了别的学校，一半跟你分在了一个班。']);
+  }
+  const no = '一二三四五六七八九'[dn('mid', 9)];
+  return seedSay('mid.c', ['小学毕业，上了初中。', `小学毕业，按片区分到了${S.home.city}${no}中。`, `小学毕业，上了${S.home.city}第${no}中学。`])
+    + seedSay('mid.c2', ['', '毕业那天，同学们在校服上互相签名，你那件被签满了，后来一直没洗。', '初中离家远了，你开始自己坐公交上学。', '书包换成了更大的双肩包，里面的书一下子多了一倍。', '分班考试那天下着雨，你的鞋湿了一上午。', '毕业照上，你站在最后一排，只露出半个脑袋。']);
+}
+
 // ===== 学校的日历（见 calendar.ts）=====
 // 9 月：上幼儿园、上小学、小学毕业升初中；6 月：中考、高考；6–7 月：职高、大学毕业
 function schoolMonth(m: number) {
@@ -134,21 +182,20 @@ function schoolMonth(m: number) {
     if (cy === entryYear() - 3 && !S.school) {
       S.flags.kg = chance(rural ? 0.85 : 0.96) ? 1 : 0;
       if (S.flags.kg) {
-        log(rural ? '上了镇上的幼儿园，每天坐校车来回。' : '上幼儿园了。', 'ev', null, 'kinder');
+        log(kgLine(rural), 'ev', null, 'kinder');
         // 「幼儿园第一天」紧跟着入园出现（原来按年龄窗口随机排，会排在入园之前，没上幼儿园的人也会遇到）；只有这一局抽到了这道题的（content/kid.ts）
         if (S.done.dec_kidKg == null && !queued('dec', 'kidKg') && inDeck('kidKg')) enqueue({ at: posIn(m, 0.1 + rnd() * 0.3), type: 'dec', id: 'kidKg' });
       } else log(`没有上幼儿园，每天跟着${carer()}在家附近转。`, 'ev');
     }
     if (!S.school && S.edu === 0 && S.age <= 8 && cy >= entryYear()) {
       S.school = '小学'; S.schoolEnd = cy + 6;
-      major(rural ? (plainHome() ? '背上新书包，沿着田埂走半个小时，去村里的小学。' : '背上新书包，走半个小时的山路去村里的小学。') : '上小学了。开学第一天，门口挤满了拍照的家长。', 'ev', 'primary');
+      major(primaryLine(rural), 'ev', 'primary');
     } else if (S.school === '小学' && cy >= S.schoolEnd) {
       S.school = '初中'; S.schoolEnd = cy + 3; S.edu = 1;
       // 农村的初中：去县城的住校；说了留在镇上的每天骑车（content/kid.ts 的「县城的初中」）；没问过的多半住校（估计八成五）
       const town = S.flags.kid?.kidCounty === 'town';
       S.flags.board = rural && (countyMid() || !town && chance(0.85)) ? 1 : 0;
-      log(!rural ? '小学毕业，上了初中。' : countyMid() ? '小学毕业，去县城读初中，开始住校。每周回家一次。'
-        : S.flags.board ? '小学毕业，去镇上读初中，开始住校。每周回家一次，带一罐家里腌的咸菜。' : town ? '小学毕业，去镇上读初中。' : '小学毕业，去镇上读初中，每天骑车来回，路上二十分钟。', 'ev', null, 'middle');
+      log(middleLine(rural, town), 'ev', null, 'middle');
     }
   }
   if (cm === 1 && S.school === '小学' && cy === S.schoolEnd - 5) reportCard(); // 一年级上学期期末

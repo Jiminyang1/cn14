@@ -125,6 +125,8 @@ export function jobDoc(job: string) {
   addDoc('job', '劳动合同', [['甲方', employer(job, n)], ['岗位', J.n], ['工作地', placeName()], ['起始', `${calYear()}年`], ['期限', of('term' + n, ['三年', '三年', '五年', '无固定期限'])],
     ['月工资', `税前 ${(Math.round(wageRate() / 12 / 100) * 100).toLocaleString('en-US')} 元`]]);
 }
+/** 现在这份工作的单位名（劳动合同上的甲方，去掉「有限公司」）：时间线上写「跳槽到了某某科技」。蓝领的务工登记、公务员的录用通知上没有，是 '' */
+export const unitName = () => { const d = lastDoc('job'), u = d && d.v !== 'blue' ? (d.rows.find(r => r[0] === '甲方') || [])[1] || '' : ''; return u.replace(/有限公司$/, ''); };
 export function retireDoc() {
   const d = lastDoc(['job', 'civil']), unit = d ? (d.rows.find(r => r[0] === '甲方') || [])[1] : '';
   const y0 = S.indepAt != null ? S.birthYear + S.indepAt : null;

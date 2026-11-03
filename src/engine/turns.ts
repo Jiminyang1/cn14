@@ -2,7 +2,7 @@
 // 抉择本身（标题、选项）在 content/decisions.ts 的 layofflist / retireplan，这里是规则和之后每年、每月的后续。
 // 出处见 DATA.md「裁员」「退休以后」。
 import { S } from './state';
-import { log, nth } from './journal';
+import { log, nth, seedSay } from './journal';
 import { chance, clamp, gauss, pick, ri } from './rng';
 import { eff } from './stats';
 import { JOBS, hire, quitJob, raise } from './career';
@@ -58,7 +58,7 @@ const REHIRE: Record<string, string> = {
 };
 export function rehireText() {
   const j = lastJob();
-  return REHIRE[j] || pick(['在小区当保安，上一天休一天', '去超市理货，每天站六个小时', '在亲戚的店里帮忙看店', '去附近的工地看大门']);
+  return REHIRE[j] || pick(['在小区当保安，上一天休一天', '去超市理货，每天站六个小时', '在亲戚的店里帮忙看店', '去附近的工地看大门', `在${S.loc.city}的一个停车场收费，坐在岗亭里一坐一天`, '去学校门口当护学岗，早晚各站一个钟头', '在菜市场帮人看摊，下午收摊前帮着把剩菜理好']);
 }
 export function startRehire() {
   const j = lastJob(), k = j && JOBS[j] && !JOBS[j].blue && j !== 'shop' ? 0.45 : 0.3;          // 返聘一般拿原来工资的三到五成（估计）
@@ -73,7 +73,7 @@ export function turnsYear() {
   const a = S.age, F = S.flags;
   if (F.rehire) {
     if (a < F.rehire.until && S.st.hl > 30) eff({ hl: -0.5 });
-    else { const again = nth('rehireEnd') > 1; log(again ? `返聘的活又干到了头。${a >= F.rehire.until ? '这一回，你自己也说不干了。' : '身子骨顶不住，这回是真歇了。'}` : `不再上班了。${a >= F.rehire.until ? '单位那边说，年纪到了，该歇歇了。' : '身体吃不消，辞了。'}`); F.rehire = null; } // 返聘过两回的，第二回接着第一回写
+    else { const again = nth('rehireEnd') > 1; log(again ? `返聘的活又干到了头。${a >= F.rehire.until ? '这一回，你自己也说不干了。' : '身子骨顶不住，这回是真歇了。'}` : `不再上班了。${a >= F.rehire.until ? seedSay('rehireEnd', ['单位那边说，年纪到了，该歇歇了。', '返聘的合同到期了，单位没再续。你把工作服洗干净，叠好还了回去。', '干了这几年，那边换了新人。最后一天，年轻人叫你「老师傅」，送你到了门口。']) : '身体吃不消，辞了。'}`); F.rehire = null; } // 返聘过两回的，第二回接着第一回写
   }
   if (F.snowbird) {
     if (a < F.snowbird && S.st.hl > 35 && S.money > 0) eff({ h: 1, hl: 0.5 });

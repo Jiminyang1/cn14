@@ -59,7 +59,7 @@ const DAY_PAT: [string, number][] = [
   ['录下来又删掉了', 0.35], ['只挑蛋黄的吃', 0.3], ['兔子灯', 0.35], ['猜中了一个灯谜', 0.3], ['《我的暑假》', 0.3], ['包书皮', 0.35],
 ];
 // 按条目（daily.ts、flavor.ts 的条目名）：整条都普遍一些、或者都更具体的。没列的按 P_DAY
-const DAY_ITEM: Record<string, number> = {};
+const DAY_ITEM: Record<string, number> = { spring: 0.34, birthday: 0.34, qingming: 0.3, childrenDay: 0.3, lantern: 0.3, winterBreak: 0.3, dragon: 0.3, summer: 0.3, kaixue: 0.3, midautumn: 0.3, national: 0.3, double11: 0.3, winter: 0.3 };
 /** 日常的一句：key 是「条目.第几句」（daily.ts 的 say），t 是这一句的字 */
 export const dayHand = (key: string, t: string) => {
   let p: number | undefined;

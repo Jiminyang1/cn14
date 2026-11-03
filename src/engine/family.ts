@@ -1,11 +1,11 @@
 // 家人：兄弟姐妹、自己的孩子（怀孕、出生、长大），以及家人的变化（生日那个月长一岁、配偶的工作和养老金；每个月判定去世、父母病倒）。
-import { kidDoc, markDoc } from './docs';
+import { hospital, kidDoc, markDoc } from './docs';
 import type { Kid, Partner, Sex, Sibling } from './types';
 
-import { JOBS, PEN_MIN_YEARS, PEN_YEARS, RESID_PENSION, RESID_PENSION_JOBS, retireAgeOf } from './career';
+import { JOBS, PEN_MIN_YEARS, PEN_YEARS, RESID_PENSION, RESID_PENSION_JOBS, isWorking, retireAgeOf } from './career';
 import { PBY } from './data';
 import { S } from './state';
-import { log, major } from './journal';
+import { log, major, seedSay } from './journal';
 import { chance, clamp, gauss, pick, wpick } from './rng';
 import { MONTHS, calMonth, calYear, perMonth } from './monthly';
 import { nowM } from './calendar';
@@ -136,14 +136,41 @@ export function partnerPension(pt: Partner) {
   const r = pt.inc / (pv.incU || pv.inc);
   return penE * clamp(r / 2.5, 0.6, 1.8) * clamp(y / PEN_YEARS, 0.45, 1.25) * (JOBS[pt.jk] && JOBS[pt.jk].stable ? 1.2 : 1);
 }
+// 父母去世那一句：原来只有「享年几岁」和三种亲疏的尾巴，七成的局里一字不差。现在加上 Ta 这一辈子是怎么过的（干的哪一行、病了多久），
+// 你在不在身边也多几种说法（seedSay，按种子挑，不耗随机数）。后面紧跟着丧事（content/echoes.ts 的 funerals），赶回去的路上那一句在那边写
+const parW = () => S.fam.mom.alive && S.fam.dad.alive ? '爸妈' : S.fam.mom.alive ? '妈妈' : S.fam.dad.alive ? '爸爸' : null;
+function parDeathLine(p, male: boolean, c: number, grown: boolean) {
+  const w = male ? '爸爸' : '妈妈', ta = male ? '他' : '她', k = male ? 'pdD' : 'pdM', jk = p.jk, rur = S.home.kind === 'rural';
+  const near = S.flags.parWithMe || c >= 75;
+  const life = S.age < 12 ? '' : seedSay(k + '.life', ['',
+    [jk === 'farmer', `${ta}种了一辈子地，走之前那年，还在念叨屋后那块地该翻了。`],
+    [jk === 'migrant', `${ta}年轻时在外面打了大半辈子工，老了才回到家里，清闲日子没过上几年。`],
+    [jk === 'build', `${ta}在工地上干了大半辈子，一双手到最后都伸不直。`],
+    [jk === 'teacher', `${ta}教了一辈子书。床头的抽屉里，还收着几十年来学生寄来的贺卡。`],
+    [jk === 'doctor' || jk === 'nurse', `${ta}在医院干了一辈子，见惯了生老病死。轮到自己，倒是一直让你们别担心。`],
+    [jk === 'factory' || jk === 'skilled', `${ta}在厂里干了几十年。退休时厂里发的那个搪瓷缸子，一直摆在${ta}的床头。`],
+    [jk === 'civil', `${ta}在单位里规规矩矩干了一辈子，退休以后，每天晚上还是准时看新闻。`],
+    [jk === 'shop', `${ta}守了半辈子的小店，到老了算账还比计算器快。`],
+    [jk === 'driver', `${ta}开了一辈子车，到老了，哪条路怎么走还记得清清楚楚。`],
+    [jk === 'home' && !male, `${ta}操持了一辈子的家。走的时候，冰箱里还冻着${ta}包的饺子。`],
+    [jk === 'home' && male, `${ta}这辈子没出过远门，守着家，守着你们。`],
+    [!!p.ill, `病了这几年，${ta}瘦了一大圈，最后那些天，已经不太认得人了。`],
+    [!p.ill && !near, `${ta}走得很突然，前一个星期还在电话里问你吃得好不好。`],
+    [rur && p.age >= 75, `${ta}是在老屋里走的，睡在那张睡了几十年的床上。`]]);
+  const tail = S.age < 18 ? seedSay(k + '.kid', ['你还没有长大。', [!!S.school, '那天你是被老师从教室里叫出去的，书包还放在课桌上。'], '那几天，大人们说话的时候都避着你。'])
+    : !grown ? ''
+    : near ? seedSay(k + '.near', ['最后那段日子，你一直在身边。', '最后那段日子，你请了长假，每天守在床边。', `走的那天晚上，你就在床边，握着${ta}的手。`, '最后那几天，你在病床边的陪护椅上睡了一个星期。'])
+    : c < 35 ? seedSay(k + '.far', ['你赶回去的时候，已经来不及了。上一次回家，是好几年前。', `接到电话的时候，你在${S.loc.city}。赶到家，${ta}已经走了。上一次见面，还是好几年前的春节。`, `你最后一次跟${ta}说话，是在电话里。${ta}问你什么时候回来，你说忙完这阵。`])
+    : '';
+  return `${w}去世了，享年${p.age}岁。${life}${tail}`;
+}
 function parentMonth(p, male: boolean) {
   const T = kinLT('par', male ? 'M' : 'F'), x = p.age + 1;
   if (chance(p.ill ? perMonth(Math.min(1, T.q[Math.min(119, x)] * 2)) : qMonth(T, x))) {
     p.alive = false; p.diedAt = S.age; p.diedM = nowM();
     // 亲疏（actions.ts）：常回家的，最后那段日子你在身边；很少回去的，赶到时已经来不及了
     const c = S.close?.par ?? 70, grown = S.age >= 18 && S.indep;
-    const tail = S.age < 18 ? '你还没有长大。' : !grown ? '' : S.flags.parWithMe || c >= 75 ? '最后那段日子，你一直在身边。' : c < 35 ? '你赶回去的时候，已经来不及了。上一次回家，是好几年前。' : '';
-    major(`${male ? '爸爸' : '妈妈'}去世了，享年${p.age}岁。${tail}`, 'loss');
+    major(parDeathLine(p, male, c, grown), 'loss');
     eff({ h: S.age < 18 ? -14 : grown && c < 35 ? -13 : -9, so: -3 });
     // 紧接着办丧事（content/echoes.ts 的 funerals，这个月家人的结算完了就写）。apart：父母离婚后不跟着生活、也不亲的那一位；
     // wm：一直跟着你住（这两样都要在 parentGone 改「跟着谁」、清掉 parWithMe 之前记）
@@ -164,6 +191,13 @@ function parentGone(who: 'dad' | 'mom') {
   if (F.parDiv && F.parDivWith === who) F.parDivWith = other; // 父母离婚后跟着的那一位走了：跟另一位
   if (!f.mom.alive && !f.dad.alive) F.parWithMe = undefined;
 }
+// 配偶去世：一起走过了几年之外，按怎么认识的、走的时候身边有谁挑一句（seedSay）
+function ptDeathLine(pt: Partner) {
+  const y = S.age - pt.marriedAt, ta = pt.sex === 'M' ? '他' : '她', kids = S.fam.kids.some(k => k.alive && k.age >= 18);
+  return `${pt.name}去世了，享年${pt.age}岁。` + seedSay('ptDie', [`你们一起走过了${y}年。`, `你们一起走过了${y}年。走的前一天，${ta}还在念叨阳台上的花该浇水了。`, `${ta}是在医院走的，你一直握着${ta}的手。你们一起走过了${y}年。`,
+    [kids, `孩子们都赶回来了。你们一起走过了${y}年，最后那几天，${ta}一直在问你吃饭了没有。`], [pt.how === 'school', `你们是上学时认识的，后来一起走过了${y}年。你到现在还记得${ta}那时候的样子。`],
+    [pt.how === 'work', `你们是在单位认识的，那时候${ta}的座位在你斜对面。后来一起走过了${y}年。`], [pt.how === 'blind', `当年是相亲认识的，头一回见面，你们俩都没怎么说话。后来一起走过了${y}年。`]]);
+}
 function familyDeaths() {
   const f = S.fam;
   if (f.mom.alive) parentMonth(f.mom, false);
@@ -171,7 +205,7 @@ function familyDeaths() {
   const pt = f.partner;
   if (pt && pt.alive && f.married && chance(qMonth(kinLT('pt', pt.sex), pt.age + 1))) {
     // 丧偶：不再算已婚，以后还可以再认识人（f.partner 留着，界面显示「丧偶」，再婚时被替换）
-    pt.alive = false; f.married = false; S.flags.widowed = S.age; markDoc('marry', `${calYear()}.${calMonth()} 丧偶`, 'gray', true); const le = loveOf(pt); if (le) le.died = S.age; major(`${pt.name}去世了，享年${pt.age}岁。你们一起走过了${S.age - pt.marriedAt}年。`, 'loss'); eff({ h: -15, so: -6 }); (S.flags.funeral ||= []).push({ who: 'pt', m: nowM(), c: 100 });
+    pt.alive = false; f.married = false; S.flags.widowed = S.age; markDoc('marry', `${calYear()}.${calMonth()} 丧偶`, 'gray', true); const le = loveOf(pt); if (le) le.died = S.age; major(ptDeathLine(pt), 'loss'); eff({ h: -15, so: -6 }); (S.flags.funeral ||= []).push({ who: 'pt', m: nowM(), c: 100 });
     if (S.sex === 'M' && S.flags.preg) S.flags.preg = null; // 怀着孩子的是她
   }
   for (const s of f.sibs) if (s.alive) sibMonth(s);
@@ -298,6 +332,20 @@ export function sibYearStart() {
 // 高考在入学后第 12 年的 6 月，也就是 6 月时出生满 214–225 个月
 const KID_SCHOOL_MO: [number, number] = [73, 84], KID_GAOKAO_MO: [number, number] = [214, 225];
 const inR = (x: number, r: [number, number]) => x >= r[0] && x <= r[1];
+// 老大上小学、高考：原来「某上小学了。」八成的局里都有。按你小时候是谁送去上学的、你在哪、干什么挑一句接在后面（seedSay）
+function kidSchoolLine(k: Kid) {
+  const t = k.sex === 'M' ? '他' : '她', pt = S.fam.married && S.fam.partner?.alive && S.fam.partner.city === S.loc.city ? S.fam.partner.name : '';
+  return `${k.name}上小学了。` + seedSay('kpri' + k.name, ['', '开学那天，你请了半天假，在校门口一直站到最后一个家长都走了。', `开学第一天，${k.name}进了校门就没回头。你站在门口，倒是有点失落。`,
+    `开学前一天晚上，你在${t}的每一支铅笔上都贴了名字。`, [!!pt, `你和${pt}一起送去的，在校门口给${t}拍了一张照片。`],
+    [S.flags.lb === 'both', `开学那天，是你自己送${t}去的。你小时候上学，是${S.flags.carer || '奶奶'}送的。`], [S.loc.kind === 'rural', `学校在镇上。每天早上你骑电动车送，${t}坐在后座上，搂着你的腰。`],
+    [isWorking() && S.loc.kind !== 'rural', '开学那天你请了假。家长群比工作群还热闹，一上午响个不停。']]);
+}
+function kidGkTail(k: Kid, t: string) {
+  const ta = k.sex === 'M' ? '他' : '她';
+  return t.includes('本科') ? seedSay('kgk' + k.name, ['', '查分那天，你比孩子还紧张，网页刷新了好几遍。', '填志愿那几天，一家人对着厚厚一本志愿书研究到半夜。', [S.edu <= 3, `你自己没读过大学。${k.name}的分数出来，你看了半天，才弄明白这个分算高还是低。`], [S.edu >= 6, '你想起自己高考的那一年，也是这样的六月。']])
+    : t.includes('大专') ? seedSay('kgk' + k.name, ['', `分数不算高。${ta}说先读着，以后再想办法专升本。`, '你说大专也挺好，学门手艺。说完，你一个人在阳台上站了一会儿。'])
+    : seedSay('kgk' + k.name, ['', `${ta}说不想再读书了，要出去挣钱。你劝了几回，没劝住。`]);
+}
 function kidsMonth(m: number) {
   const cm = calMonth(m), now = nowM();
   for (const k of S.fam.kids) {
@@ -307,13 +355,13 @@ function kidsMonth(m: number) {
     // 老二、老三上学、高考：接着老大写（「也」「轮到」），不是同一句话换个名字
     const big = S.fam.kids.find(x => x !== k && x.alive && !x.ex && !x.away && x.bornM < k.bornM && x.age >= 7);
     // 送回老家的孩子上小学，content/kids.ts 在这个月开始时写（是老人送去的，不是你一手牵一个）
-    if (cm === 9 && inR(mo, KID_SCHOOL_MO) && !k.away) log(!big ? `${k.name}上小学了。` : big.age <= 12 ? `${k.name}也上小学了，和${big.name}在同一所学校。早上你一手牵一个送去。` : `${k.name}也上小学了。${big.name}当年的书包，${k.sex === 'M' ? '他' : '她'}嫌旧，不肯背。`, 'ev');
+    if (cm === 9 && inR(mo, KID_SCHOOL_MO) && !k.away) log(!big ? kidSchoolLine(k) : big.age <= 12 ? `${k.name}也上小学了，和${big.name}在同一所学校。早上你一手牵一个送去。` : `${k.name}也上小学了。${big.name}当年的书包，${k.sex === 'M' ? '他' : '她'}嫌旧，不肯背。`, 'ev');
     if (cm === 6 && inR(mo, KID_GAOKAO_MO)) {
       // edge：小时候在不在身边、上初中那一问（content/kids.ts）留下的一点倾斜
       const e = k.edge || 0;
       const t = wpick([['考上了一所不错的本科', Math.max(0.05, 0.25 + S.q * 0.06 + (S.edu >= 6 ? 0.2 : 0) + e)], ['考上了大专', 0.5], ['没有继续读书，出去工作了', Math.max(0.02, 0.25 - S.q * 0.03 - e / 2)]]);
       const was = S.fam.kids.find(x => x !== k && x.path && x.bornM < k.bornM);
-      k.path = t; log(was ? `轮到${k.name}高考了，${t}${was.path === t ? `，和${was.name}当年一样` : ''}。` : `${k.name}参加了高考，${t}。`, 'ev');
+      k.path = t; log(was ? `轮到${k.name}高考了，${t}${was.path === t ? `，和${was.name}当年一样` : ''}。` : `${k.name}参加了高考，${t}。` + kidGkTail(k, t), 'ev');
     }
   }
 }
@@ -347,7 +395,19 @@ export function conceive() {
   S.flags.preg = { due: S.age * MONTHS + S.month + PREG_MONTHS, pa: p.name, sur: p.sur };
   // 第二胎起写「又」，说是老几
   const n = S.fam.kids.length, who = S.sex === 'F' ? '你' : p.name;
-  return { t: n === 0 ? `${who}怀孕了。` : `${who}又怀孕了，这一胎是老${['', '大', '二', '三', '四', '五', '六'][n + 1] || n + 1}。`, k: 'good' as const };
+  // 第一胎按种子换几种说法（原来就是一句「怀孕了」）；第二胎起让大的那个也出场
+  const pw = parW(), o = S.fam.kids.filter(x => x.alive && !x.ex && x.age >= 3).pop(), belly = S.sex === 'F' ? '你' : p.name;
+  return { t: n === 0 ? `${who}怀孕了。` + seedSay('preg0', ['', '验孕棒上的两道杠，你们对着看了好几遍。', 'B超单上那一小团影子，你们拍了照，没事就翻出来看。', [S.sex === 'F', '头三个月吐得厉害，闻到油烟就想跑。'],
+      [S.sex === 'M', '你把家里的烟灰缸收了起来，又把楼道里堆的杂物清了一遍。'], [!!pw, `打电话告诉${pw}，电话那头高兴得说话都结巴了。`]])
+    : `${who}又怀孕了，这一胎是老${['', '大', '二', '三', '四', '五', '六'][n + 1] || n + 1}。` + (o ? seedSay('preg' + n, ['', `${o.name}趴在${belly}的肚子上听了半天，说里面有人在敲门。`]) : ''), k: 'good' as const };
+}
+// 孩子出生那一句：几斤几两、在哪家医院、那天的样子（seedSay，按种子挑；原来只有「某出生了，是个男孩」）
+const NO_SNOW = new Set(['GD', 'GX', 'HI', 'FJ', 'YN']);
+function bornScene(kid: Kid, mate: boolean) {
+  const wt = seedSay('bw' + kid.name, ['五斤八两', '六斤二两', '六斤半', '六斤九两', '七斤整', '七斤二两', '七斤四两', '七斤八两', '八斤一两']), cm = calMonth(), pw = parW();
+  return wt + '。' + seedSay('bb' + kid.name, ['', `在${hospital('birth')}。`, [S.sex === 'M' && mate, '你在产房外面等了一整夜。护士抱出来的时候，你不敢伸手接。'], [S.sex === 'F', '生的时候疼了一整夜。护士把孩子放在你胸口，你哭了，孩子也哭了。'],
+    [!!pw, `${pw}第二天一早就赶到了医院，抱着就不肯撒手。`], [(cm === 12 || cm <= 2) && !NO_SNOW.has(S.loc.p), '那天下着雪，病房的窗户上结了一层雾。'], [cm >= 6 && cm <= 8, '那天热得厉害，孩子的哭声比谁都响。'],
+    [S.sex === 'M' && mate, '你给家族群发了一张照片，小脸皱巴巴的，像个小老头。消息一下子刷了几十条。']]);
 }
 // 出生：高兴，也花钱（生产、坐月子；数字沿用原来「要孩子」抉择里的）
 function babyBorn(pg: { pa: string; sur: string }) {
@@ -361,5 +421,5 @@ function babyBorn(pg: { pa: string; sur: string }) {
   // 老二起：上面的孩子当上了哥哥姐姐
   const olders = S.fam.kids.filter(x => x !== kid && x.alive && !x.ex), o = olders[olders.length - 1];
   const sib = olders.length === 1 ? `${o.name}当上了${o.sex === 'M' ? '哥哥' : '姐姐'}。` : olders.length >= 2 ? `家里现在有${olders.length + 1}个孩子了。` : '';
-  major(`${kid.name}出生了，是个${kid.sex === 'M' ? '男孩' : '女孩'}。${tail}${sib}`, 'good');
+  major(`${kid.name}出生了，是个${kid.sex === 'M' ? '男孩' : '女孩'}，${bornScene(kid, same && pt.alive)}${tail}${sib}`, 'good');
 }
