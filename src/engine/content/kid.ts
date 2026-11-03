@@ -372,7 +372,8 @@ export const KID_DEC = {
         return `定下来去县城读初中。${ctx.w}${homeRural() ? '把家里的猪卖了一头' : '找亲戚借了一笔'}，凑齐了第一年的钱。${sib ? `${sib.rel}什么都没说。` : ''}`;
       }
       eff({ h: 1 }); shape({ a: 0.05 });
-      return sib ? `你留在镇上读初中，每天骑二十分钟车。家里的钱，留给了${sib.rel}。` : '你留在镇上读初中，每天骑二十分钟车。县城那份招生简章，被你折起来夹在了课本里。';
+      // 留在镇上、留在老家、留在城里：维持现状，是岔路口但不是人生大事（small）
+      return { t: sib ? `你留在镇上读初中，每天骑二十分钟车。家里的钱，留给了${sib.rel}。` : '你留在镇上读初中，每天骑二十分钟车。县城那份招生简章，被你折起来夹在了课本里。', small: 1 };
     },
   },
   kidSib: {
@@ -482,7 +483,7 @@ export const KID_DEC = {
         return `八月底，你跟着${homeWord()}去了${ctx.L.city}。出租屋在城中村，楼和楼挨得很近，白天也要开灯。${ctx.g}送你们到车站，在站台上站了很久。`;
       }
       eff({ so: 1 }); shape({ a: 0.08, n: 0.05 });
-      return `你留在了老家。开学那天，是${ctx.g}送你去的学校。${homeWord()}在电话里说，等你大一点再说。`;
+      return { t: `你留在了老家。开学那天，是${ctx.g}送你去的学校。${homeWord()}在电话里说，等你大一点再说。`, small: 1 };
     },
   },
   kidMigBack: {
@@ -505,7 +506,7 @@ export const KID_DEC = {
         return `九月，你回到了${placeName(S.home)}，跟着${ctx.g}过。老家的同学听你说话，笑你「一股城里腔」。${homeWord()}留在了${ctx.city}。`;
       }
       eff({ money: -ctx.fee * 3, h: 1 });
-      return `你留在${ctx.city}，读了一所民办初中。班上一半的同学和你一样，户口都不在这里。`;
+      return { t: `你留在${ctx.city}，读了一所民办初中。班上一半的同学和你一样，户口都不在这里。`, small: 1 };
     },
   },
   kidFight: {

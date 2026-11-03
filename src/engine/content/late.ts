@@ -194,9 +194,10 @@ export const LATE_DEC = {
         return `${kd.name}把${g.nick}送了回来。${t}走的那天，${g.nick}睡着了，没哭。家里又有了小孩的哭声，${kd.name}每个月往家里打钱，过年回来一次。`
           + (S.flags.lb ? `你小时候，也是${S.flags.carer || '家里的老人'}这样把你带大的。` : '');
       }
-      if (k === 'pay') { eff({ money: -c.fee }); tie(kd, 2); return `你给${kd.name}转了${wan(c.fee)}，让${t}请个保姆。${t}在电话里说了声「谢谢${me()}」，客客气气的。`; }
+      // 出钱请保姆、不去：你的日子照旧，是岔路口但不是人生大事（small）；去带、把孩子送回来带才是
+      if (k === 'pay') { eff({ money: -c.fee }); tie(kd, 2); return { t: `你给${kd.name}转了${wan(c.fee)}，让${t}请个保姆。${t}在电话里说了声「谢谢${me()}」，客客气气的。`, small: 1 }; }
       tie(kd, -6); eff({ h: 1 });
-      return `你跟${kd.name}说，带了${t}这么多年，想歇歇了。电话那头安静了一会儿，${t}说：「那我问问${kd.sex === 'M' ? '她' : '他'}妈。」`;
+      return { t: `你跟${kd.name}说，带了${t}这么多年，想歇歇了。电话那头安静了一会儿，${t}说：「那我问问${kd.sex === 'M' ? '她' : '他'}妈。」`, small: 1 };
     },
   },
 
@@ -237,9 +238,10 @@ export const LATE_DEC = {
         G.look = nowM() + ri(4, 14); eff({ so: 2, h: 1 });
         return `${kd ? `你跟${kd.name}说想再找个伴，${ta(kd.sex)}半天没说话。` : ''}你报了老年大学的${pick(['合唱团', '书法班', '交谊舞班', '摄影班'])}，每周去两次。`;
       }
-      if (c.there) { G.alone.k = 'kid'; S.flags.oldLive = 'kid'; S.done.dec_oldcare ??= S.age; eff({ so: 1 }); return `${kd ? kd.name : '孩子'}说：「${me()}，你就安心住着。」你把${p.name}的照片摆在了次卧的床头。`; }
+      // 接着住在孩子家、守着这个家：维持现状，是岔路口但不是人生大事（small，大事是老伴走了那一天）
+      if (c.there) { G.alone.k = 'kid'; S.flags.oldLive = 'kid'; S.done.dec_oldcare ??= S.age; eff({ so: 1 }); return { t: `${kd ? kd.name : '孩子'}说：「${me()}，你就安心住着。」你把${p.name}的照片摆在了次卧的床头。`, small: 1 }; }
       eff({ so: -2 });
-      return `${p.name}的东西，你一样一样收进了柜子里，只留下${p.sex === 'M' ? '他的茶杯' : '她的老花镜'}，还放在原来的地方。`;
+      return { t: `${p.name}的东西，你一样一样收进了柜子里，只留下${p.sex === 'M' ? '他的茶杯' : '她的老花镜'}，还放在原来的地方。`, small: 1 };
     },
   },
 
@@ -285,7 +287,7 @@ export const LATE_DEC = {
         if (k === 'kid') { if (kd) tie(kd, 4); const p = ptNow(); if (p) p.love = clamp((p.love ?? 60) - 8, 0, 100); return `立了遗嘱，房子留给${c.kid}。${c.pt}看了一眼，说：「应该的。」那天晚上${ta(p ? p.sex : 'F')}一直没睡着。`; }
         if (k === 'pt') { if (kd) tie(kd, -10); return `立了遗嘱，房子留给${c.pt}。${c.kid}知道以后，在电话里说了一句「我知道了」，就挂了。`; }
         if (k === 'live') { if (kd) tie(kd, 2); return `去公证处立了遗嘱：房子归${c.kid}，${c.pt}可以一直住到老，又去登记了居住权。从公证处出来，三个人一起吃了顿饭。`; }
-        G.will.to = undefined; return '遗嘱的事想了几个晚上，还是没立。「到时候再说吧。」';
+        G.will.to = undefined; return { t: '遗嘱的事想了几个晚上，还是没立。「到时候再说吧。」', small: 1 }; // 没立：你走以后才见分晓（willAfter），不是这时候的大事
       }
       if (k === 'son' || k === 'carer') {
         // 没拿到房子的那一位：留给儿子时是女儿
@@ -298,7 +300,7 @@ export const LATE_DEC = {
       }
       G.will = { k, at: S.age };
       if (k === 'equal') { for (const x of ks) tie(x, 1); return `立了遗嘱：房子以后卖了，${NUM[c.n] || c.n}个孩子平分。你把遗嘱复印了${NUM[c.n] || c.n}份，一人一份。`; }
-      return '遗嘱的事想了几个晚上，还是没立。「都是一家人，到时候让他们自己商量。」';
+      return { t: '遗嘱的事想了几个晚上，还是没立。「都是一家人，到时候让他们自己商量。」', small: 1 };
     },
   },
 
@@ -319,7 +321,8 @@ export const LATE_DEC = {
     },
     apply: (k, c) => {
       const G = late(), o: Trip[] = c.o, t = o.find(x => x.k === k), pl = pal(), p = ptNow();
-      if (k === 'stay') { G.trip = { k, at: S.age, place: o[0].place, pal: o[0].k === 'pal' ? pl?.name : undefined, of: o[0].k }; return '想了想，哪儿也没去。「明年吧，明年天暖和了再说。」'; }
+      // 哪儿也没去：岔路口（结局里列出没去的那几个地方），但什么都没发生，不是人生大事（small）
+      if (k === 'stay') { G.trip = { k, at: S.age, place: o[0].place, pal: o[0].k === 'pal' ? pl?.name : undefined, of: o[0].k }; return { t: '想了想，哪儿也没去。「明年吧，明年天暖和了再说。」', small: 1 }; }
       G.trip = { k, at: S.age, place: t.place, pal: k === 'pal' ? pl?.name : undefined };
       eff({ money: -c.x, hl: -2, h: 5 });
       const we = p ? `你和${p.name}` : '你';
@@ -365,7 +368,7 @@ export const LATE_DEC = {
       if (k === 'kin' && c.kin) { const w: Mate = c.kin; G.guard.who = w; eff({ h: 2 }); return `去公证处签了意定监护，监护人一栏写的是${w.name}。${ta(w.sex)}在电话里说：「${w.call}，你放心。」`; }
       if (k === 'pal' && c.fr) { G.guard.who = c.fr; eff({ h: 3, so: 2 }); return `你和${c.fr.name}说好了：谁先签不了字，另一个就去签。两个人去公证处一人签了一份，出来在门口的小馆子吃了碗面，谁都没提那张纸上写的是什么。`; }
       if (k === 'org') { eff({ h: 1 }); return `去公证处签了意定监护，托给了${S.flags.oldLive === 'home' ? '养老院' : '社区'}。工作人员把条款一条一条念给你听：住院谁签字、存折放在哪儿、后事怎么办。你一条一条点头。`; }
-      return '你把出院小结塞进抽屉里。「到时候再说吧。」';
+      return { t: '你把出院小结塞进抽屉里。「到时候再说吧。」', minor: 1 }; // 没定下：维持现状，不算岔路口，也不是大事
     },
   },
 
@@ -389,7 +392,7 @@ export const LATE_DEC = {
       const away = awayFromHome();
       if (k === 'par') return `以后${away ? `回${S.home.city}，` : ''}${r ? '葬在后山，挨着爸妈' : '葬在爸妈旁边'}。${kd && away ? `${kd.name}说：「那以后清明，我们就回${S.home.city}。」` : ''}`;
       if (k === 'green') { if (kd) tie(kd, -1); return `以后不立碑，骨灰埋在${pick(['公墓的一棵树底下', '一片松树林里'])}。${kd ? `${kd.name}不太同意，你说：「你们忙，别为了我每年跑一趟。」` : '你说，一辈子麻烦别人够多了。'}`; }
-      return '你摆摆手：「还早呢，不说这个。」';
+      return { t: '你摆摆手：「还早呢，不说这个。」', minor: 1 }; // 没定下：维持现状，不算岔路口，也不是大事
     },
   },
 };

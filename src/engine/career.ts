@@ -168,9 +168,13 @@ export function retire() {
   // 退休时公积金销户提取，余额转进存款（《住房公积金管理条例》第24条：离休、退休的可以提取）。时间线上写在退休那一条后面
   const hpfOut = S.hpf > 0 ? S.hpf : 0;
   if (hpfOut) { S.money += hpfOut; S.hpf = 0; noteMoney('退休提取公积金', hpfOut); }
-  // 几十年攒下的公积金一次提出来，常常是一大笔：记成人生大事
-  const hpfLog = () => { if (hpfOut >= 100) (hpfOut >= 1e5 ? major : log)(`办了公积金销户提取，这些年攒在账户里的${wan(hpfOut)}转进了存款。`, 'good'); };
-  if (S.house && S.house.city !== S.loc.city) {
+  // 几十年攒下的公积金一次提出来，常常是一大笔，但它是退休的一个手续，不是人生大事（大事是退休本身）：写一条，不突出
+  // 配偶也缴公积金的，家里的公积金记在一个账户里（housing.ts 的 hpfMonth）：提出来的是两个人这些年缴的，写清楚（不然一个县城公务员退休提出两三百万，看着离谱）
+  const pt = S.fam.married && S.fam.partner?.alive && S.fam.partner.hpf ? S.fam.partner : null;
+  const hpfLog = () => { if (hpfOut >= 100) log(`办了公积金销户提取，${pt ? `你和${pt.name}` : ''}这些年攒在账户里的${wan(hpfOut)}转进了存款。`, 'good'); };
+  // 房子在外地：退休了不用再待在上班的城市，搬回自己的房子。人本来就在老家的不搬（老家县城的房子除外）：
+  // 原来照样搬去外地那套房子，同一年「退休以后」又给「回老家养老」，回到刚离开的那座城。外地的房子还在名下，手头紧了可以搬过去
+  if (S.house && S.house.city !== S.loc.city && (awayFromHome() || S.house.city === homeCounty())) {
     // 房子在老家县城、人在老家的：本来就在老家，是从村里搬进县城（原来写成「不用再待在玉林，搬回了广西老家的县城」）
     const county = S.house.city === homeCounty() && !awayFromHome(), was = S.jobs[S.jobs.length - 1].city;
     moveTo(cityLoc(S.house.p, S.house.city));

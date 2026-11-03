@@ -22,7 +22,7 @@ import { nowM } from './calendar';
 import { carUpkeepY } from './actions';
 import { familySize, floorCost, incUnits, LIVE_MID, liveX, livingCost, POOR_LONG, poorStep, styleOf, tierOf } from './budget';
 import { invBal } from './plans/invest';
-import { dibaoMonth, frugalEnd, frugalK, kidAdvMonth, kidSupportY, tightMonth } from './tight';
+import { dibaoMonth, freshAidMonth, frugalEnd, frugalK, kidAdvMonth, kidSupportY, tightMonth } from './tight';
 
 declare module './types' {
   interface Life {
@@ -63,7 +63,7 @@ function tierLine(t: number, up: boolean) {
 // · 上学时借的助学贷款（household.ts 的 stuDebt，只有学费的缺口）转到你名下；家里别的欠款留在父母账上
 export function goIndep() {
   if (S.indep !== false) return;
-  S.indep = true; S.indepAt = S.age;
+  S.indep = true; S.indepAt = S.age; S.indepM = nowM();
   const f = S.fam;
   if (!f.mom.alive && !f.dad.alive && S.famMoney > 0) {
     const x = S.famMoney; changeMoney(x); S.famMoney = 0; noteMoney('父母留下的钱', x);
@@ -194,6 +194,7 @@ export function moneyMonth(m: number) {
   const saved = S.money + invBal();
   if (saved > S.stats.maxMoney) S.stats.maxMoney = saved;
   tightMonth(S.statement.shortfall, previous?.debt ?? 0);
+  freshAidMonth(P, H.cons); // 刚出校门手头紧：家里接济，不弹窗
   frugalEnd();
 }
 /** 你的小家算几个人（budget.ts 的 familySize）：你、配偶、还在上学年纪、跟着你的孩子。

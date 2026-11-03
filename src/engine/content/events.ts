@@ -287,7 +287,12 @@ export const EVENTS = [
 
   // ---------- 工作与生活 ----------
   // 第一次自己租房：开始上班、在外面没地方住的头几个月（状态事件，原来随机排，会排在「又到了续租的时候」好几年以后）。住厂里、工地宿舍的不算；结了婚的不是「自己」租，也不和陌生人合租
-  { id: 'firstRent', a: [16, 40], once: 1, pm: () => 0.4, c: () => (isWorking() || S.job === 'seeking') && S.indep && !S.fam.married && !rural() && !S.house && !inDorm() && !S.flags.parWithMe && (awayFromHome() || !anyParent() || S.famHouse?.type === 'rent'), run: () => { eff({ h: -1 }); return `第一次自己租房。${S.loc.kind === 'big' ? '城中村的单间，窗户对着隔壁楼的墙。' : '老小区的一间次卧，和陌生人合租。'}`; } },
+  { id: 'firstRent', a: [16, 40], once: 1, pm: () => 0.4, c: () => (isWorking() || S.job === 'seeking') && S.indep && !S.fam.married && !rural() && !S.house && !inDorm() && !S.flags.parWithMe && (awayFromHome() || !anyParent() || S.famHouse?.type === 'rent'), run: () => {
+    // 手上有钱的（继承了遗产、攒下了一大笔）不住城中村、不和陌生人合租；三十岁以后才头一回租房的，多半是爸妈走了、老房子没了
+    const rich = S.money > placeInc() * 3, late = S.age >= 30 && !anyParent();
+    eff({ h: -1 });
+    return `${late ? '爸妈都走了，' : ''}第一次自己租房。${rich ? (S.loc.kind === 'big' ? '挑了一套离公司近的一居室，一个人住。' : '租了一套小两居，一个人住，屋里空荡荡的。') : S.loc.kind === 'big' ? '城中村的单间，窗户对着隔壁楼的墙。' : '老小区的一间次卧，和陌生人合租。'}`;
+  } },
   { id: 'overtime', a: [22, 45], gap: 3, max: 6, w: () => ['tech', 'clerk', 'engineer', 'sales'].includes(S.job) ? 3 : 0, run: () => { eff({ hl: -4, h: -3, money: placeInc() * 0.1 }); return vary('overtime', ['连续加了一个月的班。项目上线那天，你在工位上睡着了。', '凌晨一点，工作群里还在@你。你回了一句「收到」，关灯躺下，又爬起来改了一版。', '周末也在加班。楼下的保安都认识你了，见面就说「又来了」。', '年底冲业绩，连着三个周末没休。体检的时候医生问你最近是不是睡得很少。', '项目延期，全组在公司住了一个星期，折叠床就塞在工位底下。', '加班到凌晨，下楼的时候突然一阵心慌，在路边蹲了好一会儿才缓过来。第二天照常去上班。']); } },
   { id: 'riderRain', a: [16, 60], gap: 3, max: 6, w: () => S.job === 'rider' ? 4 : 0, run: () => { eff({ hl: -2, h: -2 }); return vary('riderRain', ['下暴雨的晚上订单最多。你在积水里骑了四个小时，超时一单就被扣钱。', '一个顾客给了你差评，说汤洒了。那一单白跑了，还扣了五十。', '电梯坏了，你提着外卖爬上二十七楼。开门的人说了声谢谢，还给了你一瓶水。', '平台又改了算法，同样跑一天，到手少了一百多。', '冬天的早上，手冻得握不住车把。一单一单地跑，到中午才缓过来。', '小区保安不让外卖进门。你在风口等顾客下楼，等了二十分钟，那一单还是超时了。']); } },
   { id: 'gigExit', a: [20, 58], gap: 2, w: () => ['rider', 'driver'].includes(S.job) && S.jobY >= 2 ? 2 : 0, run: () => { const was = JOBS[S.job].n; hireInCity(wpick({ factory: 2, sales: 2, clerk: S.edu >= 5 ? 2 : 0.5, shop: 1, skilled: S.edu === 4 ? 2 : 0.3 })); return `做了几年${was}，换成了${JOBS[S.job].n}。`; } },

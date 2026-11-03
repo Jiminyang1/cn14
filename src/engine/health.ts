@@ -25,8 +25,10 @@ export const lifeMonth = (m = S.month) => S.age * MONTHS + m;
 // 心梗：院内死亡约 4%，出院后一年约 2.8%；脑卒中：一年死亡 3.3%–13.4%，13%–33% 留下较重残疾。
 export const ILL = {
   cancer: { die: { big: 0.135, local: 0.19, none: 0.38 }, cost: { big: 120000, local: 55000, none: 10000 } },
-  heart: { die: { big: 0.04, local: 0.06, none: 0.2 }, cost: { big: 50000, local: 25000, none: 5000 } },
-  stroke: { die: { big: 0.05, local: 0.09, none: 0.2 }, cost: { big: 50000, local: 25000, none: 5000 }, disable: 0.25 },
+  // 心脏病和中风原来是同一个价钱。放支架：2021 年冠脉支架集采以后，PCI 住院一次约三四万（估计）；
+  // 中风：大医院取栓、神经内科住一个月再做康复要七八万，本地医院住院加康复约三万，不住院在家养着也要买药、做康复（估计）
+  heart: { die: { big: 0.04, local: 0.06, none: 0.2 }, cost: { big: 40000, local: 22000, none: 3000 } },
+  stroke: { die: { big: 0.05, local: 0.09, none: 0.2 }, cost: { big: 75000, local: 30000, none: 8000 }, disable: 0.25 },
   liver: { die: { big: 0.15, local: 0.2, none: 0.4 }, cost: { big: 60000, local: 35000, none: 8000 } },
   resp: { die: { big: 0.07, local: 0.09, none: 0.16 }, cost: { big: 20000, local: 10000, none: 3000 } },
 };
