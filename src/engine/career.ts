@@ -186,15 +186,29 @@ export function retire() {
 }
 export const PEN_MIN_YEARS = 15;
 export const PEN_YEARS = 37;
-// 干得最久的那份工作
-export function mainJob(L) {
-  let best = null, span = -1;
+// 干得最久的那一行：同一行的几段加在一起（跳槽、换城市、中间去发小的公司待了一年，回来还是那一行），退休以后的年头不算。
+// 原来按单独的一段比、最后一段一直算到离世：二十多年的销售被四十九岁进的厂、一直「做」到九十四岁比了下去。
+// 种地没有退休证，六十五岁以后不算
+const WORK_END = 65;
+/** 做得最久的那一行，和这一行里待得最久的那座城市 */
+export function mainWork(L): { job: string; city: string } {
+  const ret = (L.docs || []).find(d => d.k === 'retire')?.a ?? WORK_END, stop = Math.min(ret, L.death ? L.death.age : L.age);
+  const yrs: Record<string, number> = {}, at: Record<string, Record<string, number>> = {};
   L.jobs.forEach((j, i) => {
-    const end = L.jobs[i + 1] ? L.jobs[i + 1].age : (L.death ? L.death.age : L.age);
-    if (end - j.age > span && JOBS[j.job].m > 0) { span = end - j.age; best = j.job; }
+    if (!(JOBS[j.job]?.m > 0)) return;
+    const y = Math.max(0, Math.min(L.jobs[i + 1] ? L.jobs[i + 1].age : Infinity, stop) - j.age);
+    yrs[j.job] = (yrs[j.job] || 0) + y;
+    (at[j.job] ||= {})[j.city] = (at[j.job][j.city] || 0) + y;
   });
-  return best ? JOBS[best].n : '';
+  // 一样长的按先做的那一行（Object.keys 按第一次出现的顺序）
+  let job = '';
+  for (const k of Object.keys(yrs)) if (!job || yrs[k] > yrs[job]) job = k;
+  if (!job) return { job: '', city: '' };
+  let city = '';
+  for (const c of Object.keys(at[job])) if (!city || at[job][c] > at[job][city]) city = c;
+  return { job, city };
 }
+export function mainJob(L) { const { job } = mainWork(L); return job ? JOBS[job].n : ''; }
 // 学了这些专业的，毕业不会去当工程师（原来高职临床医学毕业「做了工程师」）
 const NOT_ENG = new Set(['临床医学', '护理', '师范教育', '汉语言文学', '英语', '法学', '会计', '金融', '哲学', '农学']);
 export function gradJob(big) {
