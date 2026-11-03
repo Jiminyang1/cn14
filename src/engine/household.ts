@@ -91,7 +91,8 @@ export function familyMoneyMonth(m: number) {
 // 交一学年的学费和生活费（开学那个月）：家里的钱不够时，缺口用助学贷款补，每年不超过上限；超出上限的部分仍是家里的欠款。
 // 只有缺口才算助学贷款（家里别的欠款，比如办婚事借的，不算）
 function payTuition() {
-  const fee = (SCHOOL_COST[S.school] || 0) * (S.flags.uni && S.flags.uni.tier === 'minban' && S.school === '本科' ? 2.2 : 1);
+  // 民办高中（抉择 zhongkao）按当时定下的学费交
+  const fee = S.school === '高中' && S.flags.hsFee ? S.flags.hsFee : (SCHOOL_COST[S.school] || 0) * (S.flags.uni && S.flags.uni.tier === 'minban' && S.school === '本科' ? 2.2 : 1);
   S.famMoney -= fee;
   const cap = STU_LOAN_CAP[S.school];
   if (S.famMoney < 0 && cap) {

@@ -148,7 +148,7 @@ export interface Life {
   pension?: number;          // 一年的养老金
   pen?: { y: number; r: number; s: number };       // 职工养老保险缴费记录（finance.ts 的 penMonth）
   // 钱：经济独立以前算在家里
-  indep: boolean; indepAt?: number; money: number;
+  indep: boolean; indepAt?: number; indepM?: number; money: number; // indepM：经济独立是出生后第几个月（tight.ts 的 freshOut）
   debt?: number; parentTier?: number;              // 父母家这个月过的是哪一档（budget.ts 的 TIERS）
   statement?: MonthlyStatement;
   statements?: MonthlyStatement[];

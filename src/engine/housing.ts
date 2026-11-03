@@ -5,7 +5,7 @@ import { houseDoc, markDoc } from './docs';
 import { fexp, fpow } from './fmath';
 import { PBY } from './data';
 import { S } from './state';
-import { log, logLater, major, noteMoney, nthOf } from './journal';
+import { log, logLater, noteMoney, nthOf } from './journal';
 import { chance, gauss } from './rng';
 import { awayFromHome, cityLoc, homeCounty, hpCounty, placeHp, placeInc } from './place';
 import { isWorking, retireAge } from './career';
@@ -89,6 +89,13 @@ export function annualPay(principal, rate, years) {
   return principal * r / (1 - fpow(1 + r, -n)) * 12;
 }
 export const totalInterest = (principal, rate, years) => annualPay(principal, rate, years) * years - principal;
+/** 每年还 payY、等额本息，最多能贷多少（annualPay 反过来算） */
+export function loanFor(payY, rate, years) {
+  if (payY <= 0 || years <= 0) return 0;
+  if (rate === 0) return payY * years;
+  const r = rate / 12, n = years * 12;
+  return payY / 12 * (1 - fpow(1 + r, -n)) / r;
+}
 
 export function hpfCap(L, couple) {
   const c = LOAN_RULES.caps[L.city] || (L.kind === 'capital' || L.kind === 'big' ? LOAN_RULES.capCapital : LOAN_RULES.capTypical);
@@ -131,14 +138,20 @@ export function loanPlans(price, L, extra = 0, help = true) {
     plans.push({ kind, label, down, parts, pay, interest, off: !!why, why });
   };
   // 纯商贷
-  // 首付：手上的钱留出半年收入应急，其余尽量多付（不超过五成），月供就少一些
+  // 首付：手上的钱留出半年收入应急，其余尽量多付（一般不超过五成），月供就少一些。
+  // 五成首付的月供还是超过收入一半、手上的钱又够多付的（年纪大了贷款年限短、继承了一大笔钱），就多付，付到月供批得下来为止（最多九成）。
+  // 原来一律封顶五成：存款一百九十多万、在杭州租房的人，银行一直不批，对方家里说了没房不能结婚，买房也从没弹出来过
   const spare = Math.max(0, cash - placeInc() * 0.5);
-  const downOf = min => Math.max(price * min, Math.min(price * 0.5, spare));
-  const comDown = downOf(R.downCom);
+  const downOf = (min, rate, years) => {
+    const d = Math.max(price * min, Math.min(price * 0.5, spare));
+    const fit = Math.min(price * 0.9, price - loanFor(inc * R.dti, rate, years) * 0.99); // 留一点余量，免得刚好压线又被拒
+    return fit > d && spare >= fit ? fit : d;
+  };
+  const comDown = downOf(R.downCom, R.comRate, comYears);
   mk('com', '商业贷款', comDown, [{ kind: 'com', bal: price - comDown, rate: R.comRate, years: comYears }]);
   // 公积金：需要连续缴存满一定年限
   if (S.hpfOn && (S.hpfY || 0) >= R.hpfMinYears) {
-    const need = price - downOf(R.downHpf);
+    const need = price - downOf(R.downHpf, R.hpfRate, hpfYears);
     const cap = Math.min(hpfCap(L, partnerHpf()), (S.hpf || 0) * R.balanceMult);
     if (cap >= need) mk('hpf', '公积金贷款', price - need, [{ kind: 'hpf', bal: need, rate: R.hpfRate, years: hpfYears }]);
     else if (cap > 0) mk('combo', '组合贷（公积金＋商贷）', price - need, [
@@ -248,7 +261,7 @@ export function hpfMonth(own = 0, working = isWorking(), mate = 0) {
   if (S.job === 'retired' && !(mate > 0) && S.hpf > 0) {
     const x = S.hpf, p = S.fam.partner; S.money += x; S.hpf = 0;
     noteMoney(p && p.alive && S.fam.married ? `${p.name}提取公积金` : '提取剩下的公积金', x);
-    if (x >= 1000) (x >= 1e5 ? major : log)(p && p.alive && S.fam.married ? `${p.name}${p.retired ? '也退休了' : '不再缴公积金了'}，公积金账户销户，里面的${wan(x)}转进了存款。`
+    if (x >= 1000) log(p && p.alive && S.fam.married ? `${p.name}${p.retired ? '也退休了' : '不再缴公积金了'}，公积金账户销户，里面的${wan(x)}转进了存款。`
       : `公积金账户里剩下的${wan(x)}提取了出来，转进了存款。`, 'ev');
   }
 }

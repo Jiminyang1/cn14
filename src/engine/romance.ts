@@ -333,6 +333,7 @@ declare module './types' {
     wq?: WedMark;     // 上一次停下来问你结婚的事时的处境（抉择 marry 的 quiet）
     lateAsk?: number; // 说了「再等等」、等的事一直没来，已经追问过（抉择 marry 的 quiet：以后隔三年才再提）
     ldrAt?: number;   // 上一次问你「异地」是哪个月
+    wedM?: number;    // 结婚是出生后第几个月（family.ts 的 babyP：头胎从结婚半年以后问）
   }
 }
 // ===== 谈婚论嫁的条件 =====

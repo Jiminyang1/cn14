@@ -49,8 +49,9 @@ export function demolish(k: string) {
   const H = S.famHouse, old = S.home.kind === 'rural' ? '老家的宅子' : '家里的老房子';
   S.flags.demol = S.age;
   if (k === 'hold') {
+    // 先不签：还没拆，是岔路口但不是人生大事（small）；一年后签了字、真拆了，那一条才是（kinYear）
     S.flags.demolHold = S.age; eff({ h: -3 });
-    return `${old}划进了征收范围。补偿方案贴出来以后，${parentsWord() || '家里'}觉得给少了，没有签字。邻居一家家搬走，墙上的“拆”字越画越多。`;
+    return { t: `${old}划进了征收范围。补偿方案贴出来以后，${parentsWord() || '家里'}觉得给少了，没有签字。邻居一家家搬走，墙上的“拆”字越画越多。`, small: 1 as const };
   }
   if (k === 'swap') {
     S.famHouse = { ...H, v: Math.round(H.v * DEMOL_K.swap[ur()] / 1e3) * 1e3 };
@@ -91,10 +92,12 @@ export function marryKid(k: Kid, spend: number, help = 0, hk?: 'house' | 'car') 
 
 // ===== 兄弟姐妹 =====
 /** 儿子娶亲，家里出彩礼（兄弟结婚、你自己结婚都一样）：先用父母的存款，不够的部分父母去借，记成家里的欠款。返回其中借了多少 */
+// 借的只是这笔彩礼的缺口：家里账上原来就是负的（父母的开销早已入不敷出）那部分照旧挂在账上，不算这次借的
+// （原来一起算进去，写出「出了1.0万元彩礼，其中1.2万元是借的」）
 export function famPayBride(amt: number) {
   S.famMoney -= amt;
   if (S.famMoney >= 0) return 0;
-  const borrowed = -S.famMoney; S.famMoney = 0;
+  const borrowed = Math.min(amt, -S.famMoney); S.famMoney += borrowed;
   if (!S.famDebt) { S.famDebt0 = 0; S.famDebtWhy = '办婚事、彩礼'; }
   S.famDebt += borrowed; S.famDebt0 += borrowed;
   return borrowed;
@@ -144,10 +147,10 @@ export function kinYear() {
     F.demolHold = null;
     if (chance(0.5)) {
       const { total } = demolCash(1.2); eff({ h: 3 });
-      out({ t: `拖了一年，征收方又加了一些。最后签了字，比当初的方案多拿了两成，一共约${wan(total)}。`, k: 'good' });
+      out({ t: `拖了一年，征收方又加了一些。最后签了字，比当初的方案多拿了两成，一共约${wan(total)}。`, k: 'good', x: 1 });
     } else {
       const { total } = demolCash(0.95); eff({ h: -6, so: -3 });
-      out({ t: `拖了一年，补偿一分没多，过渡费倒是少领了，和亲戚邻居也闹僵了。最后还是签了，一共约${wan(total)}。`, k: 'bad' });
+      out({ t: `拖了一年，补偿一分没多，过渡费倒是少领了，和亲戚邻居也闹僵了。最后还是签了，一共约${wan(total)}。`, k: 'bad', x: 1 });
     }
   }
   const L = F.sibLoan;
