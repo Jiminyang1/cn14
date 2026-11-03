@@ -145,9 +145,10 @@ function parentMonth(p, male: boolean) {
     const tail = S.age < 18 ? '你还没有长大。' : !grown ? '' : S.flags.parWithMe || c >= 75 ? '最后那段日子，你一直在身边。' : c < 35 ? '你赶回去的时候，已经来不及了。上一次回家，是好几年前。' : '';
     major(`${male ? '爸爸' : '妈妈'}去世了，享年${p.age}岁。${tail}`, 'loss');
     eff({ h: S.age < 18 ? -14 : grown && c < 35 ? -13 : -9, so: -3 });
-    // 下个月办丧事（content/echoes.ts 的 funeral）。apart：父母离婚后不跟着生活、也不亲的那一位（要在 parentGone 改「跟着谁」之前记）
+    // 紧接着办丧事（content/echoes.ts 的 funerals，这个月家人的结算完了就写）。apart：父母离婚后不跟着生活、也不亲的那一位；
+    // wm：一直跟着你住（这两样都要在 parentGone 改「跟着谁」、清掉 parWithMe 之前记）
     const F = S.flags, apart = !!F.parDiv && !!F.parDivWith && F.parDivWith !== (male ? 'dad' : 'mom') && c < 60 ? 1 : 0;
-    (F.funeral ||= []).push({ who: male ? 'dad' : 'mom', m: nowM(), c, apart });
+    (F.funeral ||= []).push({ who: male ? 'dad' : 'mom', m: nowM(), c, apart, wm: F.parWithMe ? 1 : 0 });
     parentGone(male ? 'dad' : 'mom');
   } else if (x >= 62 && !p.ill && chance(PAR_ILL_M)) p.ill = 1;
 }

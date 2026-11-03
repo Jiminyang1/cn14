@@ -34,8 +34,9 @@ export function carer() {
 export const momAlive = () => S.fam.mom.alive, dadAlive = () => S.fam.dad.alive;
 export const bothParents = () => S.fam.mom.alive && S.fam.dad.alive;
 export const anyParent = () => S.fam.mom.alive || S.fam.dad.alive;
-/** 还在世的父母怎么称呼：「爸妈」「爸爸」「妈妈」，都不在了是 null */
-export const parentsWord = () => bothParents() ? '爸妈' : momAlive() ? '妈妈' : dadAlive() ? '爸爸' : null;
+/** 还在世的父母怎么称呼：「爸妈」「爸爸」「妈妈」，都不在了是 null。
+ *  父母离了婚、两人都在世的，是你跟着的那一位（原来离婚二十年了还写「回去看爸妈」「爸妈打来电话」「找爸妈要钱」） */
+export const parentsWord = () => bothParents() ? (S.flags.parDiv ? (S.flags.parDivWith === 'dad' ? '爸爸' : '妈妈') : '爸妈') : momAlive() ? '妈妈' : dadAlive() ? '爸爸' : null;
 // 父母能拿出的钱：按家境对应的城乡收入五等份组人均可支配收入（统计年鉴 6-7 / 6-12，2024）× 积蓄年数（估计）
 // ===== 父母的家：收入、养老金、住房 =====
 // 退休年龄和你本人、配偶用同一条规则（career.ts 的 retireAgeOf）

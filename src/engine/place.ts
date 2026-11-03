@@ -9,6 +9,10 @@ import { chance, pick, wpick } from './rng';
 import { loveMove, partnerInc, soon } from './romance';
 import { log } from './journal';
 
+// 平原上的老家：去村小走的是田埂，不是山路；坟在村外的祖坟地，没有「后山」（河南、山东的村子没有山可走）
+const PLAIN = new Set(['HA', 'SD', 'HE', 'JS', 'TJ', 'BJ', 'SH', 'HL', 'JL', 'LN', 'NM', 'XJ', 'NX', 'AH', 'HB']);
+export const plainHome = () => PLAIN.has(S.home.p);
+
 // ===== 地点、收入、房价 =====
 export const MUNI = new Set(['BJ', 'SH', 'TJ', 'CQ']);
 export function placeName(L = S.loc) {

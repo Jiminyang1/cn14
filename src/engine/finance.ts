@@ -247,7 +247,8 @@ export const uiEntitle = (y = S.uiY || 0) => y >= 10 ? 24 : y >= 5 ? 18 : y >= 1
 export const uiMonths = () => S.flags.empIns ? Math.min(24, (S.uiM || 0) + uiEntitle()) : 0;
 export const uiPay = () => { const pv = PBY[S.loc.p]; return UI_YEAR * fpow((pv.incU || pv.inc) / NAT_URBAN_INC, 0.5); };
 // 失业登记：第二回起接着前一回写
-const uiReg = (n: number) => ['办了失业登记，', '又去办了一次失业登记，窗口的人翻了翻你以前的记录。', '第三次去办失业登记，窗口的人已经认得你了。'][n - 1] ?? '又失业了。';
+// 第几回办失业登记：第四回起写是第几回（原来四回以后都是「又失业了。」，一局里读到两遍一样的）
+const uiReg = (n: number) => ['办了失业登记，', '又去办了一次失业登记，窗口的人翻了翻你以前的记录。', '第三次去办失业登记，窗口的人已经认得你了。'][n - 1] ?? `第${['', '', '', '', '四', '五', '六', '七', '八', '九'][n] || n}次办失业登记。`;
 /** 这个月的失业保险金：待业的第一个月办领取，之后每月发一次，领满为止 */
 function uiMonth() {
   if (S.job !== 'seeking') { S.uiOn = false; return 0; }

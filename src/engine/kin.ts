@@ -80,8 +80,11 @@ export function kidHomeCost(k: Kid) {
 }
 // 帮没帮，孩子一直记着（亲疏的目标值）：首付全包 +12、出一部分 +6；儿子的婚房一分没出 −10，女儿没另外陪嫁 −4（估计）
 export const KID_HELP = { all: 12, part: 6, noneSon: -10, noneDau: -4 };
+declare module './types' {
+  interface Kid { wedA?: number } // 孩子结婚那年你几岁：「当年陪嫁的那辆车」这类回响要隔几年再说
+}
 export function marryKid(k: Kid, spend: number, help = 0, hk?: 'house' | 'car') {
-  k.wed = 0; k.married = 1; k.help = help; if (hk) k.hk = hk;
+  k.wed = 0; k.married = 1; k.wedA = S.age; k.help = help; if (hk) k.hk = hk;
   k.close = Math.max(0, Math.min(100, (k.close ?? 70) + help)); // 当下就看得出来
   eff({ money: -spend });
 }

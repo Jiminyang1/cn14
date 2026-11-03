@@ -21,13 +21,13 @@ import { nowM } from '../calendar';
 import { PBY } from '../data';
 import { kidsAlive, sibsAlive } from '../family';
 import { kidClose } from '../actions';
-import { awayFromHome, placeInc } from '../place';
+import { awayFromHome, placeInc, plainHome } from '../place';
 import { makePartner, soon } from '../romance';
 import { makeName } from '../names';
 import { calYear } from '../monthly';
 import { goHomeOld } from '../turns';
 import { liquidBalance } from '../accounts';
-import { PAL_KEPT } from './echoes';
+import { PAL_KEPT, hill, rite, tibetan, yard } from './echoes';
 
 declare module '../types' {
   interface Life { late?: Late }
@@ -66,7 +66,8 @@ const rural = () => S.loc.kind === 'rural';
 const NUM = ['', '一', '两', '三', '四', '五'];
 const homeW = () => rural() ? '村口' : '楼下';
 /** 一个人过的晚年：没有在世的老伴，也没有常来往、成了年的孩子（很少联系的不算），没和孩子住 */
-const lonely = () => !ptNow() && !S.fam.dating && S.flags.oldLive !== 'kid' && !kidsAlive().some(k => !k.ex && k.age >= 18 && kidClose(k) >= 25);
+// 离婚后跟着另一半长大的孩子（ex）还常来往的，也不算一个人过（原来有儿子、后来还搬去和儿子住的人，七十四岁「你说没有家属」）
+const lonely = () => !ptNow() && !S.fam.dating && S.flags.oldLive !== 'kid' && !kidsAlive().some(k => k.age >= 18 && kidClose(k) >= 25);
 
 // ===== 孙辈 =====
 const NICK: Record<Sex, string[]> = { M: ['豆豆', '乐乐', '壮壮', '小宝', '浩浩', '多多', '果果', '球球'], F: ['朵朵', '妞妞', '糖糖', '贝贝', '安安', '甜甜', '小雨', '果果'] };
@@ -385,9 +386,11 @@ export const LATE_DEC = {
     apply: k => {
       const G = late(), p = S.fam.partner, kd = closest(), r = S.home.kind === 'rural';
       G.grave = { k, at: S.age };
-      if (k === 'pt') { eff({ h: 2 }); return p.alive ? `你和${p.name}说好了，以后葬在一起。${p.name}说：「下辈子还找你。」你说：「下辈子再说。」` : `以后和${p.name}葬在一起。碑上你的名字早就刻好了，描的是红字。`; }
-      const away = awayFromHome();
-      if (k === 'par') return `以后${away ? `回${S.home.city}，` : ''}${r ? '葬在后山，挨着爸妈' : '葬在爸妈旁边'}。${kd && away ? `${kd.name}说：「那以后清明，我们就回${S.home.city}。」` : ''}`;
+      if (k === 'pt') { eff({ h: 2 }); return p.alive ? `你和${p.name}说好了，以后葬在一起。${p.name}说：「下辈子还找你。」你说：「下辈子再说。」` : rite() === 'han' && S.done.redName != null ? `以后和${p.name}葬在一起。碑上你的名字早就刻好了，描的是红字。` : `以后和${p.name}葬在一起，旁边那块地早就留好了。`; }
+      const away = awayFromHome(), R = rite();
+      if (k === 'rite') return `你跟${kd ? kd.name : '家里人'}说，到时候${away ? `把你送回${S.home.city}，` : ''}${R === 'sky' ? '按老家的规矩天葬' : R === 'water' ? '按老家的规矩水葬' : '火化了，骨灰送到寺里'}，请喇嘛念经，${kd ? '别哭出声' : '别太麻烦人'}。`;
+      if (k === 'here') { if (kd) tie(kd, -1); return `以后就在${S.loc.city}火化，请喇嘛来念经就行。${kd ? `${kd.name}不太同意，你说：「你们忙，别为了我来回折腾。」` : '你说，一辈子麻烦别人够多了。'}`; }
+      if (k === 'par') return `以后${away ? `回${S.home.city}，` : ''}${R === 'muslim' ? `葬在${yard()}里，挨着爸妈` : r ? `葬在${R === 'mongol' ? '家里的老坟地' : hill()}，挨着爸妈` : '葬在爸妈旁边'}。${kd && away ? `${kd.name}说：「那以后${R === 'han' ? '清明' : '每年'}，我们就回${S.home.city}。」` : ''}`;
       if (k === 'green') { if (kd) tie(kd, -1); return `以后不立碑，骨灰埋在${pick(['公墓的一棵树底下', '一片松树林里'])}。${kd ? `${kd.name}不太同意，你说：「你们忙，别为了我每年跑一趟。」` : '你说，一辈子麻烦别人够多了。'}`; }
       return '你摆摆手：「还早呢，不说这个。」';
     },
@@ -409,16 +412,24 @@ function kinOpt(): Mate | null {
 const frAlive = (w: Mate) => S.ppl?.pal?.name === w.name ? S.ppl.pal.alive : late().mate?.name === w.name ? late().mate.alive : false;
 const DECADE = ['', '', '', '', '', '', '六', '七', '八', '九', '一百'];
 
-/** 身后事的几条路：老伴（墓地买好了的写清楚）、爸妈那边（都走了才说得上）、树葬 */
+/** 身后事的几条路：老伴（墓地买好了的写清楚）、爸妈那边（都走了才说得上）、树葬。按家里的规矩（echoes.ts 的 rite）：
+ *  信伊斯兰教的人家土葬，没有树葬（要先火化），坟地叫坟园、墓地，碑上不先刻名字；藏族天葬、水葬、火化后送到寺里的，不说「葬在一起」，
+ *  问的是按老家的规矩、还是就在这边火化（不在老家的才问得上）；蒙古族葬在家里的老坟地 */
 function graveOpts() {
-  const o: { k: string; label: string; sub: string; w: number; tilt?: any }[] = [], p = S.fam.partner, F = S.fam;
-  const wed = p && (S.fam.married || p.alive === false && S.flags.widowed != null); // 结着婚，或者丧偶（离了婚的不算）
-  if (wed) o.push({ k: 'pt', label: `和${p.name}葬在一起`, sub: p.alive ? '买一块双人墓' : S.flags.widowed >= 50 ? '墓地早就买好了，碑上已经刻了你的名字' : `${p.name}的墓在${S.loc.city}`, w: 2.5, tilt: { a: 0.2 } });
-  if (!F.mom.alive && !F.dad.alive) {
-    const away = awayFromHome(), r = S.home.kind === 'rural';
-    o.push({ k: 'par', label: away ? `回${S.home.city}，葬在爸妈旁边` : '葬在爸妈旁边', sub: `${wed ? `离${p.name}远了 · ` : ''}${away ? (kidsAlive().length ? `孩子们清明得回一趟${S.home.city}` : `回到${S.home.city}，离开了几十年的地方`) : r ? '后山上，挨着祖坟' : '和爸妈在一个公墓'}`, w: r ? 2 : 1.2, tilt: { r: -0.2 } });
+  const o: { k: string; label: string; sub: string; w: number; tilt?: any }[] = [], p = S.fam.partner, F = S.fam, R = rite(), away = awayFromHome(), r = S.home.kind === 'rural';
+  if (tibetan()) {
+    o.push({ k: 'rite', label: R === 'sky' ? '按老家的规矩，天葬' : R === 'water' ? '按老家的规矩，水葬' : '火化，骨灰送回寺里', sub: away ? `回${S.home.city}，请喇嘛算日子` : '请喇嘛算日子', w: 2.5, tilt: { r: -0.2 } });
+    if (away) o.push({ k: 'here', label: `就在${S.loc.city}火化`, sub: '不让孩子们来回折腾 · 请喇嘛来念经', w: 1, tilt: { r: 0.3, a: 0.2 } });
+    return o;
   }
-  o.push({ k: 'green', label: '树葬，不立碑', sub: kidsAlive().length ? '不给孩子添麻烦 · 以后清明没有坟可上' : '不给谁添麻烦 · 世上不再有一块刻着你名字的碑', w: 0.8, tilt: { r: 0.3, a: 0.2 } });
+  const wed = p && (S.fam.married || p.alive === false && S.flags.widowed != null); // 结着婚，或者丧偶（离了婚的不算）
+  const carved = R === 'han' && S.done.redName != null; // 碑上先刻了名字（echoes.ts 的 ptFuneral，汉族的规矩）
+  if (wed) o.push({ k: 'pt', label: `和${p.name}葬在一起`, sub: p.alive ? (R === 'muslim' ? `${yard()}里两块挨着的地` : '买一块双人墓') : carved ? '墓地早就买好了，碑上已经刻了你的名字' : `${p.name}的墓在${S.loc.city}`, w: 2.5, tilt: { a: 0.2 } });
+  if (!F.mom.alive && !F.dad.alive) {
+    const at = R === 'muslim' ? `${yard()}里，挨着老辈人` : R === 'mongol' && r ? '家里的老坟地，挨着老辈人' : r ? (plainHome() ? '村外的祖坟地里，挨着老辈人' : '后山上，挨着祖坟') : '和爸妈在一个公墓';
+    o.push({ k: 'par', label: away ? `回${S.home.city}，葬在爸妈旁边` : '葬在爸妈旁边', sub: `${wed ? `离${p.name}远了 · ` : ''}${away ? (kidsAlive().length ? `孩子们清明得回一趟${S.home.city}` : `回到${S.home.city}，离开了几十年的地方`) : at}`, w: r ? 2 : 1.2, tilt: { r: -0.2 } });
+  }
+  if (R !== 'muslim') o.push({ k: 'green', label: '树葬，不立碑', sub: kidsAlive().length ? '不给孩子添麻烦 · 以后清明没有坟可上' : '不给谁添麻烦 · 世上不再有一块刻着你名字的碑', w: 0.8, tilt: { r: 0.3, a: 0.2 } });
   return o;
 }
 
@@ -562,12 +573,15 @@ export const LATE_EVENTS: any[] = [
     const pl = S.ppl?.pal;
     // 住养老院的：身后事是从同屋的老人身上想起来的
     if (S.flags.oldLive === 'home') return pick([`${ptNow() ? '隔壁屋' : '同屋'}的老人夜里走了。第二天一早，那张床就换上了新床单。`, '养老院里又办了一回后事。护工收拾遗物的时候，你在门口看了很久：一个人一辈子，装了两个纸箱。']);
-    return pl && !pl.alive && S.done.palGone != null ? `清明去给${pl.name}上坟。${ta(pl.sex)}的墓碑上落满了灰，你用袖子擦了擦，在旁边坐了很久。` : pick(['清明去给爸妈上坟，下山的时候腿软，歇了三回。', '老同学群里又少了一个人。你翻着群成员，数了数还剩几个。']);
+    return pl && !pl.alive && S.done.palGone != null ? `清明去给${pl.name}上坟。${ta(pl.sex)}的墓碑上落满了灰，你用袖子擦了擦，在旁边坐了很久。` : pick([tibetan() ? '去寺里给爸妈点灯，回来的路上腿软，歇了三回。' : `${rite() === 'han' ? '清明' : ''}去给爸妈上坟，${S.home.kind === 'rural' && !plainHome() ? '下山的时候' : '回来的路上'}腿软，歇了三回。`, '老同学群里又少了一个人。你翻着群成员，数了数还剩几个。']);
   } },
   { id: 'graveBack', a: [82, 110], once: 1, w: 5, c: () => { const G = late().grave; return !!G && G.k !== 'none' && S.age - G.at >= 2; }, run: () => {
     const G = late().grave, p = S.fam.partner, k = closest();
-    if (G.k === 'pt' && p) return p.alive ? `你和${p.name}去公墓挑了一块双人墓，朝南。${p.name}嫌贵，你说：「一辈子就买这一回。」` : S.flags.widowed >= 50 ? `去${p.name}的墓前坐了一下午，把碑上你自己名字的红字，又描了一遍。` : `去${p.name}的墓前坐了一下午，跟${ta(p.sex)}说：「再等等。」`;
-    if (G.k === 'par') return `${k ? `${k.name}陪你` : '你'}${awayFromHome() ? `回了一趟${S.home.city}` : S.home.kind === 'rural' ? '上了一趟后山' : '去了一趟公墓'}，在爸妈的坟边看好了一块地。你在那儿站了很久，说：「这儿向阳。」`;
+    const R = rite();
+    if (G.k === 'rite' || G.k === 'here') return `${k ? `${k.name}陪你` : '你'}去了一趟寺里，给自己点了一盏灯。喇嘛问你还有什么放不下的，你想了想，说没有了。`;
+    if (G.k === 'pt' && p) return p.alive ? (R === 'muslim' ? `你和${p.name}去${yard()}看好了两块挨着的地。${p.name}说：「这儿安静。」` : `你和${p.name}去公墓挑了一块双人墓，朝南。${p.name}嫌贵，你说：「一辈子就买这一回。」`)
+      : R === 'han' && S.done.redName != null ? `去${p.name}的墓前坐了一下午，把碑上你自己名字的红字，又描了一遍。` : `去${p.name}的坟前坐了一下午，跟${ta(p.sex)}说：「再等等。」`;
+    if (G.k === 'par') return `${k ? `${k.name}陪你` : '你'}${awayFromHome() ? `回了一趟${S.home.city}` : R === 'muslim' ? `去了一趟${yard()}` : S.home.kind === 'rural' ? `去了一趟${R === 'mongol' ? '家里的老坟地' : hill()}` : '去了一趟公墓'}，在爸妈的坟边看好了一块地。你在那儿站了很久，说：「这儿向阳。」`;
     return k ? `${k.name}说以后清明不知道去哪儿看你。你说：「想我了，就去那棵树底下站一会儿。」` : null;
   } },
 
@@ -623,7 +637,7 @@ export const LATE_EVENTS: any[] = [
   { id: 'guardCall', a: [66, 88], once: 1, w: 2, c: () => doneAge('guard') == null && !lateBusy() && lonely(), run: () => {
     soon('guard');
     const h = S.flags.oldLive === 'home';
-    return pick([`做白内障手术，护士拿来一张知情同意书，问家属在哪儿。你说没有家属。最后是${h ? '养老院的院长' : '社区的人'}赶来签的字。`, '夜里突然头晕得站不住，你自己打了120。急诊的医生问：「家里人呢？」你说：「就我一个。」']);
+    return pick([`做白内障手术，护士拿来一张知情同意书，问家属在哪儿。${kidsAlive().some(k => k.age >= 18) ? '你说孩子在外地，赶不回来' : '你说没有家属'}。最后是${h ? '养老院的院长' : '社区的人'}赶来签的字。`, '夜里突然头晕得站不住，你自己打了120。急诊的医生问：「家里人呢？」你说：「就我一个。」']);
   } },
   { id: 'guardBack', a: [68, 105], once: 1, w: 5, c: () => { const g = late().guard; return !!g && S.age - g.at >= 2; }, run: () => {
     const g = late().guard, w = g.who, sur = ['王', '李', '张', '刘', '陈'][S.age % 5];

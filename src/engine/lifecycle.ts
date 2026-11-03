@@ -6,6 +6,7 @@ import { CAUSE, milestone } from './mortality';
 import { CROSS_PROV, LABOR_OUT, NATION, PROVS, REGION_OF } from './data';
 import { DEC } from './content/decisions';
 import { fireDaily } from './content/daily';
+import { funerals } from './content/echoes';
 import { EVMAP } from './content/events';
 import { focusMonth } from './focus';
 import { JOBS, isWorking, mainJob, retire, retireAge } from './career';
@@ -104,7 +105,10 @@ export function birth(seed, opts: { year?: number; headless?: boolean } = {}) {
 }
 export function birthText() {
   const f = S.fam;
-  const order = S.order === 1 ? '你是家里第一个孩子' : `你上面有${f.sibs.map(s => s.rel).join('和')}`;
+  // 哥哥姐姐按称呼数一数，年纪大的那一类在前：「两个姐姐」「一个哥哥和两个姐姐」（原来写成「姐姐和姐姐」）
+  const n: Record<string, number> = {};
+  for (const s of f.sibs) n[s.rel] = (n[s.rel] || 0) + 1;
+  const order = S.order === 1 ? '你是家里第一个孩子' : `你上面有${Object.keys(n).map(r => `${['', '一', '两', '三', '四', '五'][n[r]] || n[r]}个${r}`).join('和')}`;
   const where = S.flags.mig ? `出生在${placeName()}。你的户口在${placeName(S.home)}，爸妈在这里打工` : `出生在${placeName()}`;
   return `${S.birthYear}年${S.birthMonth}月，你${where}，是个${S.sex === 'M' ? '男孩' : '女孩'}。${order}。`;
 }
@@ -231,6 +235,7 @@ function endMonth(m: number) {
   plansMonth();
   moneyMonth(m);
   familyMonth(m);
+  funerals(); // 家人这个月走了的，丧事紧跟着去世那一条写
   loveMonth(m);
   actsMonth();
   if (S.phase !== 'life') return;

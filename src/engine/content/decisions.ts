@@ -2,7 +2,7 @@
 // 抉择：{ build: () => { title, body, fact?, card?, choices, ctx? } | null, apply: (选中的 k, ctx) => 文字或{t,k,f} | null }
 
 import { gradDoc, lastDoc, markDoc, marryDoc, schoolRows, vocSchool } from '../docs';
-import type { Choice } from '../types';
+import type { Choice, Partner } from '../types';
 import { fpow } from '../fmath';
 import { BIG, BIRTH_TOTAL, NATION, PBY } from '../data';
 import { CAUSE } from '../mortality';
@@ -50,7 +50,7 @@ import { ECHO_DEC, meetCrush, palAtWed } from './echoes';
 import { LATE_DEC, lateMonth } from './late';
 import { KID_DEC, kidDecisions } from './kid';
 import { autoFocus, domK, setSlot } from '../focus';
-import { grownClose } from '../actions';
+import { grownClose, kidClose } from '../actions';
 import { wan } from '../format';
 import { careFeeY, oldIncomeY, uiMonths } from '../finance';
 // 晚年住养老院的抉择：积蓄要撑多少年才和收入够付的一样愿意去（80 岁左右的余寿约 9 年，估计）
@@ -123,12 +123,13 @@ const heartTip = () => S.flags.smoke ? '出院的时候医生说：烟得戒了�
 /** 住院时谁来陪床：看身边还有谁（原来一律写「家里人轮流请假来陪床」，一辈子没结婚、亲人都走了的也这么写）。
  *  一个人过的晚年，签了意定监护的（late.ts 的 guard），来的是托付的那个人 */
 function careBy() {
-  const f = S.fam, pt = f.married && f.partner && f.partner.alive ? f.partner : null, kids = kidsAlive().filter(k => k.age >= 18 && !k.ex);
-  if (pt && kids.length) return `${pt.name}和孩子们轮流${pt.retired || S.age >= 65 ? '' : '请假'}来陪床。`;
+  // 离婚后跟着另一半的孩子（ex）还常来往、或者你就住在孩子家的，也算（原来和儿子住在一起，住院还是「没有人能来陪床」）
+  const f = S.fam, pt = f.married && f.partner && f.partner.alive ? f.partner : null, kids = kidsAlive().filter(k => k.age >= 18 && (!k.ex || kidClose(k) >= 35 || S.flags.oldLive === 'kid'));
+  if (pt && kids.length) return `${pt.name}和${kids.length > 1 ? '孩子们' : kids[0].name}轮流${pt.retired || S.age >= 65 ? '' : '请假'}来陪床。`;
   if (pt) return pt.retired || S.age >= 65 ? `${pt.name}天天守在床边，夜里就趴在床沿上睡。` : `${pt.name}请了长假，天天守在床边。`;
   // 孩子自己也退休了的（你九十多岁），不是「请了假」
   if (kids.length) return kids.length > 1 ? `孩子们轮流${kids.every(k => k.age >= 60) ? '' : '请假'}来陪床。` : kids[0].age >= 60 ? `${kids[0].name}天天来陪床，${kids[0].sex === 'M' ? '他' : '她'}自己也是${'六七八九'[Math.min(3, Math.floor(kids[0].age / 10) - 6)]}十多岁的人了。` : `${kids[0].name}请了假来陪床。`;
-  if (S.age < 60 && parentsWord()) return `${parentsWord()}赶来，轮流守在床边。`;
+  if (S.age < 60 && parentsWord()) return `${parentsWord()}赶来，${parentsWord() === '爸妈' ? '轮流' : '天天'}守在床边。`; // 只剩一位的不是「轮流」
   const g = S.late?.guard, w = g?.who;
   if (g?.k === 'kin' && w) return `${w.name}请了假来陪床，签字也是${w.sex === 'M' ? '他' : '她'}签的。`;
   if (g?.k === 'pal' && w && (S.ppl?.pal?.name === w.name ? S.ppl.pal.alive : !!S.late?.mate?.alive && S.late.mate.name === w.name)) return `${w.name}拄着拐杖来签的字，又帮你请了一个护工。`;
@@ -304,6 +305,22 @@ const MEET_WHY: Record<string, (n: string) => string> = {
   far: n => `${n}妈妈问你老家离这儿多远，听完叹了口气。`,
   age: n => `${n}爸妈看了看你，又看了看${n}，没怎么说话。`,
 };
+// 晚年再婚以后住哪：住着养老院、跟着孩子住的，交代一句搬去了哪里（原来八十多岁住在养老院里领了证，住处一句没提，以后照样写「养老院那间屋」）。
+// 本地有房的（Ta 的、你的、农村自家的）搬出来两个人住；都没有的，Ta 也搬进养老院，换一间双人房（费用按两个人算，finance.ts 的 careFeeY）。
+// home：婚后住进 Ta 房子的那一句（只在没有这两种情况时用）
+function lateWedHome(p: Partner, home: string) {
+  const F = S.flags, here = !!S.house && S.house.city === S.loc.city, theirs = here && !!S.house.pt, own = here || S.loc.kind === 'rural';
+  if (F.oldLive === 'home') {
+    if (!own) return `${p.name}也搬进了养老院，你们换了一间双人房。`;
+    F.oldLive = undefined;
+    return theirs ? `你从养老院搬了出来，住进了${p.name}的房子。` : '你从养老院搬了出来，两个人住回了你自己的家。';
+  }
+  if (F.oldLive === 'kid' || F.grandHelp) {
+    F.oldLive = undefined; F.grandHelp = undefined;
+    return `你从孩子家搬了出来，${theirs ? `住进了${p.name}的房子` : own ? `和${p.name}住回了你自己的家` : `和${p.name}在附近租了一套小房子`}。`;
+  }
+  return home;
+}
 
 // ===== 抉择 =====
 export const DEC = {
@@ -843,10 +860,10 @@ export const DEC = {
       const p = S.fam.partner; if (!p || !p.alive) return null;
       const ta = p.sex === 'M' ? '他' : '她', mine = PBY[S.home.p].n, theirs = PBY[p.home].n;
       return {
-        title: '回谁家过年', body: `结婚后的第一个春节。你老家在${mine}，${p.name}老家在${theirs}，两边的爸妈都在等。`,
+        title: '回谁家过年', body: `结婚后的第一个春节。你老家在${mine}，${p.name}老家在${theirs}，两边${parentsWord() === '爸妈' ? '的爸妈' : '家里'}都在等。`,
         choices: [
           { k: 'mine', label: '回你家', sub: `${p.name}一年见不到自己爸妈`, w: 1, tilt: { a: -0.3 } },
-          { k: 'theirs', label: `回${ta}家`, sub: '你一年见不到爸妈', w: 1, tilt: { a: 0.3 } },
+          { k: 'theirs', label: `回${ta}家`, sub: `你一年见不到${parentsWord() || '家里人'}`, w: 1, tilt: { a: 0.3 } },
           { k: 'turn', label: '一年一家，轮着来', sub: '每年都得提前商量', w: 2, tilt: { c: 0.3 } },
           { k: 'apart', label: '各回各家', sub: '过年两个人不在一起', w: 0.4, tilt: { e: -0.2 } },
         ],
@@ -856,7 +873,7 @@ export const DEC = {
       const p = S.fam.partner, ta = p.sex === 'M' ? '他' : '她';
       S.flags.nyHome = k;
       if (k === 'mine') { p.love = clamp((p.love ?? 63) - 6, 0, 100); eff({ h: 2 }); return `回了你家过年。年夜饭桌上，${p.name}一直给${ta}妈妈发消息。`; }
-      if (k === 'theirs') { p.love = clamp((p.love ?? 63) + 4, 0, 100); eff({ h: -3 }); return `去了${p.name}家过年。除夕夜你躲到阳台上，给爸妈打了个视频电话。`; }
+      if (k === 'theirs') { p.love = clamp((p.love ?? 63) + 4, 0, 100); eff({ h: -3 }); return `去了${p.name}家过年。除夕夜你躲到阳台上，给${parentsWord() || '家里'}打了个视频电话。`; }
       if (k === 'apart') { p.love = clamp((p.love ?? 63) - 4, 0, 100); eff({ h: -1 }); return '各回各家过年。零点的时候，你们在电话里互相说了声新年快乐。'; }
       return '说好一年一家，轮着来。头一年，先回了你家。';
     },
@@ -1094,6 +1111,8 @@ export const DEC = {
         S.house = { city: L.city, p: L.p, v, paid: v, at: S.age, pt: 1 };
         home = L.city === S.loc.city ? `婚后住进了${p.name}的房子，不用再租房了。` : `${p.name}在${L.city}有一套房，先空着。`;
       }
+      // 异地恋的结了婚就住到了一起（婚后 Ta 的城市就是你的）：写一句，不然后面「你留了一盏灯」读着像还隔着两座城
+      const far = p.city && p.city !== S.loc.city ? `婚后${p.name}搬来了${S.loc.city}，异地的日子到头了。` : '';
       S.fam.married = true; S.fam.partner = p; p.marriedAt = S.age; S.fam.dating = null; p.city = S.loc.city;
       const le = loveOf(p); if (le) le.wed = S.age;
       if (p.jk) p.inc = partnerInc(p);
@@ -1114,11 +1133,11 @@ export const DEC = {
         else if (par) { eff({ money: got * 0.5 }); S.famMoney += got * 0.5; bride = `${half}，一半做了你的陪嫁，另一半留在了娘家。`; }
         else { eff({ money: got }); bride = `${half}，都做了你的陪嫁。`; }
       }
-      if (S.age >= 50) { p.wedHow = 'none'; eff({ h: 8, so: 6 }); return { t: `${pre}你和${p.name}去领了证。没办酒席，两家的孩子凑在一起吃了顿饭。${home}`, k: 'good' }; }
+      if (S.age >= 50) { p.wedHow = 'none'; eff({ h: 8, so: 6 }); return { t: `${pre}你和${p.name}去领了证。没办酒席，两家的孩子凑在一起吃了顿饭。${lateWedHome(p, home)}${far}`, k: 'good' }; }
       const w = wedding(p, against || p.tpar < 0);
       eff({ money: -placeInc() * (p.wedHow === 'trip' ? 0.05 : 0.1), h: 8, so: 6 });
       const pl = palAtWed(); if (pl) logLater(pl); // 婚礼上的发小，紧接着婚礼写
-      return { t: `${pre}${wedLine(p)}${bride}${w}${home}`, k: 'good' };
+      return { t: `${pre}${wedLine(p)}${bride}${w}${home}${far}`, k: 'good' };
     },
   },
 
@@ -1343,7 +1362,7 @@ export const DEC = {
       if (k === 'take') { eff({ h: -3, so: 3, money: -placeInc() * 0.3 }); return { t: two ? `把${wn}也接了过来。家里的药盒摆了一排，早晚各分一回。` : `把${wn}接来同住。房子小了，日子挤了，但心里踏实些。`, small: 1 }; }
       eff({ hl: -3, h: -3, so: 3 });
       if (S.flags.parWithMe) return { t: `${isWorking() ? '每天下班回到家' : '每天在家'}，给${wn}喂饭、擦身、陪着说话。${two ? `照顾${ow}时的那一套，又从头来了一遍。` : ''}`, small: 1 };
-      return { t: `${isWorking() ? '每天下班先去' : '每天一早就去'}${bothParents() ? '爸妈' : wn}家，喂饭、擦身、陪着说话。${two ? `照顾${ow}时的那一套，又从头来了一遍。` : ''}`, small: 1 };
+      return { t: `${isWorking() ? '每天下班先去' : '每天一早就去'}${bothParents() && !S.flags.parDiv ? '爸妈' : wn}家，喂饭、擦身、陪着说话。${two ? `照顾${ow}时的那一套，又从头来了一遍。` : ''}`, small: 1 };
     },
   },
 
@@ -1518,7 +1537,7 @@ export const DEC = {
       };
     },
     apply: (k, c) => {
-      if (k === 'no') { eff({ so: -4, h: -2 }); return { t: `你说最近手头也紧。${c.rel}说“那算了”。之后过年见面，话少了很多。`, k: 'bad' }; }
+      if (k === 'no') { eff({ so: -4, h: -2 }); return { t: nth('sibNo') === 1 ? `你说最近手头也紧。${c.rel}说“那算了”。之后过年见面，话少了很多。` : `你又说手头紧。${c.rel}这回没再多说，挂电话前只说了一句“知道了”。`, k: 'bad' }; } // 第二回不借，接着第一回写
       const x = k === 'all' ? c.amt : Math.round(c.amt / 2 / 1e3) * 1e3;
       lendSib(c.rel, x); eff({ so: 2 });
       return nth('sibLend') === 1 ? `借给了${c.rel}${wan(x)}，没打借条。` : `又借给了${c.rel}${wan(x)}。和上回一样，没打借条。`;
@@ -1647,20 +1666,20 @@ export const DEC = {
       if (k === 'fate') {
         if (chance(KEEP.stay)) return { t: vary('listFate0', ['公司又裁了一轮人。名单下来，上面没有你。', '又一轮裁员，隔壁组走了一半。你的名字不在名单上。', '公司又在“优化”。你低着头干了三个月的活，最后名单上没有你。']), minor: 1 };
         const n = cut();
-        return { t: vary('listFate1', [`公司又裁了一轮人，这回名单上有你。拿了${wan(n)}补偿。`, `又一轮裁员。HR约你谈话，十分钟就签了字，拿了${wan(n)}补偿。`]), k: 'bad' };
+        return { t: vary('listFate1', [`公司又裁了一轮人，这回名单上有你。拿了${wan(n)}补偿。`, `又一轮裁员。HR约你谈话，十分钟就签了字，拿了${wan(n)}补偿。`, `周一早上，门禁卡刷不开了。HR在会议室等着你，拿了${wan(n)}补偿。`, `这一轮的名单是周五下午发的。你收拾东西的时候，隔壁工位也在收拾。拿了${wan(n)}补偿。`]), k: 'bad' };
       }
-      if (k === 'take') { const n = layOff(); eff({ h: -2 }); return `你主动找HR谈了，签了协议，拿了${wan(n)}补偿。收拾东西那天，工位上的绿萝送给了隔壁同事。`; }
+      if (k === 'take') { const n = layOff(); eff({ h: -2 }); return nth('listTake') === 1 ? `你主动找HR谈了，签了协议，拿了${wan(n)}补偿。收拾东西那天，工位上的绿萝送给了隔壁同事。` : `你主动找HR谈了。这回熟门熟路，签字、交工牌，前后不到半个小时，拿了${wan(n)}补偿。`; } // 第二回接着第一回写；story.ts 认的是「你主动找HR谈了」开头
       if (k === 'next') {
         // 没被裁的（找好了下家、留了下来）还是岔路口，但不是人生大事：大事是失业（small，见 lifecycle.ts 的 resolveDec）
-        if (chance(KEEP.next())) { jumpShip(); eff({ h: 3 }); return { t: `名单公布之前，你拿到了另一家公司的offer，还是做${JOBS[S.job].n}，工资涨了一点。`, k: 'good', small: 1 }; }
-        if (chance(KEEP.nextStay)) { eff({ h: -2 }); return { t: '简历投了几十份，只有两个面试，都没下文。好在这一轮名单上最后没有你。', small: 1 }; }
-        const n = cut(); return { t: `简历投了几十份，都没下文。名单下来，上面有你。拿了${wan(n)}补偿。`, k: 'bad' };
+        if (chance(KEEP.next())) { jumpShip(); eff({ h: 3 }); return { t: nth('listNext') === 1 ? `名单公布之前，你拿到了另一家公司的offer，还是做${JOBS[S.job].n}，工资涨了一点。` : `又是名单公布之前就找好了下家。走的那天，HR说你倒是每回都比名单快一步。`, k: 'good', small: 1 }; }
+        if (chance(KEEP.nextStay)) { eff({ h: -2 }); return { t: nth('listNextStay') === 1 ? '简历投了几十份，只有两个面试，都没下文。好在这一轮名单上最后没有你。' : '又偷偷投了一轮简历，石沉大海。名单下来，还是没有你，你把招聘软件卸了。', small: 1 }; }
+        const n = cut(); return { t: nth('listNextCut') === 1 ? `简历投了几十份，都没下文。名单下来，上面有你。拿了${wan(n)}补偿。` : `下家还没找着，名单先下来了，这回上面有你。拿了${wan(n)}补偿。`, k: 'bad' };
       }
       if (k === 'connect') {
         eff({ money: -placeInc() * 0.05 });
         // 第二回托关系，接着上一回写
         if (chance(KEEP.connect())) { eff({ so: 2 }); return { t: nth('listConnect') === 1 ? '请领导吃了两顿饭，过年还送了礼。名单下来，上面没有你。' : '又托了一回关系，这回连领导的孩子在哪儿上学都打听好了。名单下来，上面还是没有你。', small: 1 }; }
-        const n = cut(); eff({ so: -2 }); return { t: `饭也请了，礼也送了。名单下来，上面还是有你。领导说“我也没办法”。拿了${wan(n)}补偿。`, k: 'bad' };
+        const n = cut(); eff({ so: -2 }); return { t: nth('listConnectCut') === 1 ? `饭也请了，礼也送了。名单下来，上面还是有你。领导说“我也没办法”。拿了${wan(n)}补偿。` : `这一回饭请了，礼也送了，名单上还是有你。领导换了人，上一回那点交情不管用了。拿了${wan(n)}补偿。`, k: 'bad' };
       }
       eff({ hl: -4, h: -3 });
       if (chance(KEEP.stay)) return { t: nth('listStay') === 1 ? '连着三个月最后一个走。名单下来，上面没有你，旁边的工位空了好几个。' : '又是三个月没在十点前下过班。名单下来，你留下了，当年带你的那个老同事走了。', small: 1 };
@@ -1695,7 +1714,7 @@ export const DEC = {
       if (k === 'home') { goHomeOld(); eff({ so: 3, h: 3 }); return `回到了${S.loc.city}。早上去公园打拳，下午和老同学喝茶、打牌。`; }
       if (k === 'snow') { startSnowbird(); eff({ h: 4 }); return { t: '入冬以后，和一群老乡在海南租了间房，住到开春再回来。', f: '2017年10月到2018年4月，在海南过冬的“候鸟”约165万人，多是北方来的老人（海南省数据）' }; }
       S.done.dance ??= S.age; // 这里已经写了加入广场舞队：随机事件 dance 不再来一遍
-      eff({ so: 4, kn: 2, h: 3 }); return { t: `报了老年大学的${pick(['书法班', '合唱团', '摄影班', '国画班', '智能手机班'])}，每周去两次。晚上还加入了小区的广场舞队。`, f: '全国有7.6万多所老年大学和老年学校，在校学员1000多万人（中国老年大学协会，2024年）' };
+      eff({ so: 4, kn: 2, h: 3 }); return { t: `报了老年大学的${pick(['书法班', '合唱团', '摄影班', '国画班', '太极班'])}，每周去两次。晚上还加入了小区的广场舞队。`, f: '全国有7.6万多所老年大学和老年学校，在校学员1000多万人（中国老年大学协会，2024年）' };
     },
   },
   // 回响引出的岔路口（发小拉你创业、找你借钱）

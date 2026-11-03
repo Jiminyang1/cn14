@@ -225,4 +225,10 @@ export function civilTry() {
   quitJob(); S.flags.civilRetry = 1; eff({ h: -4 });
   return { t: n === 1 ? '没考上。进面试的名单上没有你的名字。' : n === 2 ? '又没考上。这回差得不多，进面试的最后一名只比你高了几分。' : n === 3 ? '还是没考上。这几年的准考证收在一个信封里，已经有厚厚一沓了。' : CIVIL_LATE[(n - 4) % CIVIL_LATE.length](n), k: 'bad' };
 }
-export const gig = () => { hireInCity(chance(0.5) ? 'rider' : 'driver'); return `开始${S.job === 'rider' ? '送外卖' : '跑网约车'}，每天在路上跑十个小时。`; };
+// 一生里可能不止一回（找不到工作、裁员以后又去跑）：第二回接着第一回写
+export const gig = () => {
+  const n = S.jobs.filter(j => j.job === 'rider' || j.job === 'driver').length;
+  hireInCity(chance(0.5) ? 'rider' : 'driver');
+  const w = S.job === 'rider' ? '送外卖' : '跑网约车';
+  return !n ? `开始${w}，每天在路上跑十个小时。` : n === 1 ? `又去${w}了。手机支架、充电宝都是现成的，第二天一早就上了路。` : `兜兜转转，又回到了路上，${w}。这些年换来换去，最后接得住你的，总是这一行。`;
+};

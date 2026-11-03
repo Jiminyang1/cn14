@@ -178,8 +178,8 @@ export const MOMENTS: MomentDef[] = [
   { k: 'shut', w: 3, at: evAt('layoff', e => e.t.startsWith('生意越来越难做')), t: (L, he, a) => `${a}岁那年，生意越来越难做，${he}的店关了门。` },
   { k: 'civil', w: 4, at: L => (L.flags.civilN || 0) >= 3 && hasJob(L, 'civil') ? L.jobs.find(j => j.job === 'civil')?.age : null, t: (L, he, a) => `${he}考了${L.flags.civilN}次公务员，${a}岁那年终于考上了。` },
   { k: 'dibao', w: 4, at: evAt('dec_tight', e => e.t.startsWith('去社区申请了低保')), t: (L, he, a) => `${a}岁那年，日子实在过不下去，${he}去社区申请了低保。` },
-  { k: 'quake', w: 4, at: evAt('disaster', e => e.t.includes('地震')), t: (L, he, a) => `${a}岁那年，家里遇上了地震，一家人在帐篷里住了一个月。` },
-  { k: 'flood', w: 1, at: evAt('disaster', e => e.t.includes('洪水') || e.t.includes('发大水')), t: (L, he, a) => `${a}岁那年发大水，家里一楼被淹了。` },
+  { k: 'quake', w: 4, at: evAt('disaster', e => e.t.includes('地震')), t: (L, he, a) => `${a}岁那年，${he}遇上了一场地震。` }, // 地震按住处有好几种说法（events.ts 的 disaster），不都是「在帐篷里住了一个月」
+  { k: 'flood', w: 1, at: evAt('disaster', e => e.t.includes('洪水') || e.t.includes('发大水')), t: (L, he, a) => `${a}岁那年发大水，${he}遭了一回水灾。` },
   { k: 'kidFirst', w: 3, at: evAt('kidFeast', e => e.t.includes('第一个大学生')), t: (L, he, a) => `${a}岁那年，${he}的孩子考上了大学，是家里第一个大学生。` },
   { k: 'star', w: 3, at: evAt('star'), t: (L, he, a) => `${a}岁那年，${he}在电视上认出了初中坐在后排的同学，人家成了演员。` },
   // 普通的一生里也有只属于这一生的转折：去大城市、复读、考公、开店、回老家照顾父母、买房、住进养老院
