@@ -80,7 +80,7 @@ function DecisionSheet({ P, photo, extra }: { P: Extract<Pending, { type: 'dec' 
   return <>
     <Head k="抉择" title={d.title} photo={photo}><p>{d.body}</p></Head>
     <Card d={d} />
-    <div className="ds-ask"><b>请选择一项</b><span>点一下即盖章生效</span></div>
+    <div className="ds-ask"><b>请选择一项</b></div>
     <div className="choices">
       {d.choices.map((c, i) => (
         <Choice key={c.k} n={i + 1} on={on === c.k} picked={picked === c.k} disabled={c.off} onClick={() => choose(c.k)}>
@@ -144,7 +144,7 @@ function ZhiyuanForm({ P, photo, back }: { P: Extract<Pending, { type: 'dec' }>;
       <div className="zy">{group('冲')}{group('稳')}{group('保')}</div>
       {!noTj && <label className="chk" style={{ marginTop: 10 }}><input type="checkbox" checked={adjust} onChange={e => setAdjust(e.target.checked)} /> 服从专业调剂（不服从的话，专业没录上会被退档）</label>}
     </> : <p style={{ marginTop: 12 }}>你的分数够不上任何学校。</p>}
-    <div className="ds-ask"><b>请选择一项</b><span>点一下即盖章生效</span></div>
+    <div className="ds-ask"><b>请选择一项</b></div>
     <div className="choices">
       {c.cands.length > 0 && <Choice n={1} on={!!picked?.startsWith('apply:')} picked={!!picked?.startsWith('apply:')} disabled={!order.length} onClick={submit}>
         <span className="lb">提交志愿</span><small>{order.length ? `已填 ${order.length} 个志愿` : '先勾选至少一个学校'}</small>
