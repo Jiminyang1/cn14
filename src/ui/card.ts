@@ -26,11 +26,12 @@ const SCENE_MAX = 60;
 const firstSentence = (t: string) => { const i = t.indexOf('。'); return i > 0 ? t.slice(0, i + 1) : t; };
 const mmdd = (day: string) => { const [, m, d] = day.split('-'); return `${m}.${d}`; };
 
-/** 卡片上放哪个岔路口：「另一个你」算出来了的，分量最重的（forkW）；一样重的（中考、高考、毕业去向）挑最早的——
- *  越早的岔路口后面的日子越长，越像是「命」；再一样的挑和这一生差得最多的 */
+/** 卡片上放哪个岔路口：「另一个你」算出来了的；人人都要过的关口（中考、高考、毕业去向）往后排——
+ *  每张卡都是中考、都是「报了职业高中」，分享出去就没什么可看的。然后是分量最重的（forkW）、和这一生差得最多的、越早的 */
+const EVERYONE = new Set(['zhongkao', 'gaokao', 'graduate']);
 export function cardFork(forks: Fork[], alts: Record<number, AltLife[] | null | undefined>): CardFork | null {
   const xs = forks.map((f, n) => ({ f, x: alts[n]?.[0] || null }));
-  const best = xs.slice().sort((p, q) => +!!q.x - +!!p.x || forkW(q.f) - forkW(p.f) || p.f.a - q.f.a || (p.f.t ?? 0) - (q.f.t ?? 0) || (q.x?.diff ?? 0) - (p.x?.diff ?? 0))[0];
+  const best = xs.slice().sort((p, q) => +!!q.x - +!!p.x || +EVERYONE.has(p.f.id) - +EVERYONE.has(q.f.id) || forkW(q.f) - forkW(p.f) || (q.x?.diff ?? 0) - (p.x?.diff ?? 0) || p.f.a - q.f.a || (p.f.t ?? 0) - (q.f.t ?? 0))[0];
   if (!best) return null;
   const { f, x } = best;
   return { a: f.a, title: f.title, pick: f.pick, alt: x ? { label: x.label, t: x.step || x.line } : null };

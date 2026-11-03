@@ -142,14 +142,14 @@ test('numbers stay whole and stay with their unit at every width, also when cut'
   }
 });
 
-// 卡片挑哪个岔路口：一样重的（中考、高考、毕业去向）挑最早的，再一样的挑和这一生差得最多的；没有「另一个你」的排在最后
-test('the card picks the earliest of equally heavy forks', () => {
+// 卡片挑哪个岔路口：人人都要过的关口（中考、高考、毕业去向）往后排，然后是分量重的、差得多的、早的；没有「另一个你」的排在最后
+test('the card prefers a fork of this life over the ones everyone passes', () => {
   const fk = (id: string, a: number, title: string) => ({ id, a, t: 0, title, pick: '选了的', alt: ['没选的'], ks: ['x'], res: '结果' }) as unknown as E.Fork;
   const alt = (diff: number) => [{ k: 'x', label: '没选的', step: '那一步。', line: `那一步。差了${diff}处。`, diff }];
   const forks = [fk('zhongkao', 15, '中考'), fk('gaokao', 18, '高考'), fk('graduate', 22, '毕业去向'), fk('marry', 27, '结婚')];
-  expect(cardFork(forks, { 0: alt(1), 1: alt(3), 2: alt(5), 3: alt(9) })?.title).toBe('中考');
-  // 最早的那个没算出「另一个你」：挑下一个早的
-  expect(cardFork(forks, { 0: null, 1: alt(3), 2: alt(5), 3: alt(9) })?.title).toBe('高考');
-  // 同一岁的两个一样重的：差得多的那个
-  expect(cardFork([fk('gaokao', 18, '高考'), fk('graduate', 18, '毕业去向')], { 0: alt(1), 1: alt(4) })?.title).toBe('毕业去向');
+  expect(cardFork(forks, { 0: alt(1), 1: alt(3), 2: alt(5), 3: alt(9) })?.title).toBe('结婚');
+  // 这一生特有的那个没算出「另一个你」：在人人都过的关口里挑差得最多的
+  expect(cardFork(forks, { 0: alt(1), 1: alt(3), 2: alt(5), 3: null })?.title).toBe('毕业去向');
+  // 一样重、差得一样多的：早的
+  expect(cardFork([fk('gaokao', 18, '高考'), fk('graduate', 22, '毕业去向')], { 0: alt(4), 1: alt(4) })?.title).toBe('高考');
 });
