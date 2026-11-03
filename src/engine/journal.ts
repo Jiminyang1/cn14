@@ -8,7 +8,7 @@ import { pick } from './rng';
 declare module './types' {
   // y、m：写下时是公历哪年哪月（和页头的「X年X月」一致）
   interface Doc { m: number }
-  // x：人生大事（见 major）；id：是哪个事件、抉择（抉择是 dec_ 加抉择名）写下的，小传挑少见的时刻用（story.ts 的 MOMENTS）
+  // x：人生大事（见 major）；id：是哪个事件、抉择（抉择是 dec_ 加抉择名）、行动（act_ 加行动名）写下的，小传挑少见的时刻用（story.ts 的 MOMENTS）
   interface LogEntry { y: number; m: number; x?: 1; id?: string }
   interface Life {
     vary?: Record<string, number>; // 反复发生的事已经用过哪几种说法（位掩码，见 vary）

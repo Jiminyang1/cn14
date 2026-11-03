@@ -30,6 +30,7 @@ export * from './schedule';
 export * from './content/events';
 export * from './content/decisions';
 export * from './content/daily';
+export * from './content/deck';
 export * from './content/echoes';
 export * from './content/late';
 export * from './story';

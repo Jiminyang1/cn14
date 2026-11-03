@@ -9,6 +9,7 @@ import { EVENTS, EV_DOM } from './content/events';
 import { huntMonth, monthDecisions, schoolDecision, yearDecisions } from './content/decisions';
 import { planDaily } from './content/daily';
 import { countyMid, inDeck } from './content/kid';
+import { evCap } from './content/deck';
 import { domK, slotsYear } from './focus';
 import { carer } from './parents';
 import { isWorking, retire, retireAge } from './career';
@@ -55,6 +56,7 @@ function evOK(ev, cm: number) {
   if (ev.once && S.done[ev.id] != null) return false;
   if (ev.gap && S.done[ev.id] != null && S.age - S.done[ev.id] < ev.gap) return false;
   if (ev.max && (S.evN?.[ev.id] || 0) >= ev.max) return false; // 一生最多几次：说法用完了就不再发生（见 AGENTS.md「不重复」）
+  if ((S.evN?.[ev.id] || 0) >= evCap(ev)) return false;         // 这一生手里的牌（content/deck.ts）：小事件不是每一生都有，会反复发生的也只来几回
   if (ev.mo && !ev.mo.includes(cm)) return false;
   return !ev.c || !!ev.c();
 }
