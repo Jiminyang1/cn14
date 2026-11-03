@@ -17,7 +17,7 @@ import { S } from '../state';
 import { chance, clamp, pick, ri, wpick } from '../rng';
 import { eff } from '../stats';
 import { wan } from '../format';
-import { evTimes, log, major, noteMoney, vary } from '../journal';
+import { evTimes, log, major, noteMoney, seedSay, vary } from '../journal';
 import { nowM } from '../calendar';
 import { calMonth } from '../monthly';
 import { kidsAlive } from '../family';
@@ -486,7 +486,8 @@ export const KIDS_DEC = {
       }
       if (k === 'near') {
         if (c.v === 'lb') return { t: `${kid.name}留在老家，上了${townW(T)}的初中，住校。${g ? `周末回${g}那儿，` : ''}一个月给你打两次电话。`, small: 1 };
-        return { t: c.v === 'rural' ? `${kid.name}在镇上读初中，每天骑车来回，中午在学校吃一顿。` : `${kid.name}上了家门口的公办初中，早上七点出门，走路十分钟。`, small: 1 };
+        return { t: c.v === 'rural' ? `${kid.name}在镇上读初中，每天骑车来回，中午在学校吃一顿。` : seedSay('kidMid' + kid.name, [`${kid.name}上了家门口的公办初中，早上七点出门，走路十分钟。`, `${kid.name}按片区上了${S.loc.city}的一所公办初中。离家近，中午还能回家吃饭。`,
+          `${kid.name}上了家门口的公办初中。开学那天${kid.sex === 'M' ? '他' : '她'}不让你送，说同学看见了丢人。`]), small: 1 };
       }
       if (k === 'send') {
         sendAway(kid, 'home'); kid.fee = undefined; kid.edge = (kid.edge || 0) - 0.04; kid.close = clamp((kid.close ?? 70) - 6, 0, 100); eff({ h: -4 });

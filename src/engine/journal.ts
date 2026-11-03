@@ -95,6 +95,28 @@ export const nthOf = (id: string, xs: string[]): string | null => xs[nth(id) - 1
 /** 随机事件这一次是这一生里的第几次（从 1 起，lifecycle.ts 的 fire 在 run 之前记好） */
 export const evTimes = (id: string) => S.evN?.[id] || 0;
 
+// ===== 按这一生挑说法 =====
+// 结构性的句子（上小学、毕业、亲人去世、退休、升职、日子宽裕了……）每一生都要写，原来一件事只有一句：
+// 连着玩，局局都是「上小学了。开学第一天，门口挤满了拍照的家长。」读第二局最先发现「和上一局一样」的就是这些。
+// 现在按处境写几种说法（城乡、家境、谁带大的、之前发生过什么），再按这一生的种子挑一句；一句话拆成几截各挑一截
+// （谁送你去的、那天是什么样子），拼出来的就更像这个人自己的。
+// 不耗随机数：按种子和名目哈希（FNV-1a，再过一遍 murmur3 的收尾，相邻的名目才互不相干），改了说法不牵动这一生的走向；
+// 同一个种子永远挑同一句（重放、「另一个你」都一样）
+const seedHash = (s: string) => {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; }
+  h ^= h >>> 16; h = Math.imul(h, 0x85ebca6b); h ^= h >>> 13; h = Math.imul(h, 0xc2b2ae35); h ^= h >>> 16;
+  return h >>> 0;
+};
+export type SayOpt = string | [unknown, string] | null | undefined | false;
+/** 从此刻说得通的几句里按这一生的种子挑一句（[条件, 文字] 或直接文字；null、false 跳过）。一句都说不通是 ''。
+ *  同一件事一生里有好几回的（爸爸、妈妈先后去世），key 要分开写 */
+export function seedSay(key: string, xs: SayOpt[]): string {
+  const ok: string[] = [];
+  for (const x of xs) if (typeof x === 'string') ok.push(x); else if (Array.isArray(x) && x[0]) ok.push(x[1]);
+  return ok.length ? ok[seedHash(`${S.seed}|say|${key}`) % ok.length] : '';
+}
+
 // ===== 大笔进出 =====
 // 年终小结写清楚这一年钱的大进大出是哪来的（公积金提取、继承、买房、陪嫁……），不然现金突然多了、少了一大块，看不出原因。
 // 事件和抉择发生时自动记（lifecycle.ts 的 fire、resolveDec），不经过事件的（退休提公积金、继承）在各自的地方记。无界面的人生不记

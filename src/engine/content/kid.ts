@@ -22,6 +22,7 @@ import { tutorFee } from '../education';
 import { JOBS, isWorking } from '../career';
 import { meetCrush } from './echoes';
 import { LANG, tongue, tongueBody, tongueKind, tongueW } from './origin';
+import { seedSay } from '../journal';
 
 declare module '../types' {
   interface Flags {
@@ -595,7 +596,8 @@ export const KID_DEC = {
     apply: lead('kidWallet', () => '放学路上，你在路边捡到一个钱包，里面有两百块钱。', k => {
       mark('kidWallet', k);
       shape(k === 'teacher' ? { c: 0.04, e: 0.05, n: -0.04 } : k === 'keep' ? { c: -0.15, a: -0.08, n: 0.1 } : { e: -0.08, a: 0.06 });
-      if (k === 'teacher') { eff({ h: 1, so: 1 }); return '你把钱包交给了老师。失主送来一面锦旗，校长在升旗仪式上念了你的名字。'; }
+      if (k === 'teacher') { eff({ h: 1, so: 1 }); return seedSay('wallet', ['你把钱包交给了老师。失主送来一面锦旗，校长在升旗仪式上念了你的名字。', '你把钱包交给了老师。失主是个卖菜的阿姨，第二天提着一袋橘子找到了学校，非要塞给你。',
+        '你把钱包交给了老师。失主找到学校的时候，钱包里的钱一分没少。校长在升旗仪式上念了你的名字。']); }
       if (k === 'keep') { eff({ h: -1, money: 200 }); return '你把钱藏在了书包夹层里。买了几次零食，每次都心里发慌。'; }
       if (chance(0.5)) { kx().wait = 1; eff({ h: 2 }); return '你在路边等了快一个小时，一个阿姨急匆匆地跑回来，翻着钱包直说谢谢，塞给你一袋橘子。'; }
       eff({ h: -1 }); return '你在路边等到天黑，也没人来。回家晚了，挨了一顿骂。第二天，你把钱包交给了老师。';
@@ -718,7 +720,9 @@ export const KID_ECHOES: any[] = [
   // 当年交给老师、等失主的（偷偷留下的那条在 echoes.ts 的 echoWallet）
   { id: 'echoWallet2', a: [22, 50], once: 1, w: 2.5, c: () => ['teacher', 'back'].includes(kp('kidWallet')) && working(), run: () => {
     eff({ so: 1, h: 1 });
-    if (kp('kidWallet') === 'teacher') return '在公司楼下捡到一张工牌，你送去了前台。第二天，那个人特意找过来道谢。你想起小学的升旗仪式上，校长念到你名字的时候，你的脸一直红到了耳朵根。';
+    if (kp('kidWallet') === 'teacher') return seedSay('wallet2', ['在公司楼下捡到一张工牌，你送去了前台。第二天，那个人特意找过来道谢。你想起小学的升旗仪式上，校长念到你名字的时候，你的脸一直红到了耳朵根。',
+      `在${S.loc.city}的车站捡到一个钱包，你交给了值班的工作人员。走出站的时候，你想起小学那回，校长在升旗仪式上念你的名字，你的脸一直红到了耳朵根。`,
+      '在楼下的快递柜旁边捡到一部手机。你等到机主打过来，送下楼去。那人谢了半天，你说没事。小时候那个钱包交给老师以后，你就一直是这样。']);
     // 有地铁的是大城市和省会；别处坐的是公交
     const sub = S.loc.kind === 'big' || S.loc.kind === 'capital', on = sub ? '在地铁上' : '在公交车上';
     return kx().wait ? `${on}捡到一个钱包。你在原地等了一会儿，失主果然跑了回来，跟当年那个塞给你橘子的阿姨一样，翻着钱包直说谢谢。` : `${on}捡到一个钱包。你想起小时候在路边傻等到天黑的那一回，这次直接交给了${sub ? '站务员' : '司机'}。`;
@@ -758,7 +762,9 @@ export const KID_ECHOES: any[] = [
       return `${kd.name}的卷子要家长签字。你签完名，顺手在旁边写了个「阅」，跟当年${who}签的一模一样。${kd.name}问你这是什么意思。`;
     }
     if (k === 'forge') return `这些年${JOBS[S.job]?.blue ? '在工资条、考勤表上签过的名字，数都数不清' : '签过的合同、报销单，摞起来有一人高'}。你的签名还是小时候模仿${who}的那个样子，最后一笔往上一挑。`;
-    if (k === 'honest') { eff({ so: 1 }); return '季度汇报，你把没做完的那一项放在了第一页。领导愣了一下，说你倒是实在。你从小就这样，考砸的卷子也是自己拿回家的。'; }
+    if (k === 'honest') { eff({ so: 1 }); return seedSay('honest', ['季度汇报，你把没做完的那一项放在了第一页。领导愣了一下，说你倒是实在。你从小就这样，考砸的卷子也是自己拿回家的。',
+      '工作上出了个差错，是你经手的。你第一个举了手。散会以后，同事说你傻，你说：「早晚要查出来的。」你从小就这样，考砸的卷子也是自己拿回家的。',
+      `年终总结，别人写的都是做成了什么，你把没做成的也一条一条写上了。领导在${JOBS[S.job]?.blue ? '班组会' : '会'}上说，就喜欢你这样的。你想起小时候，考砸的卷子是你自己拿回家的。`]); }
     eff({ h: 1 }); return '回老家收拾老屋，从柜子里翻出一沓你小学的卷子，每一张的分数旁边都签着一个歪歪扭扭的「阅」。';
   } },
   { id: 'echoPet', a: [15, 45], once: 1, w: 3, c: () => {

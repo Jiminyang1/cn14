@@ -28,6 +28,7 @@ import { calYear } from '../monthly';
 import { goHomeOld } from '../turns';
 import { liquidBalance } from '../accounts';
 import { PAL_KEPT, hill, rite, tibetan, yard } from './echoes';
+import { seedSay } from '../journal';
 
 declare module '../types' {
   interface Life { late?: Late }
@@ -563,7 +564,8 @@ export const LATE_EVENTS: any[] = [
   // ---- 趁还走得动（lasttrip）：一件事引出来；没去成的，后来再也没去成 ----
   { id: 'tripCall', a: [70, 84], once: 1, w: 3, c: () => doneAge('lasttrip') == null && !lateBusy() && S.st.hl >= 45 && !S.flags.disabled && S.flags.oldLive !== 'home' && tripOpts().length > 0, run: () => {
     soon('lasttrip');
-    return pick(['体检的医生看着你膝盖的片子说，磨得厉害了，「想去哪儿，趁现在。」', '老同学群里，又有一个人的头像变成了黑白的。']);
+    return pick(['体检的医生看着你膝盖的片子说，磨得厉害了，「想去哪儿，趁现在。」', '老同学群里，又有一个人的头像变成了黑白的。', '楼下一起晒太阳的老伙计，上个月还说要去看海，这个月人就住进了医院。',
+      `${S.loc.city}入了冬。你站在窗前看了很久，想起有几个地方，说了一辈子要去，一直没去。`]);
   } },
   { id: 'tripMiss', a: [74, 105], once: 1, w: 4, c: () => { const T = late().trip; return T?.k === 'stay' && S.age - T.at >= 3; }, run: () => {
     const T = late().trip; eff({ h: -2 });
@@ -578,7 +580,8 @@ export const LATE_EVENTS: any[] = [
     const pl = S.ppl?.pal;
     // 住养老院的：身后事是从同屋的老人身上想起来的
     if (S.flags.oldLive === 'home') return pick([`${ptNow() ? '隔壁屋' : '同屋'}的老人夜里走了。第二天一早，那张床就换上了新床单。`, '养老院里又办了一回后事。护工收拾遗物的时候，你在门口看了很久：一个人一辈子，装了两个纸箱。']);
-    return pl && !pl.alive && S.done.palGone != null ? `清明去给${pl.name}上坟。${ta(pl.sex)}的墓碑上落满了灰，你用袖子擦了擦，在旁边坐了很久。` : pick([tibetan() ? '去寺里给爸妈点灯，回来的路上腿软，歇了三回。' : `${rite() === 'han' ? '清明' : ''}去给爸妈上坟，${S.home.kind === 'rural' && !plainHome() ? '下山的时候' : '回来的路上'}腿软，歇了三回。`, '老同学群里又少了一个人。你翻着群成员，数了数还剩几个。']);
+    return pl && !pl.alive && S.done.palGone != null ? `清明去给${pl.name}上坟。` + seedSay('palGrave', [`${ta(pl.sex)}的墓碑上落满了灰，你用袖子擦了擦，在旁边坐了很久。`, `你带了一瓶${ta(pl.sex)}以前爱喝的酒，倒了一半在碑前，剩下的自己喝了。`,
+      `碑上的照片是${ta(pl.sex)}五十来岁时候拍的。你看着那张照片，想，自己现在比${ta(pl.sex)}那时候老多了。`]) : pick([tibetan() ? '去寺里给爸妈点灯，回来的路上腿软，歇了三回。' : `${rite() === 'han' ? '清明' : ''}去给爸妈上坟，${S.home.kind === 'rural' && !plainHome() ? '下山的时候' : '回来的路上'}腿软，歇了三回。`, '老同学群里又少了一个人。你翻着群成员，数了数还剩几个。']);
   } },
   { id: 'graveBack', a: [82, 110], once: 1, w: 5, c: () => { const G = late().grave; return !!G && G.k !== 'none' && S.age - G.at >= 2; }, run: () => {
     const G = late().grave, p = S.fam.partner, k = closest();
@@ -678,7 +681,7 @@ export const LATE_EVENTS: any[] = [
   // 最后一个：毕业五十年那一桌老同学（oldReunion），就剩你了
   { id: 'lastOne', a: [86, 110], once: 1, w: 5, c: () => !pal() && S.edu >= 1, run: () => {
     eff({ h: -3 });
-    if (S.done.oldReunion != null) return { t: '老了以后的那次同学聚会，后来又聚过两回，一回比一回少。今年清明，那天坐在你旁边的老同学，家里人打来电话，说人走了。那一桌人，就剩你了。', k: 'loss' };
+    if (S.done.oldReunion != null) return { t: '老了以后的那次同学聚会，后来又聚过两回，一回比一回少。' + seedSay('lastOne', ['今年清明，那天坐在你旁边的老同学，家里人打来电话，说人走了。那一桌人，就剩你了。', '最后一个跟你还通电话的老同学，上个月也走了。那一桌人，就剩你了。', '今年过年，你在群里发了一句「新年好」，没有一个人回。那一桌人，就剩你了。']), k: 'loss' };
     return { t: '老同学群里很久没有人说话了。你点开群成员一个一个往下翻，最后在群里发了一句「还有人吗」。到晚上，也没有人回。', k: 'loss' };
   } },
   { id: 'hundred', a: [100, 100], once: 1, w: 40, run: () => {

@@ -8,7 +8,7 @@
 import { S } from './state';
 import { chance, clamp, wpick } from './rng';
 import { JOBS, RAISE, isWorking, raise } from './career';
-import { log, varyIf } from './journal';
+import { log, seedSay, varyIf } from './journal';
 import { MONTHS, perMonth } from './monthly';
 
 declare module './types' {
@@ -105,9 +105,16 @@ const RAISE_P = 0.15;
 const raiseLines = (): [unknown, string][] => {
   const j = S.job, J = JOBS[j] || ({} as any), desk = !J.blue && j !== 'boss', priv = !!J.priv, emp = !J.blue || ['factory', 'skilled', 'build', 'migrant'].includes(j);
   const shop = j === 'shop' || j === 'boss', road = j === 'rider' || j === 'driver';
-  return [[emp, '工作上很拼，涨了工资。'], [desk, '年底考核拿了优秀，工资涨了一档。'], [priv, '项目做得漂亮，领导在会上点了你的名，下个月工资条多了一截。'],
-    [emp, '加了一年的班，换来一次加薪。'], [priv, '同一批进来的人里，你第一个涨了薪。'], [priv || J.stable, '领导把最难的活交给你，干成了，工资也跟着涨了。'],
-    [priv, '调薪的名单出来，你的名字排在前面。'], [emp, '这几年攒下的口碑，换来了一次加薪。'],
+  // 句子的条数和条件不能动（varyIf 用完了就不再耗随机数，多一句少一句都会牵动这一生）：要多几种说法，就在一句里面按种子换（seedSay）
+  const c = S.loc.city, pt = S.fam.married && S.fam.partner?.alive ? S.fam.partner.name : '';
+  return [[emp, seedSay('rw0', ['工作上很拼，涨了工资。', '这一年你几乎没休过周末。年底调薪的时候，你的那一档往上走了一格。', [!!pt, `工作上很拼，涨了工资。${pt}说，涨的那点钱还不够你买药的，你笑了笑。`]])],
+    [desk, seedSay('rw1', ['年底考核拿了优秀，工资涨了一档。', '年底考核拿了优秀。拿到结果那天，你在工位上坐了一会儿，才想起来该高兴。'])],
+    [priv, seedSay('rw2', ['项目做得漂亮，领导在会上点了你的名，下个月工资条多了一截。', `项目上线那天，你在${c}的写字楼里熬到了天亮。下个月，工资条上多了一截。`])],
+    [emp, seedSay('rw3', ['加了一年的班，换来一次加薪。', '加了一年的班，换来一次加薪。你算了算，摊到每个加班的晚上，也就一顿外卖钱。'])],
+    [priv, seedSay('rw4', ['同一批进来的人里，你第一个涨了薪。', '同一批进来的人里，你第一个涨了薪。消息传得很快，那几天食堂里有人冲你挤眼睛。'])],
+    [priv || J.stable, seedSay('rw5', ['领导把最难的活交给你，干成了，工资也跟着涨了。', '那件谁都不想接的活落到了你头上。干成以后，领导没多说什么，工资涨了。'])],
+    [priv, seedSay('rw6', ['调薪的名单出来，你的名字排在前面。', '调薪的名单出来，你的名字排在前面。你装作没看见，回到工位上，又看了一遍。'])],
+    [emp, seedSay('rw7', ['这几年攒下的口碑，换来了一次加薪。', '这几年踏踏实实攒下的口碑，换来了一次加薪。老同事说：「早该给你涨了。」'])],
     [J.blue && emp, '计件的活你干得最快，月底的工资条上多了一截。'], [J.blue && emp, '班长把最难的活交给你，干成了，工资也跟着涨了一级。'],
     [j === 'farmer', '多包了几亩地，起早贪黑忙了一年，卖粮的钱比往年多了一截。'], [j === 'farmer', '跟着村里的合作社种了新品种，收的时候卖了个好价钱。'], [j === 'farmer', '农闲的时候也没歇着，出去打了几个月零工，一年下来多挣了一笔。'],
     [shop, '生意做顺了，回头客越来越多，一个月多挣了一截。'], [shop, '起早贪黑守着店，这一年的流水比去年多了两成。'], [shop, '接下了一笔大单，忙了两个月，赚得比往年都多。'],

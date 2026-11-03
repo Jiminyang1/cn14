@@ -1,7 +1,7 @@
 // 抉择：哪些抉择会出现、在哪个月（monthDecisions、yearDecisions、schoolDecision），以及每个抉择的选项和结果（DEC）。
 // 抉择：{ build: () => { title, body, fact?, card?, choices, ctx? } | null, apply: (选中的 k, ctx) => 文字或{t,k,f} | null }
 
-import { gradDoc, lastDoc, markDoc, marryDoc, schoolRows, vocSchool } from '../docs';
+import { gradDoc, lastDoc, markDoc, marryDoc, schoolRows, unitName, vocSchool } from '../docs';
 import type { Choice, Partner } from '../types';
 import { fpow } from '../fmath';
 import { BIG, BIRTH_TOTAL, NATION, PBY } from '../data';
@@ -12,7 +12,7 @@ import { JOBS, RAISE, RESID_PENSION_JOBS, civilTry, didJob, gig, gradJob, hire, 
 import { supportOf } from '../family';
 import { LOVE_COLD, MEET_HOW, READY0, READY_K, becameJob, breakUp, bianzhi, soon, wedAgeOK, wedMark, wedTerms, famSay, famView, feelWord, loveOf, loveWord, noteLove, partnerBrief, selfP, theirWhys, matchmaker, mShift, mutualP, myEdu, partnerInc, partnerJob, partnerLoc, partnerRows, pickW, ptJobName, theirPar, theirView, togetherLine, wedLine, worstOf } from '../romance';
 import { S } from '../state';
-import { log, logLater, nth, vary } from '../journal';
+import { log, logLater, nth, seedSay, vary } from '../journal';
 import { badCredit, houseAt, houseUp, upsize, rentY, buyNow, houseHelp, houseHere, houseHome, inlawHelp, mate, foreclose, hhIncome, loanBal, loanArrears, loanPayY, planSub, prepayLoans, sellHouse, sellInherited } from '../housing';
 import { awayFromHome, cityLoc, farFromParents, homeCity, migrantCity, moveTo, placeCons, placeHp, placeInc, placeLive, placeName } from '../place';
 import { babyP, canBaby, conceive, kidsAlive, sibsAlive } from '../family';
@@ -904,7 +904,9 @@ export const DEC = {
         return n > 1 ? '又有公司来挖你。你拿着offer去找领导，领导说「再看看」，就没了下文。你也没走。' : '你拿着offer去找领导谈。领导说「我理解，但今年真没有名额」。你没走。';
       }
       // 涨工资统一走 raise（career.ts）：涨得多的人越往上越难涨，实际涨幅可能不到 RAISE.hop
-      if (k === 'hop') { const w = S.wageK; hire(S.job); S.wageK = w; raise(RAISE.hop); eff({ hl: -2 }); return nth('hop') === 1 ? `跳槽到了新公司，工资涨了${c.more}。` : `又跳了一次槽。新公司的工牌换了个颜色，工资涨了${c.more}，加班也跟着涨了。`; }
+      if (k === 'hop') { const w = S.wageK; hire(S.job); S.wageK = w; raise(RAISE.hop); eff({ hl: -2 }); const u = unitName(), to = u ? `跳槽到了${u}` : '跳槽到了新公司';
+        return nth('hop') === 1 ? seedSay('hop', [`${to}，工资涨了${c.more}。`, `${to}。入职那天领了新工牌、新电脑，工资涨了${c.more}。`, `交接完最后一个项目，${to}，工资涨了${c.more}。老同事给你建了个群，叫「常回来看看」。`])
+          : `又跳了一次槽，${u ? `这回是${u}` : '新公司的工牌换了个颜色'}。工资涨了${c.more}，加班也跟着涨了。`; }
       eff({ money: -placeInc() * 1.2 }); hire(wpick({ boss: 1, shop: 1.5 })); return '辞了职，和朋友合伙做起了生意。';
     },
   },
@@ -1504,7 +1506,7 @@ export const DEC = {
       if (k === 'no') return null;
       if (k === 'all') { prepayLoans(loanBal()); eff({ h: 4 }); return { t: '把房贷一次还清了。', k: 'good' }; }
       prepayLoans(c.part); eff({ h: 2 });
-      return S.loans.length ? `提前还了${wan(c.part)}，月供降到了${wan(loanPayY() / 12)}。` : { t: `提前还了${wan(c.part)}，房贷还清了。`, k: 'good' };
+      return S.loans.length ? `提前还了${wan(c.part)}，月供降到了${wan(loanPayY() / 12)}。` + seedSay('prepay', ['', '银行的柜员说，你这样的现在不多了。', '还完从银行出来，你算了算，少付的利息够全家出去玩一趟。']) : { t: `提前还了${wan(c.part)}，房贷还清了。`, k: 'good' };
     },
   },
 
@@ -1607,7 +1609,8 @@ export const DEC = {
       }
       // 请护工、接来同住、自己照顾：岔路口，但不算人生大事（small）；辞职回老家是（换了工作和城市）
       // 护工按月付，从父母的账上出（household.ts 的 nurseY），花完了由子女分摊；原来只扣你一次
-      if (k === 'care') { S.fam[c.who].nurse = 1; eff({ h: -2 }); const m = wan(nurseY() / 12); return { t: two ? `给${wn}也请了护工，每月又是${m}。家里的开销，又多了一大块。` : `给${wn}请了护工，每月${m}，每个月的开销多了一大块。`, small: 1 }; }
+      if (k === 'care') { S.fam[c.who].nurse = 1; eff({ h: -2 }); const m = wan(nurseY() / 12); return { t: two ? `给${wn}也请了护工，每月又是${m}。家里的开销，又多了一大块。` : seedSay('nurse', [`给${wn}请了护工，每月${m}，每个月的开销多了一大块。`, `给${wn}请了护工，每月${m}。护工是${S.home.kind === 'rural' ? '邻村' : '外地'}来的，五十多岁，说话嗓门大，你走的时候特意多嘱咐了几句。`,
+        `给${wn}请了护工，每月${m}。你在家里装了一个摄像头，上班的时候时不时打开手机看一眼。`]), small: 1 }; }
       if (k === 'take') { eff({ h: -3, so: 3, money: -placeInc() * 0.3 }); return { t: two ? `把${wn}也接了过来。家里的药盒摆了一排，早晚各分一回。` : `把${wn}接来同住。房子小了，日子挤了，但心里踏实些。`, small: 1 }; }
       eff({ hl: -3, h: -3, so: 3 });
       if (S.flags.parWithMe) return { t: `${isWorking() ? '每天下班回到家' : '每天在家'}，给${wn}喂饭、擦身、陪着说话。${two ? `照顾${ow}时的那一套，又从头来了一遍。` : ''}`, small: 1 };
@@ -1753,8 +1756,11 @@ export const DEC = {
         k === 'none' ? undefined : c.son || k === 'all' ? 'house' : 'car'); // 女儿只陪嫁了车的，房子没出钱
       eff({ h: k === 'none' ? (c.son ? -2 : 1) : 4 });
       const owe = `${c.son && c.bride >= 1000 ? '连彩礼、酒席在内' : '连酒席在内'}，一共花了约${wan(spend)}。` + (S.debt > 0 ? `目前还欠着${wan(S.debt)}。` : '');
-      if (c.son) return { t: `${kd.name}结婚了。${k === 'none' ? '婚房没买成，小两口先租房住，亲家那边有些不高兴。' : `你出了${k === 'all' ? '全部' : '一半'}首付，婚房写的是他们的名字。`}${owe}`, k: 'good' };
-      return { t: `${kd.name}出嫁了。${k === 'none' ? '男方给的彩礼，你们原样让她带了过去。' : k === 'all' ? '你陪嫁了一辆车，还帮小两口出了一半首付。' : '你陪嫁了一辆车。'}${owe}`, k: 'good' };
+      // 婚礼那天的一个画面（seedSay，按种子挑）：原来只有钱的事
+      const day = seedSay('kidWed' + kd.name, ['', `婚礼那天，你上台讲了几句话，准备了一晚上的稿子，一句也没想起来。`, `婚礼在${S.loc.city}的一家酒店办的。敬酒的时候，${kd.name}叫了亲家一声「爸」「妈」，你在旁边举着杯子，笑得有点僵。`,
+        `婚礼的前一晚，你翻出了${kd.name}小时候的照片，一张一张看到半夜。`]);
+      if (c.son) return { t: `${kd.name}结婚了。${k === 'none' ? '婚房没买成，小两口先租房住，亲家那边有些不高兴。' : `你出了${k === 'all' ? '全部' : '一半'}首付，婚房写的是他们的名字。`}${owe}${day}`, k: 'good' };
+      return { t: `${kd.name}出嫁了。${k === 'none' ? '男方给的彩礼，你们原样让她带了过去。' : k === 'all' ? '你陪嫁了一辆车，还帮小两口出了一半首付。' : '你陪嫁了一辆车。'}${owe}${day}`, k: 'good' };
     },
   },
 
@@ -1873,7 +1879,7 @@ export const DEC = {
       if (k === 'take') { const x = inheritSplit(c.n, true); eff({ so: -2 }); return `父母都走了。按老规矩，房子归了你，连同存款共继承约${wan(x)}的资产，房子还没有卖。姐妹们没争，只是后来走动少了。`; }
       const x = inheritSplit(1, true, true);
       if (k === 'court') { const fee = Math.round(x * 0.05 / 1e2) * 1e2; eff({ money: -fee, so: -8, h: -5 }); return { t: `父母都走了，兄弟姐妹为老房子打了一年多官司。按法律平分，你分到约${wan(x)}，律师费花了${wan(fee)}。兄弟姐妹之间，从此不再来往。`, k: 'bad' }; }
-      eff({ so: -1 }); return `父母都走了。老房子卖了，所有东西兄弟姐妹${c.n}人平分，你分到约${wan(x)}。`;
+      eff({ so: -1 }); return `父母都走了。老房子卖了，所有东西兄弟姐妹${c.n}人平分，你分到约${wan(x)}。` + seedSay('heirSplit', ['', '签字那天，兄弟姐妹几个在中介的小屋里坐了一排，谁也没多说话。', '交房之前，你们几个回去最后看了一眼，每人带走了一样东西。', `买房的是一对年轻夫妻，看房的时候问了一句：「这家的老人是做什么的？」你说了，说着说着，嗓子就哑了。`]);
     },
   },
 
@@ -1906,23 +1912,24 @@ export const DEC = {
     },
     // 第二回起没有弹窗，时间线上的那一句要把你怎么做的、结果怎样一起说清楚，接着上一回写「又」
     apply: k => {
-      const again = nth('layList') > 1, job = JOBS[S.job].n;
+      // 第二回起写上是哪家公司（劳动合同上的单位名，docs.ts 的 unitName），读起来是这一生的那家公司
+      const again = nth('layList') > 1, job = JOBS[S.job].n, co = unitName() || '公司';
       const cut = () => { const n = layOff(); eff({ h: -6 }); return n; };
       if (k === 'take') { const n = layOff(); eff({ h: -2 }); return again ? `你主动找HR谈了。又一轮裁员，这回你没等名单，签字、交工牌，前后不到半个小时，拿了${wan(n)}补偿。` : `你主动找HR谈了，签了协议，拿了${wan(n)}补偿。收拾东西那天，工位上的绿萝送给了隔壁同事。`; } // story.ts 认的是「你主动找HR谈了」开头
       if (k === 'next') {
         // 没被裁的（找好了下家、留了下来）还是岔路口，但不是人生大事：大事是失业（small，见 lifecycle.ts 的 resolveDec）
-        if (chance(KEEP.next())) { jumpShip(); eff({ h: 3 }); return { t: again ? `公司又要裁人。你没等名单，先找好了下家，还是做${job}。走的那天，HR说你倒是比名单快一步。` : `名单公布之前，你拿到了另一家公司的offer，还是做${job}，工资涨了一点。`, k: 'good', small: 1 }; }
-        if (chance(KEEP.nextStay)) { eff({ h: -2 }); return { t: again ? '公司又要裁人。你又偷偷投了一轮简历，石沉大海。名单下来，还是没有你，你把招聘软件卸了。' : '简历投了几十份，只有两个面试，都没下文。好在这一轮名单上最后没有你。', small: 1 }; }
-        const n = cut(); return { t: again ? `公司又要裁人。下家还没找着，名单先下来了，这回上面有你。拿了${wan(n)}补偿。` : `简历投了几十份，都没下文。名单下来，上面有你。拿了${wan(n)}补偿。`, k: 'bad' };
+        if (chance(KEEP.next())) { jumpShip(); eff({ h: 3 }); return { t: again ? `${co}又要裁人。你没等名单，先找好了下家，还是做${job}。走的那天，HR说你倒是比名单快一步。` : `名单公布之前，你拿到了另一家公司的offer，还是做${job}，工资涨了一点。`, k: 'good', small: 1 }; }
+        if (chance(KEEP.nextStay)) { eff({ h: -2 }); return { t: again ? `${co}又要裁人。你又偷偷投了一轮简历，石沉大海。名单下来，还是没有你，你把招聘软件卸了。` : '简历投了几十份，只有两个面试，都没下文。好在这一轮名单上最后没有你。', small: 1 }; }
+        const n = cut(); return { t: again ? `${co}又要裁人。下家还没找着，名单先下来了，这回上面有你。拿了${wan(n)}补偿。` : `简历投了几十份，都没下文。名单下来，上面有你。拿了${wan(n)}补偿。`, k: 'bad' };
       }
       if (k === 'connect') {
         eff({ money: -placeInc() * 0.05 });
-        if (chance(KEEP.connect())) { eff({ so: 2 }); return { t: again ? '公司又要裁人。你又托了一回关系，这回连领导的孩子在哪儿上学都打听好了。名单下来，上面没有你。' : '请领导吃了两顿饭，过年还送了礼。名单下来，上面没有你。', small: 1 }; }
-        const n = cut(); eff({ so: -2 }); return { t: again ? `公司又要裁人。你又请领导吃了饭，可领导换了人，上一回那点交情不管用了。名单上有你，拿了${wan(n)}补偿。` : `饭也请了，礼也送了。名单下来，上面还是有你。领导说“我也没办法”。拿了${wan(n)}补偿。`, k: 'bad' };
+        if (chance(KEEP.connect())) { eff({ so: 2 }); return { t: again ? `${co}又要裁人。你又托了一回关系，这回连领导的孩子在哪儿上学都打听好了。名单下来，上面没有你。` : '请领导吃了两顿饭，过年还送了礼。名单下来，上面没有你。', small: 1 }; }
+        const n = cut(); eff({ so: -2 }); return { t: again ? `${co}又要裁人。你又请领导吃了饭，可领导换了人，上一回那点交情不管用了。名单上有你，拿了${wan(n)}补偿。` : `饭也请了，礼也送了。名单下来，上面还是有你。领导说“我也没办法”。拿了${wan(n)}补偿。`, k: 'bad' };
       }
       eff({ hl: -4, h: -3 });
-      if (chance(KEEP.stay)) return { t: again ? '公司又要裁人。你照旧埋头加班，三个月没在十点前下过班。名单下来，你留下了，当年带你的那个老同事走了。' : '连着三个月最后一个走。名单下来，上面没有你，旁边的工位空了好几个。', small: 1 };
-      const n = cut(); return { t: again ? `公司又要裁人。你又白熬了三个月，名单上还是有你。这回你连问都没问一句，签了字，拿了${wan(n)}补偿。` : `连着三个月加班到深夜，名单下来，上面还是有你。拿了${wan(n)}补偿。`, k: 'bad' };
+      if (chance(KEEP.stay)) return { t: again ? `${co}又要裁人。你照旧埋头加班，三个月没在十点前下过班。名单下来，你留下了，当年带你的那个老同事走了。` : '连着三个月最后一个走。名单下来，上面没有你，旁边的工位空了好几个。', small: 1 };
+      const n = cut(); return { t: again ? `${co}又要裁人。你又白熬了三个月，名单上还是有你。这回你连问都没问一句，签了字，拿了${wan(n)}补偿。` : `连着三个月加班到深夜，名单下来，上面还是有你。拿了${wan(n)}补偿。`, k: 'bad' };
     },
   },
 

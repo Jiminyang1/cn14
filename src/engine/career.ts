@@ -4,7 +4,7 @@ import { endJobDoc, jobDoc, retireDoc, retirePension } from './docs';
 import { fexp } from './fmath';
 import { PBY } from './data';
 import { S } from './state';
-import { log, logLater, major, noteMoney, nth } from './journal';
+import { log, logLater, major, noteMoney, nth, seedSay } from './journal';
 import { wan } from './format';
 import { chance, clamp, gauss, wpick } from './rng';
 import { eff } from './stats';
@@ -175,7 +175,8 @@ export function retire() {
   // 几十年攒下的公积金一次提出来，常常是一大笔，但它是退休的一个手续，不是人生大事（大事是退休本身）：写一条，不突出
   // 配偶也缴公积金的，家里的公积金记在一个账户里（housing.ts 的 hpfMonth）：提出来的是两个人这些年缴的，写清楚（不然一个县城公务员退休提出两三百万，看着离谱）
   const pt = S.fam.married && S.fam.partner?.alive && S.fam.partner.hpf ? S.fam.partner : null;
-  const hpfLog = () => { if (hpfOut >= 100) log(`办了公积金销户提取，${pt ? `你和${pt.name}` : ''}这些年攒在账户里的${wan(hpfOut)}转进了存款。`, 'good'); };
+  const hpfLog = () => { if (hpfOut >= 100) log(seedSay('hpfOut', [`办了公积金销户提取，${pt ? `你和${pt.name}` : ''}这些年攒在账户里的${wan(hpfOut)}转进了存款。`,
+    `去公积金中心办了销户。${pt ? `你和${pt.name}` : '你'}这些年一个月一个月攒下的${wan(hpfOut)}，一次转进了存款。`, `公积金账户销了户，${wan(hpfOut)}转进了存款。柜员说：「退休快乐。」`]), 'good'); };
   // 房子在外地：退休了不用再待在上班的城市，搬回自己的房子。人本来就在老家的不搬（老家县城的房子除外）：
   // 原来照样搬去外地那套房子，同一年「退休以后」又给「回老家养老」，回到刚离开的那座城。外地的房子还在名下，手头紧了可以搬过去
   if (S.house && S.house.city !== S.loc.city && (awayFromHome() || S.house.city === homeCounty())) {
@@ -187,10 +188,19 @@ export function retire() {
   const short = P.y > 0 && !emp ? `职工养老保险只交了${P.y >= 1 ? Math.floor(P.y) + '年' : '不到一年'}，不满15年，领不了职工养老金。` : '';
   if (farm) { major(`年纪大了，地种不动了，交给了亲戚。${short}往后靠每月一点城乡居民养老金和积蓄过日子。`, 'ev'); hpfLog(); return; }
   const avgW = emp ? P.r / P.y * (pv.incU || pv.inc) : 0;
-  major(!emp ? `到了退休的年纪。${short || '只交了城乡居民养老保险，'}每月领到的养老金不多，日常还得靠积蓄${S.fam.kids.some(k => k.alive) ? '和孩子' : ''}。` : `退休了。职工养老保险交了${Math.round(P.y)}年，每月有一份养老金，大约是在职时平均工资的${Math.round(S.pension / avgW * 100)}%。`, 'ev', null,
+  major(!emp ? `到了退休的年纪。${short || '只交了城乡居民养老保险，'}每月领到的养老金不多，日常还得靠积蓄${S.fam.kids.some(k => k.alive) ? '和孩子' : ''}。` : `退休了。${retireScene()}职工养老保险交了${Math.round(P.y)}年，每月有一份养老金，大约是在职时平均工资的${Math.round(S.pension / avgW * 100)}%。`, 'ev', null,
     '2025年起，法定退休年龄逐步延迟：男性从60岁延到63岁，女性从50/55岁延到55/58岁；职工养老保险最低缴费年限从2030年起由15年逐步提高到20年');
   if (!farm) retirePension((S.pension || 0) / 12);
   hpfLog();
+}
+// 退休那一天的样子：按最后干的是哪一行、身边有谁挑一句（seedSay，按种子挑，不耗随机数）。原来「退休了。职工养老保险交了几年……」近九成的局里一字不差
+function retireScene() {
+  const j = S.jobs[S.jobs.length - 1]?.job || '', pt = S.fam.married && S.fam.partner?.alive ? S.fam.partner.name : '';
+  return seedSay('retire', ['', '交了工牌，走出大门的时候，门卫跟你说了一声「慢走」。', [!!pt, `那天晚上，${pt}做了一桌菜，开了一瓶存了好几年的酒。`],
+    [j === 'teacher', '最后一节课上完，学生们在黑板上写满了字，你站在讲台上看了很久才擦。'], [j === 'doctor' || j === 'nurse', '最后一个班交完，你在更衣室里把白大褂叠好，放进了柜子。'],
+    [j === 'factory' || j === 'skilled', '最后一天下了班，你在车间门口站了一会儿，机器的声音还在耳朵里响。'], [j === 'civil', '交接的时候，你把抽屉里攒了几十年的笔记本码得整整齐齐，留给了接班的人。'],
+    [['clerk', 'sales', 'tech', 'engineer'].includes(j), `${['tech', 'engineer'].includes(j) ? '组里' : '办公室'}给你订了个蛋糕。吃完以后，你把工位上那盆绿萝抱回了家。`],
+    [['clerk', 'sales', 'tech', 'engineer', 'civil', 'teacher'].includes(j), `单位开了个欢送会，送了你一束花和一个印着单位名字的保温杯。`]]);
 }
 export const PEN_MIN_YEARS = 15;
 export const PEN_YEARS = 37;
