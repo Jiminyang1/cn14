@@ -1443,7 +1443,7 @@ export const DEC = {
       return {
         title: '买房',
         body: `${lead}${S.loc.city}一套90平米的房子大约${wan(price)}。${cashLeft(`${who}手上有`)}${S.hpf ? `，${pt ? '两个人的' : ''}公积金账户里有${wan(S.hpf)}` : '，没有公积金'}${helps.length ? '，' + helps.join('，') : ''}。`,
-        fact: '商贷最低首付15%、最长30年；公积金贷款首套利率2.6%，但有最高额度，而且要连续缴存一段时间才能贷',
+        fact: '商贷最低首付15%、最长40年（2026年8月起）；公积金贷款首套利率2.6%，但有最高额度，而且要连续缴存一段时间才能贷',
         choices: ch, ctx: { price, plans: H.plans, home: O && O.plan ? { price: O.price, L: O.L, plan: O.plan } : null },
       };
     },
