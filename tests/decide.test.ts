@@ -1,6 +1,7 @@
 // 弹窗只在真正的岔路口出现：只剩一项能选的不弹；反复出现的抉择只在要紧的时候问；婚恋上不替玩家拿主意
 import { expect, test } from 'vitest';
 import * as E from '../src/engine';
+import { KEEP } from '../src/engine/turns';
 
 function adult(seed = 4242) {
   E.birth(seed);
@@ -166,8 +167,11 @@ test('repeated decisions: the layoff list is asked once; later rounds are decide
     E.openDec('layofflist');
     if (L.pending) {
       asked++;
-      // 胜算写在小字里，托关系写着看得见的依据
-      expect(L.pending.d.choices.find((c: any) => c.k === 'connect').sub).toMatch(/成|一半一半/);
+      // 胜算是选项上的几率（和判定用的同一个数），小字里只写托关系看得见的依据和代价
+      const c = L.pending.d.choices.find((x: any) => x.k === 'connect');
+      expect(c.p).toBeCloseTo(KEEP.connect());
+      expect(c.sub).toMatch(/人缘/);
+      expect(c.sub).not.toMatch(/成|一半一半|把握/);
       E.resolveDec('layofflist', L.pending.d, 'stay');
     }
   }

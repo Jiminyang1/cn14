@@ -71,9 +71,10 @@ export function closeYear() {
 // fx：做了有什么用，行动单上写出来（和 run 里实际加减的一致；「↑」是亲疏这类没有固定数的）；
 // no：列出来、但眼下做不成的原因（银行不批这类），没有就是 ''；self：钱由 run 自己付（买房的首付、提前还的贷款），cost 只用来比手上的钱够不够；
 // big：时间线上记成人生大事；auto：自动的人生（无界面、勾了自动抉择）做不做，确定的规则，不抽签。
-// d、fx、cost、ok、no 界面上也会调用：不能消耗随机数，也不能改状态
+// p：做了能不能成（考证考没考过、烟戒没戒掉）的几率，就是 run 里那一下 chance() 用的数；行动单上画成和抉择选项一样的五个圆点（ui/Odds.tsx），fx 里不写百分比。
+// d、fx、p、cost、ok、no 界面上也会调用：不能消耗随机数，也不能改状态
 export interface Act {
-  n: string; g: 'kin' | 'life' | 'health' | 'money' | 'study'; d: () => string; max: number; gap?: number; cost: () => number; ok: () => boolean; run: () => string; fx?: () => string[];
+  n: string; g: 'kin' | 'life' | 'health' | 'money' | 'study'; d: () => string; max: number; gap?: number; cost: () => number; ok: () => boolean; run: () => string; fx?: () => string[]; p?: () => number;
   no?: () => string; self?: boolean; big?: boolean; auto?: () => boolean;
   keep?: boolean; // 自动的人生替你做的也总要写一句（买车、装修这种改了处境的；见 doAct）
 }
@@ -117,6 +118,8 @@ export const carUpkeepY = (any = false) => (any || S.flags.car != null) && S.age
 const tripCost = () => Math.round(inc() * (S.loc.p === S.home.p ? 0.01 : 0.03) / 100) * 100;
 const people = () => 1 + Number(!!(S.fam.married && S.fam.partner?.alive)) + kidsAlive().filter(k => k.age < 18).length;
 const workingAdult = () => S.indep && S.age >= 18;
+// 报班考证明年考不考得过：看学识（估计）：学识 50 约六成，70 约八成
+const certP = () => clamp(0.6 + (S.st.kn - 50) / 100, 0.3, 0.9);
 
 export const ACTS: Record<string, Act> = {
   visit: {
@@ -282,10 +285,10 @@ export const ACTS: Record<string, Act> = {
   course: {
     n: '报班考证', g: 'study', max: 1, gap: 5, keep: true, d: () => '周末上课，明年考证，考下来能涨工资',
     cost: () => Math.round(inc() * 0.3 / 1e3) * 1e3, ok: () => isWorking() && S.age <= 50 && !!JOBS[S.job]?.m && !S.flags.cert,
-    fx: () => ['学识 +2', '幸福 −2', `明年考过约 ${Math.round(clamp(0.6 + (S.st.kn - 50) / 100, 0.3, 0.9) * 100)}% · 涨工资`],
+    fx: () => ['学识 +2', '幸福 −2', '考下来涨工资'],
+    p: certP,
     run: () => {
-      // 考不考得过看学识（估计）：学识 50 约六成，70 约八成
-      S.flags.cert = { at: nowM() + 12, ok: chance(clamp(0.6 + (S.st.kn - 50) / 100, 0.3, 0.9)) };
+      S.flags.cert = { at: nowM() + 12, ok: chance(certP()) };
       eff({ h: -2, kn: 2 });
       return actSay('actCourse', ['报了个班，每个周末去上课，晚上回来接着看书。', '报了个考证的班。白天上班，晚上和周末上课，一个学期下来，书上画满了红线。',
         [S.age >= 30, '报了个考证的班。班上的同学大多比你年轻，你坐在第一排。'], '报了个班准备考证。下了班就去单位附近的自习室，一坐坐到十点。']);

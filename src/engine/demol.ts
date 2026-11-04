@@ -149,6 +149,9 @@ function begin(how: Dm['how']) {
   return { P, dm };
 }
 
+// 先不签的结果（估计）：多拿（一两年）、拖着（三到六年，和邻居闹翻）、项目黄了（一到三年）。抉择单上的几率是多拿
+const HOLD_W = { more: 4, drag: 4, off: 1.5 };
+const HOLD_OK = HOLD_W.more / (HOLD_W.more + HOLD_W.drag + HOLD_W.off);
 /** 拆迁怎么选：cash 货币补偿、swap 产权调换（等几年换安置房）、hold 先不签 */
 export function demolish(k: string) {
   const { P, dm } = begin(k as Dm['how']);
@@ -156,7 +159,7 @@ export function demolish(k: string) {
   if (k === 'hold') {
     // 先不签：还没拆，是岔路口但不是人生大事（small）；几年以后有了结果，那一条才是（demolYear）
     // 结果在这里就定了：多拿（一两年）、拖着（三到六年，和邻居闹翻）、项目黄了（一到三年）
-    const o = wpick({ more: 4, drag: 4, off: 1.5 }) as 'more' | 'drag' | 'off';
+    const o = wpick(HOLD_W) as 'more' | 'drag' | 'off';
     dm.hold = { out: o, end: S.age + (o === 'more' ? ri(1, 2) : o === 'drag' ? ri(3, 6) : ri(1, 3)), up: o === 'more' ? ri(2, 4) / 10 : o === 'drag' ? ri(-1, 1) / 20 : 0 };
     S.flags.demolHold = S.age; eff({ h: -3 });
     const nb = R ? '村里的人家一户户签了字' : '邻居一家家搬走';
@@ -221,12 +224,12 @@ export function demolBuild() {
   return {
     title: '拆迁',
     body,
-    card: [['货币补偿', `一次拿${wan(P.cash)}${yours(P.cash)}，每平米约${perM2(P.cash, P.area)}`], ['产权调换', `${R && !mineH ? `按${CN[P.ppl] || P.ppl}口人换` : '换'}${flats}安置房，约值${wan(P.swap)}，说好${CN[DEMOL_K.swapWait]}年交房`], ['不签', '邻居签了一大半；拖下去可能多拿两三成，也可能拖上好几年']] as [string, string][],
+    card: [['货币补偿', `一次拿${wan(P.cash)}${yours(P.cash)}，每平米约${perM2(P.cash, P.area)}`], ['产权调换', `${R && !mineH ? `按${CN[P.ppl] || P.ppl}口人换` : '换'}${flats}安置房，约值${wan(P.swap)}，说好${CN[DEMOL_K.swapWait]}年交房`], ['不签', '邻居签了一大半']] as [string, string][],
     fact: '《国有土地上房屋征收与补偿条例》：货币补偿不得低于类似房地产的市场价格；被征收人可以选择货币补偿，也可以选择房屋产权调换。2013–2022 年全国棚户区改造累计开工 4300 多万套（住建部）',
     choices: [
       { k: 'cash', label: '拿钱', sub: mineH ? `一次拿到${wan(P.cash * share)}` : `一次拿到${wan(P.cash)}，${pw}另买房子`, w: 3, tilt: { r: -0.2 } },
       { k: 'swap', label: '换安置房', sub: `换${flats}，更值钱，但要等${CN[DEMOL_K.swapWait]}年，常常晚交`, w: 2 },
-      { k: 'hold', label: '先不签，当钉子户', sub: '可能多拿，也可能拖很多年、和邻居闹翻', w: 0.6, tilt: { r: 0.5, a: -0.4 } },
+      { k: 'hold', label: '先不签，当钉子户', sub: '多拿两三成；不成就拖上好几年，和邻居闹翻', w: 0.6, tilt: { r: 0.5, a: -0.4 }, p: HOLD_OK },
     ],
   };
 }

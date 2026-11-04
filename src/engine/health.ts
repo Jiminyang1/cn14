@@ -5,6 +5,7 @@ import { CAUSE, DIAG, deathProb, pickCause } from './mortality';
 import { JOBS } from './career';
 import { S } from './state';
 import { chance } from './rng';
+import { fpow } from './fmath';
 import { eff } from './stats';
 import { log, major } from './journal';
 import { MONTHS, calMonth, calYear, perMonth } from './monthly';
@@ -51,10 +52,15 @@ export const ILL_UNTREATED_MO = 12;
 // illHook.early 由 plans/health.ts 设上：发现得早就返回确诊时写的那句话，否则是 null
 export const ILL_EARLY = 0.5;
 export const illHook: { early?: (k: string) => string | null } = {};
+/** 这样治，这一年死于这场病的概率（illMonth 按月判定用它） */
+const illDieY = (k: string, treat: string, early?: number) => (ILL[k] || ILL.cancer).die[treat] * (S.rural && k === 'cancer' ? 1.15 : 1) * (early ? ILL_EARLY : 1);
+/** 挺过这场病的几率：治满五年、每年都没死于这场病（每月按 perMonth 判定，五年下来正好是这个数）。抉择「治疗」的选项上画成几率；
+ *  别的死因照常，不算在里面 */
+export const illSurviveP = (k: string, treat: 'big' | 'local') => fpow(1 - illDieY(k, treat, S.flags.ill?.early), ILL_SURVIVE_MO / MONTHS);
 export function illMonth() {
   const il = S.flags.ill;
   il.mo++;
-  const p = (ILL[il.k] || ILL.cancer).die[il.treat] * (S.rural && il.k === 'cancer' ? 1.15 : 1) * (il.early ? ILL_EARLY : 1);
+  const p = illDieY(il.k, il.treat, il.early);
   if (il.mo > MONTHS && il.treat !== 'none') eff({ money: -oop(il.k, il.treat) * 0.3 / MONTHS });
   if (chance(perMonth(p))) { die(il.k); return true; }
   if (il.mo >= ILL_SURVIVE_MO && il.treat !== 'none') { S.flags.ill = null; S.flags.survivor = 1; markDoc('ill', '痊愈', 'green'); log('复查结果一直稳定。医生说，可以算是挺过来了。', 'good'); eff({ h: 8 }); }

@@ -170,8 +170,8 @@ function jobDue(J: NonNullable<Mid['job']>) {
   }
   if (J.k === 'shop') {
     if (S.job !== (J.to || 'shop')) { J.res = 'meh'; return; }
-    // 开了两三年：做起来了 / 不赚不亏 / 撑不下去（写在选项下面的「三年后还开着的约六成」）
-    const r = wpick([['boom', 0.25], ['meh', 0.4], ['bust', 0.35]]) as 'boom' | 'meh' | 'bust';
+    // 开了两三年：做起来了 / 不赚不亏 / 撑不下去（撑得下去的几率画在选项上，SHOP_OK）
+    const r = wpick(SHOP_R) as 'boom' | 'meh' | 'bust';
     J.res = r;
     const y = Math.max(2, S.age - J.at), studio = J.to === 'boss';
     if (r === 'boom') {
@@ -186,6 +186,12 @@ function jobDue(J: NonNullable<Mid['job']>) {
       : `店撑了${y}年，还是关了。转让的牌子挂了三个月，最后连货带桌椅贱卖了。投进去的${wan(J.cap || 0)}，差不多都赔进去了。${S.age}岁，又要从头找工作。`, 'bad');
   }
 }
+
+// 店开两三年以后：做起来了 / 不赚不亏 / 撑不下去（估计）。选项上的几率是撑得下去（没关门）
+const SHOP_R: [string, number][] = [['boom', 0.25], ['meh', 0.4], ['bust', 0.35]];
+const SHOP_OK = 1 - SHOP_R.find(x => x[0] === 'bust')![1] / SHOP_R.reduce((t, x) => t + x[1], 0);
+// 体检以后戒烟戒不戒得掉：和行动里的「戒烟」同一个成功率（plans/health.ts 的 quitP：四十岁以后 +0.1，生着大病的不会走到这一问；这里不引那个文件，免得模块循环）
+const fixQuitP = () => Math.min(0.75, Math.max(0.1, 0.35 + 0.12 * pz('c') + 0.1));
 
 /** 这个月该问哪一个中年的岔路口（和别的年份的抉择一样，同一个月最多排两个，见 schedule.ts） */
 export function midDecisions(): string[] {
@@ -255,11 +261,12 @@ export const MID_DEC = {
     build: () => {
       const W = jobWay(); if (!W || !isWorking()) return null;
       const J = JOBS[S.job], cap = shopCap(), cash = liquidBalance(), fee = r1000(placeInc() * 0.1), canShop = cash >= cap;
-      const learnSub = W.to === 'teacher' ? `报班考证约${wan(fee)} · 考下来的约${Math.round(W.p * 10)}成 · 当老师工资少一大截，不用再怕裁员`
-        : `报班约${wan(fee)}，晚上和周末学一年 · 考下来的约${Math.round(W.p * 10)}成${W.to ? ` · 考下来就换一行，工资高一截` : ' · 考下来工资涨一截'}`;
+      // 考不考得下来、店撑不撑得下去：画在选项上的几率（jobDue 判定用的同一个数）
+      const learnSub = W.to === 'teacher' ? `报班考证约${wan(fee)} · 当老师工资少一大截，不用再怕裁员`
+        : `报班约${wan(fee)}，晚上和周末学一年${W.to ? ` · 考下来就换一行，工资高一截` : ' · 考下来工资涨一截'}`;
       const ch: any[] = [
-        { k: 'learn', label: W.learn, sub: learnSub },
-        { k: 'shop', label: W.shop, sub: canShop ? `本钱约${wan(cap)}，辞了现在的活 · 三年后还开着的约六成` : `本钱要约${wan(cap)}，手上的钱不够`, off: !canShop },
+        { k: 'learn', label: W.learn, sub: learnSub, p: W.p },
+        { k: 'shop', label: W.shop, sub: canShop ? `本钱约${wan(cap)}，辞了现在的活` : `本钱要约${wan(cap)}，手上的钱不够`, off: !canShop, ...(canShop ? { p: SHOP_OK } : {}) },
         { k: 'stay', label: W.stay, sub: J.blue ? '收入不变 · 活一年比一年难干' : '收入不变 · 年纪越大越难挪' },
       ];
       // 自动的人生：认真的人去学、去考；敢闯、手上有钱的开店；背着房贷、孩子还小、年纪大的守着
@@ -300,7 +307,8 @@ export const MID_DEC = {
       const slowL = own ? '店交给别人看一半，不再起早贪黑' : blue ? '换个轻省点的活，少挣点' : '不再拼了，推掉加班和应酬';
       const ch: any[] = [];
       if (work) ch.push({ k: 'slow', label: slowL, sub: '收入少一成半 · 身体慢慢养回来' });
-      ch.push({ k: 'fix', label: S.flags.smoke ? '把烟戒了，每天走一万步' : '每天走一万步，每年做一次全面体检', sub: `健身、体检每月约${wan(m)}${S.flags.smoke ? ' · 戒不戒得掉，看你自己' : ' · 有毛病早发现'}` });
+      // 抽烟的：几率是烟戒不戒得掉
+      ch.push({ k: 'fix', label: S.flags.smoke ? '把烟戒了，每天走一万步' : '每天走一万步，每年做一次全面体检', sub: `健身、体检每月约${wan(m)}${S.flags.smoke ? '' : ' · 有毛病早发现'}`, ...(S.flags.smoke ? { p: fixQuitP() } : {}) });
       ch.push({ k: 'keep', label: '开点药，照旧', sub: work ? '不耽误挣钱 · 身体自己扛着' : '省事 · 身体自己扛着' });
       byDef(ch, {
         slow: 0.5 + ((J?.hl ?? 0) <= -2 ? 0.4 : 0) + (liquidBalance() >= placeInc() * 2 ? 0.3 : -0.3) - (minors() || loanBal() > 0 ? 0.4 : 0) + 0.3 * pz('n') - 0.2 * pz('r'),
@@ -327,8 +335,7 @@ export const MID_DEC = {
         eff({ hl: 2 });
         let q = '';
         if (S.flags.smoke) {
-          // 戒不戒得掉：和行动里的「戒烟」同一个成功率（plans/health.ts 的 quitP；这里不引那个文件，免得模块循环）
-          if (chance(Math.min(0.75, Math.max(0.1, 0.35 + 0.12 * pz('c') + 0.1)))) { S.flags.smoke = 0; H.quit = 1; q = '烟也戒了：头一个月，你手里总得攥点什么。'; }
+          if (chance(fixQuitP())) { S.flags.smoke = 0; H.quit = 1; q = '烟也戒了：头一个月，你手里总得攥点什么。'; }
           else q = '烟戒了三个月，又抽上了，只是少了一半。';
         }
         return { t: `办了张健身卡，每天晚饭后走一万步，还约好了明年的体检。${q}`, small: 1 };

@@ -457,9 +457,10 @@ export function loveStep(d) {
 // 见家长：两家都没意见的，写一句就过去了；有一边不同意的，停下来问你（抉择 parents）。
 // 对方家里满不满意就是上面那张条件表的结论（verdict）
 export const theirPar = p => verdict(theirWhys(p));
+// 先缓过一阵的，不同意的那一边每一边各有一半松口（估计）；抉择 parents 的「先缓一缓」上画成几率
+export const SLOW_RELENT = 0.5;
 function meetParents(d) {
-  // 先缓过一阵的，家里有一半的可能松口（估计）
-  if (d.slowed != null) { if (d.par < 0 && chance(0.5)) d.par = 0; if (d.tpar < 0 && chance(0.5)) d.tpar = 0; }
+  if (d.slowed != null) { if (d.par < 0 && chance(SLOW_RELENT)) d.par = 0; if (d.tpar < 0 && chance(SLOW_RELENT)) d.tpar = 0; }
   else { d.par = famView(d).par; d.tpar = theirPar(d); }
   d.metParents = 1;
   if (d.par < 0 || d.tpar < 0) { soon('parents'); return; }
