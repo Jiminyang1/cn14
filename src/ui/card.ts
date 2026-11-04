@@ -2,7 +2,7 @@
 // 小传里最重的一两件事、三个标签、一个岔路口和「另一个你」，底下是「14亿分之1」和档案号（别人拿档案号能出生成同一个婴儿）。
 // 分三步：cardInfo 从这一生里挑要写的（只读，不碰随机数）；cardLayout 排版成一串绘制指令（量字宽的函数传进来，
 // 测试里不用真的 canvas）；drawCard 照着画。
-import { deathText, forkW, lifeStory, lifeTags, storyMoments, type Fork, type Life } from '../engine';
+import { deathText, forkW, lifeStory, lifeTags, storyMoments, storyThreads, type Fork, type Life } from '../engine';
 import type { AltLife } from '../game/altlife';
 import { fileNoOf } from '../game/seed';
 import { Pix, personAt } from './pixel/pix';
@@ -23,18 +23,22 @@ export interface CardInfo {
 const RARE = ['', '', '少见', '罕见'];
 /** 离世那一幕太长的只留第一句 */
 const SCENE_MAX = 60;
+/** 小传里的那条线，放上卡片最多多长 */
+const THREAD_MAX = 72;
 const firstSentence = (t: string) => { const i = t.indexOf('。'); return i > 0 ? t.slice(0, i + 1) : t; };
 const mmdd = (day: string) => { const [, m, d] = day.split('-'); return `${m}.${d}`; };
 
 /** 卡片上放哪个岔路口：「另一个你」算出来了的；人人都要过的关口（中考、高考、毕业去向）往后排——
- *  每张卡都是中考、都是「报了职业高中」，分享出去就没什么可看的。然后是分量最重的（forkW）、和这一生差得最多的、越早的 */
-const EVERYONE = new Set(['zhongkao', 'gaokao', 'graduate']);
+ *  每张卡都是中考、都是「报了职业高中」，分享出去就没什么可看的。然后是另一个你和这一生差得最多的（score，和那一步有关的才算足数，
+ *  game/altlife.ts）、分量最重的（forkW）、越早的 */
+const EVERYONE = new Set(['kidCounty', 'zhongkao', 'slip', 'gaokao', 'vocgrad', 'graduate']);
 export function cardFork(forks: Fork[], alts: Record<number, AltLife[] | null | undefined>): CardFork | null {
   const xs = forks.map((f, n) => ({ f, x: alts[n]?.[0] || null }));
-  const best = xs.slice().sort((p, q) => +!!q.x - +!!p.x || +EVERYONE.has(p.f.id) - +EVERYONE.has(q.f.id) || forkW(q.f) - forkW(p.f) || (q.x?.diff ?? 0) - (p.x?.diff ?? 0) || p.f.a - q.f.a || (p.f.t ?? 0) - (q.f.t ?? 0))[0];
+  const best = xs.slice().sort((p, q) => +!!q.x - +!!p.x || +EVERYONE.has(p.f.id) - +EVERYONE.has(q.f.id) || (q.x?.score ?? 0) - (p.x?.score ?? 0) || forkW(q.f) - forkW(p.f) || (q.x?.diff ?? 0) - (p.x?.diff ?? 0) || p.f.a - q.f.a || (p.f.t ?? 0) - (q.f.t ?? 0))[0];
   if (!best) return null;
   const { f, x } = best;
-  return { a: f.a, title: f.title, pick: f.pick, alt: x ? { label: x.label, t: x.step || x.line } : null };
+  // 那一步太短的（「张小满留在了西宁。」），接上后来怎么样了（「后来他一直跟在你身边长大」）；最后那一句不上卡片
+  return { a: f.a, title: f.title, pick: f.pick, alt: x ? { label: x.label, t: x.step && x.step.length >= 20 ? x.step : x.head || x.line } : null };
 }
 
 export function cardInfo(L: Life, o: { fork?: CardFork | null; day?: string | null } = {}): CardInfo {
@@ -43,8 +47,10 @@ export function cardInfo(L: Life, o: { fork?: CardFork | null; day?: string | nu
   const at = L.docs?.find(x => x.k === 'birth')?.rows.find(r => r[0] === '出生地')?.[1] || '';
   const place = at + (L.rural && at && !at.includes('农村') && !at.includes('村子') ? '的农村' : '');
   const scene = deathText(L);
-  // 和小传挑得一样，只是少一件：卡片上只放两件，常见的事（裁员、去大城市）不上卡片
-  let moments = storyMoments(L, 2).map(m => m.t);
+  // 和小传挑得一样，只是少一些：卡片上只放两件，常见的事（裁员、去大城市）不上卡片。
+  // 小传里写成线的那一条（重逢、两代留守、发小早早走了）最重，放在头一件；太长的只留第一句
+  const th = storyThreads(L)[0], t0 = th ? th.short ?? th.t : '', tt = t0.length <= THREAD_MAX ? t0 : firstSentence(t0);
+  let moments = [...(tt && tt.length <= THREAD_MAX ? [tt] : []), ...storyMoments(L, 2).map(m => m.t)].slice(0, 2);
   // 一件少见的事都没有的：用小传里出身后面的那一句（读书、工作）
   if (!moments.length) moments = lifeStory(L).slice(1, 3).filter(s => s.length <= 60).slice(0, 1);
   const tags = lifeTags(L).map((t, i) => ({ t, i })).sort((x, y) => y.t.r - x.t.r || x.i - y.i).slice(0, 3).map(({ t }) => ({ n: t.n, rare: RARE[t.r], r: t.r }));

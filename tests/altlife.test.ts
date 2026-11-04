@@ -3,7 +3,7 @@ import { expect, test } from 'vitest';
 import * as E from '../src/engine';
 import { applyInput } from '../src/game/replay';
 import { newRun, type RunLog } from '../src/game/runlog';
-import { altLine, altLives, altRun, altStep, brief, byDiff, type AltLife } from '../src/game/altlife';
+import { PICK, altLine, altLives, altRun, altStep, brief, byDiff, pickForks, type AltLife } from '../src/game/altlife';
 
 const known = (me: E.Life, n: string) => (me.loves || []).some(l => l.name === n) || [me.ppl?.crush, me.ppl?.pal, me.fam.partner].some(p => p?.name === n);
 const stable = (v: unknown) => JSON.stringify(v, (_k, x) => x && typeof x === 'object' && !Array.isArray(x) ? Object.fromEntries(Object.keys(x).sort().map(k => [k, x[k]])) : x);
@@ -86,10 +86,14 @@ test('another you reads right: marriage before kids, no stray "not divorced", no
     if (lines > 20 && hooks > 0) break;
     const run = play(seed), me = E.S;
     const ex = (me.loves || []).find(l => l.kind === 'love' && l.div != null);
+    const wed0 = Math.min(99, ...(me.loves || []).filter(l => l.wed != null).map(l => l.wed));
     for (const f of E.keyForks(me)) for (const x of altLives(run, f, me)) {
       lines++;
       const ln = x.line;
-      if (/有\d个孩子/.test(ln) && !/还是有了/.test(ln)) expect(ln, ln).toMatch(/结(了)?婚/);
+      // 岔路口以前就结了婚的，婚姻不用再交代（「24岁还是和徐妍结了婚」是在往回说）
+      if (/有\d个孩子/.test(ln) && !/还是有了/.test(ln) && f.a <= wed0) expect(ln, ln).toMatch(/结(了)?婚/);
+      for (const m of ln.matchAll(/(\d+)岁还是和/g)) expect(+m[1], ln).toBeGreaterThanOrEqual(f.a);
+      expect(ln).not.toMatch(/后来之后|后来(他|她)后来/);
       if (ln.includes('没有离婚')) expect(ex && ln.includes(ex.name), ln).toBeTruthy();
       expect(ln).not.toMatch(/活到了|岁就因为|因为\S+走了/);
       expect(ln).not.toMatch(/^的|。的/);
@@ -117,4 +121,63 @@ test('identical roads merge into one and empty ones are dropped', () => {
   expect(xs.map(a => a.label)).toEqual(['相亲 / 遇到了再说', '等买了房']);
   expect(xs[0].labels).toEqual(['相亲', '遇到了再说']);
   expect(xs[0].line).toBe('三年后和林安琪结了婚。81岁离了婚。');
+});
+
+// 结局页的岔路口按另一个你和这一生差得多不多挑（原来按分量挑，列出来空的「要孩子吗？」、两条「后来的日子和这一生差不多」）：
+// 列出来的每一个都有读得出差别的另一个你；读书的关口最多三个；同一个抉择最多两个；按先后排；一页上「那一生最后的样子」同一句只用一次
+test('key forks are the ones where the other you turned out most different', () => {
+  let forks = 0;
+  for (const seed of [99999, 1314, 2026]) {
+    const run = play(seed), me = E.S, before = stable(me);
+    const ps = pickForks(run, me);
+    expect(E.S).toBe(me);
+    expect(stable(me)).toBe(before);
+    expect(ps.length).toBeGreaterThan(0);
+    expect(ps.length).toBeLessThanOrEqual(PICK.max);
+    const school = ps.filter(p => ['kidCounty', 'zhongkao', 'slip', 'gaokao', 'vocgrad', 'graduate'].includes(p.f.id));
+    expect(school.length).toBeLessThanOrEqual(PICK.school);
+    for (let i = 1; i < ps.length; i++) expect(ps[i].f.a).toBeGreaterThanOrEqual(ps[i - 1].f.a);
+    const ends: string[] = [];
+    for (const { f, alts } of ps) {
+      expect(alts.length, f.title).toBeGreaterThan(0);
+      expect(ps.filter(p => p.f.id === f.id).length).toBeLessThanOrEqual(PICK.perId);
+      // 最不一样的那条路真的不一样：不是空的，也不是只有「后来的日子和这一生差不多」
+      expect(Math.max(...alts.map(x => x.real ?? 0)), f.title).toBeGreaterThanOrEqual(PICK.fill);
+      expect(alts.some(x => !x.line.includes('和这一生差不多')), f.title).toBe(true);
+      for (const x of alts) {
+        for (const lb of x.label.split(' / ')) expect(f.alt).toContain(lb);
+        if (x.end) ends.push(x.end);
+      }
+      // 走出来一样的合成了一条：一个岔路口上没有两条一模一样的（最后那一句不算）
+      expect(new Set(alts.map(x => x.core)).size).toBe(alts.length);
+    }
+    expect(new Set(ends).size).toBe(ends.length);
+    forks += ps.length;
+  }
+  expect(forks).toBeGreaterThanOrEqual(9);
+});
+
+// 求婚那一问选了「再等等」、Ta 那一年就走了（等不起了）：结果是分手那一条，算一个岔路口；问法不一样的求婚是另一个关口
+test('a proposal put off until the other one left is a fork', () => {
+  let found = 0;
+  for (let seed = 99990; seed < 100010 && !found; seed++) {
+    E.newLife(seed);
+    const L = E.S; L.auto = false;
+    for (let g = 0; L.phase === 'life' && g < 200000; g++) {
+      const P = L.pending;
+      if (P && P.type === 'dec') E.resolveDec(P.id, P.d, E.autoPick(P.d));
+      else if (P) L.pending = null;
+      else E.tick(0.37);
+    }
+    for (const f of E.forksOf(L)) expect(f.res, f.title).toBeTruthy();
+    for (const f of L.forks || []) {
+      if (f.id !== 'marry' || f.res) continue;
+      const gone = (L.loves || []).find(l => l.kind === 'love' && l.wed == null && l.end === f.a && l.at < f.a);
+      const g = E.forksOf(L).find(x => x.a === f.a && x.t === f.t);
+      if (!gone || !g) continue;
+      expect(g.res).toContain(gone.name);
+      found++;
+    }
+  }
+  expect(found).toBeGreaterThan(0);
 });

@@ -4,7 +4,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { CAUSE, EDU_LV, LT, PBY, S, TAG_N, lifeTime, deathText, forkCount, forksOf, keyForks, loveLine, inheritedValue, lifeStory, lifeTags, loanBal, mainJob, lifeMajors, netWorth, persWords, shownZ, wan, wanM, willAfter, type Fork } from '../engine';
 import { game } from '../game/controller';
-import { ALT_MAX, altOne, byDiff, type AltLife } from '../game/altlife';
+import { forkPlan, type AltLife } from '../game/altlife';
 import { loadPast } from '../game/storage';
 import { Cell } from './BirthCert';
 import { RunId } from './RunId';
@@ -28,36 +28,37 @@ function EndSec({ no, title, meta, className, children }: { no: number; title: s
   );
 }
 
-// 「另一个你」：每一条没走的路在浏览器空闲的时候走一遍（一条约几十毫秒），不卡住页面；一个岔路口的几条都走完了再一起显示，
-// 最不一样的那条排在前面。只在结局页打开时算一次；引擎在算的时候临时换掉全局的 S，算完换回来（game/altlife.ts）
+// 「另一个你」：列哪几个岔路口，要先把每个岔路口没走的路都走一遍，看另一个你和这一生差得多不多（game/altlife.ts 的 forkPlan）。
+// 一条约几十毫秒，一生三十来条：在浏览器空闲的时候一条一条走，不卡住页面；都走完了再把挑出来的岔路口一起显示
+// （先按分量列、算完再换，正读着的那几行会突然变掉）。只在结局页打开时算一次；引擎在算的时候临时换掉全局的 S，算完换回来
 type Alts = Record<number, AltLife[] | null>; // null：这一局对不上，算不出来
 const idle = (f: () => void) => {
   const w = window as Window & { requestIdleCallback?: (f: () => void, o?: { timeout: number }) => number; cancelIdleCallback?: (id: number) => void };
-  if (w.requestIdleCallback) { const id = w.requestIdleCallback(f, { timeout: 1000 }); return () => w.cancelIdleCallback?.(id); }
+  if (w.requestIdleCallback) { const id = w.requestIdleCallback(f, { timeout: 500 }); return () => w.cancelIdleCallback?.(id); }
   const id = window.setTimeout(f, 30); return () => window.clearTimeout(id);
 };
-function useAlts(forks: Fork[]): Alts {
-  const [alts, setAlts] = useState<Alts>({});
+interface Picks { forks: Fork[]; alts: Alts; walked: number; ready: boolean }
+function usePicks(): Picks {
+  // 没有局日志（读不出这一局的输入）、算的时候出了错：按分量列，不写另一个你
+  const plain = (): Picks => { const forks = keyForks(S); return { forks, alts: Object.fromEntries(forks.map((_, n) => [n, null])), walked: forksOf(S).length, ready: true }; };
+  const [st, setSt] = useState<Picks>(() => game.run && S.death ? { forks: [], alts: {}, walked: forksOf(S).length, ready: false } : plain());
   useEffect(() => {
     const run = game.run, me = S;
-    // 没有局日志、或者这个岔路口没记下别的选项：不显示「另一个你」
-    const none = forks.map((_, n) => [n, null] as const).filter(([n]) => !run || !me?.death || !forks[n].ks?.length);
-    if (none.length) setAlts(a => ({ ...a, ...Object.fromEntries(none) }));
-    if (!run || !me?.death) return;
-    const todo = forks.flatMap((f, n) => Array.from({ length: Math.min(ALT_MAX, f.ks?.length || 0) }, (_, i) => [n, i] as const));
-    const got: AltLife[][] = forks.map(() => []), seen = new Set<string>(); // 那一生最后的样子：一页上同一句只用一次
-    let j = 0, cancel = () => {};
+    if (st.ready || !run) return;
+    const plan = forkPlan(run, me);
+    let cancel = () => {};
     const step = () => {
-      if (j >= todo.length || S !== me) return;
-      const [n, i] = todo[j++], x = altOne(run, forks[n], i, me, seen);
-      if (x) got[n].push(x);
-      if (j >= todo.length || todo[j][0] !== n) { const r = byDiff(got[n]); setAlts(a => ({ ...a, [n]: r.length ? r : null })); }
-      cancel = idle(step);
+      if (S !== me) return;
+      try {
+        if (!plan.step()) { cancel = idle(step); return; }
+        const ps = plan.result();
+        setSt({ forks: ps.map(p => p.f), alts: Object.fromEntries(ps.map((p, n) => [n, p.alts])), walked: plan.walked, ready: true });
+      } catch { setSt(plain()); }
     };
     cancel = idle(step);
     return () => cancel();
-  }, [forks]);
-  return alts;
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  return st;
 }
 
 function ForkRow({ f, alts }: { f: Fork; alts: AltLife[] | null | undefined }) {
@@ -86,9 +87,8 @@ function ForkRow({ f, alts }: { f: Fork; alts: AltLife[] | null | undefined }) {
 // ===== 分享 =====
 // 卡片在「另一个你」都算完以后，空闲的时候先画好：点「分享」时马上交给系统的分享（Web Share API 要在点击的那一下调用，
 // 等字体、画图耽误久了会被浏览器拒绝）。不支持分享文件的（电脑上）就下载 PNG
-function useCard(forks: Fork[], alts: Alts) {
+function useCard(forks: Fork[], alts: Alts, ready: boolean) {
   const [png, setPng] = useState<Blob | null>(null);
-  const ready = forks.every((_, n) => alts[n] !== undefined);
   const info = () => cardInfo(S, { fork: cardFork(forks, alts), day: game.run?.day });
   useEffect(() => {
     if (!ready) return;
@@ -105,8 +105,8 @@ function save(b: Blob, name: string) {
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
-function ShareBtn({ forks, alts }: { forks: Fork[]; alts: Alts }) {
-  const card = useCard(forks, alts);
+function ShareBtn({ forks, alts, ready }: { forks: Fork[]; alts: Alts; ready: boolean }) {
+  const card = useCard(forks, alts, ready);
   const [busy, setBusy] = useState(false);
   const share = async () => {
     let b = card.png;
@@ -136,9 +136,8 @@ export function End() {
   // 出生地以出生登记表为准：随迁子女出生在父母打工的城市，不是户口所在的老家（S.home）
   const bornAt = S.docs.find(x => x.k === 'birth').rows.find(r => r[0] === '出生地')[1];
   const cashflow = S.cashflow;
-  const [forks] = useState(() => keyForks(S));
-  const alts = useAlts(forks);
-  const story = lifeStory(S), tags = lifeTags(S), majors = lifeMajors(S), loves = loveLine(S), walked = forksOf(S).length;
+  const { forks, alts, walked, ready } = usePicks();
+  const story = lifeStory(S), tags = lifeTags(S), majors = lifeMajors(S), loves = loveLine(S);
   const after = willAfter(S); // 晚年立的遗嘱，你走以后怎么样了
   // 收集过的人生标签：所有封存过的档案（这一生在 game.finish 里已经存进去了）
   const seen = new Set(loadPast().flatMap(x => x.tags || []));
@@ -164,10 +163,10 @@ export function End() {
         {story.map((s, i) => <p key={i}>{s}</p>)}
       </EndSec>
 
-      {forks.length > 0 && <EndSec no={++no} title="岔路口" meta={walked > forks.length ? forkCount(walked, forks.length) : null}>
-        <ul className="forks">
-          {forks.map((f, i) => <ForkRow key={i} f={f} alts={alts[i]} />)}
-        </ul>
+      {(!ready || forks.length > 0) && <EndSec no={++no} title="岔路口" meta={ready && walked > forks.length ? forkCount(walked, forks.length) : null}>
+        {ready ? <ul className="forks">
+          {forks.map((f, i) => <ForkRow key={`${f.a}-${f.id}-${f.t}`} f={f} alts={alts[i]} />)}
+        </ul> : <p className="fk-wait">……</p>}
       </EndSec>}
 
       {tags.length > 0 && <EndSec no={++no} title="人生标签" meta={`见过 ${seen.size} / ${TAG_N} 种`}>
@@ -218,7 +217,7 @@ export function End() {
       <div className="end-actions">
         <button className="stamp-btn" onClick={() => leave(() => game.bornNow())}>再出生一次</button>
         <button className="btn" onClick={() => leave(() => game.again())}>用这个档案号再来一次</button>
-        <ShareBtn forks={forks} alts={alts} />
+        <ShareBtn forks={forks} alts={alts} ready={ready} />
         <LinkBtn />
         <button className="btn" onClick={() => leave(() => game.show('home'))}>回到首页</button>
         <button className="btn" title="局 ID、种子、每一次选择和完整状态，反馈问题时附上" onClick={() => game.exportRun()}>导出这一局的日志</button>
