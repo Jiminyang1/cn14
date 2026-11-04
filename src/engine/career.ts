@@ -299,14 +299,25 @@ export const MAJOR_JOBS: Record<string, JobW> = {
   机械工程: { engineer: 5, skilled: 2.5, sales: 1 }, 土木工程: { engineer: 6, sales: 0.8 }, 地质: { engineer: 4, clerk: 1 },
   电子商务: { sales: 3, clerk: 1.5, shop: 1.5 }, 农学: { sales: 1.5, clerk: 1.5, teacher: 0.5 }, 哲学: { clerk: 2, teacher: 1 },
   化学: { engineer: 3, teacher: 1, sales: 1, skilled: 0.5 }, 生物: { teacher: 1.5, sales: 1.5, clerk: 1, engineer: 0.5 }, 历史: { teacher: 1.5, clerk: 2 },
+  数学: { teacher: 3, tech: 1.5, clerk: 1.5 }, 物理: { teacher: 2.5, engineer: 2, tech: 0.8 },
+  市场营销: { sales: 4, clerk: 1.5, shop: 0.5 }, 学前教育: { teacher: 9, clerk: 0.5 }, 物流管理: { clerk: 2.5, sales: 1, skilled: 0.6, driver: 0.3 },
+  汽车维修: { skilled: 5, sales: 0.8, shop: 0.6 },
 };
 // 学文科、医科、财经的，毕业不太会去当工程师、写代码（原来高职临床医学毕业「做了工程师」，后来哲学毕业也有一成当了工程师）
-const NOT_ENG = new Set(['临床医学', '护理', '师范教育', '汉语言文学', '英语', '法学', '会计', '金融', '哲学', '农学', '历史', '电子商务']);
+const NOT_ENG = new Set(['临床医学', '护理', '师范教育', '汉语言文学', '英语', '法学', '会计', '金融', '哲学', '农学', '历史', '电子商务', '市场营销', '学前教育', '物流管理']);
 // 职高的专业（content/decisions.ts 的中考，记在 flags.vocMj）
 export const VOC_JOBS: Record<string, JobW> = {
   数控技术: { skilled: 4 }, 汽车维修: { skilled: 3, shop: 0.6, driver: 0.4 }, 计算机应用: { clerk: 1.2, skilled: 1, sales: 0.8, tech: 0.2 },
   电子商务: { sales: 2, shop: 1, clerk: 0.8 }, 学前教育: { teacher: 2, clerk: 0.6 }, 护理: { nurse: 5 }, 烹饪: { shop: 1.5, sales: 0.8, factory: 0.5 },
+  会计: { clerk: 2, sales: 0.8, shop: 0.4 }, 美容美发: { shop: 2.5, sales: 0.6 },
 };
+// 职高报什么专业（[女, 男]，估计）：女生多学护理、学前、会计、电商，男生多学数控、汽修、计算机、烹饪。
+// 原来七个专业平均抽，男生学护理的和女生一样多
+const VOC_W: Record<string, [number, number]> = {
+  数控技术: [0.6, 3], 汽车维修: [0.15, 3], 计算机应用: [1.5, 2.5], 电子商务: [2.2, 1.5], 学前教育: [3, 0.1], 护理: [2, 0.15],
+  烹饪: [0.8, 1.6], 会计: [2.5, 0.6], 美容美发: [1.3, 0.7],
+};
+export const pickVocMj = () => wpick(Object.entries(VOC_W).map(([k, w]) => [k, w[S.sex === 'F' ? 0 : 1]])) as string;
 // 在哪儿找：大城市互联网公司多、跑外卖跑网约车的多，工厂少；县城里多是开店的、当老师的，没有互联网公司；回到农村的种地、在镇上开个小店
 const PLACE_JOBS: Record<string, JobW> = {
   big: { tech: 2, rider: 1.4, driver: 1.3, factory: 0.6, migrant: 0.8, shop: 0.7, teacher: 0.8 },

@@ -6,9 +6,9 @@ import type { Choice, Partner } from '../types';
 import { fpow } from '../fmath';
 import { BIG, BIRTH_TOTAL, NATION, PBY } from '../data';
 import { CAUSE } from '../mortality';
-import { EDU_LV, HS_NAME, admit, enroll, gkCandidates, gkLines, gkPlans, gkPool, gkRank, gkResolve, gkScore, gkShock, hsTier, schoolStart, tutorFee } from '../education';
+import { EDU_LV, HS_NAME, admit, enroll, pickMajor, gkCandidates, gkLines, gkPlans, gkPool, gkRank, gkResolve, gkScore, gkShock, hsTier, schoolStart, tutorFee } from '../education';
 import { ILL, oop, reimburse } from '../health';
-import { JOBS, RAISE, RESID_LOW, RESID_PENSION_JOBS, civilTry, didJob, gig, gradJob, hire, hireInCity, homeJob, isWorking, pickJob, quitJob, raise, retire, workInCity } from '../career';
+import { JOBS, RAISE, RESID_LOW, RESID_PENSION_JOBS, civilTry, didJob, gig, gradJob, hire, hireInCity, homeJob, isWorking, pickJob, pickVocMj, quitJob, raise, retire, workInCity } from '../career';
 import { supportOf } from '../family';
 import { LOVE_COLD, MEET_HOW, togYrs, READY0, READY_K, becameJob, breakUp, bianzhi, soon, wedAgeOK, wedMark, wedTerms, famSay, famView, feelWord, loveOf, loveWord, noteLove, partnerBrief, selfP, theirWhys, matchmaker, mShift, mutualP, myEdu, partnerInc, partnerJob, partnerLoc, partnerRows, pickW, ptJobName, theirPar, theirView, togetherLine, wedLine, worstOf } from '../romance';
 import { S } from '../state';
@@ -202,9 +202,11 @@ const VOC_FIRST: Record<string, { job: string; label: string; sub: string; t: (c
   学前教育: { job: 'teacher', label: '去幼儿园当老师', sub: '工资不高，离家近', t: c => `在${c}的一家幼儿园当了老师。` },
   护理: { job: 'nurse', label: '去医院当护士', sub: '三班倒，收入稳定', t: c => `在${c}的一家医院当了护士。` },
   烹饪: { job: 'shop', label: '去饭馆后厨学手艺', sub: '起早贪黑，学成了自己开店', t: c => `在${c}的一家饭馆后厨干了两年，后来自己支起了一个小馆子。` },
+  会计: { job: 'clerk', label: '去公司做出纳', sub: '坐办公室，工资不高', t: c => `在${c}的一家公司做了出纳，每天对账、跑银行。` },
+  美容美发: { job: 'shop', label: '去理发店当学徒', sub: '从洗头干起，学成了自己开店', t: c => `在${c}的一家理发店从洗头干起，几年后自己盘下了一个小门面。` },
 };
 // 读大专接着学的专业
-const VOC_ZHUAN: Record<string, string> = { 数控技术: '机械工程', 汽车维修: '机械工程', 计算机应用: '计算机', 电子商务: '电子商务', 学前教育: '师范教育', 护理: '护理' };
+const VOC_ZHUAN: Record<string, string> = { 数控技术: '机械工程', 汽车维修: '汽车维修', 计算机应用: '计算机', 电子商务: '电子商务', 学前教育: '学前教育', 护理: '护理', 会计: '会计', 美容美发: '市场营销' };
 
 // 兄弟姐妹来借钱的事由：几岁的人说得通、借多少（当地一年收入的几倍，再不超过你手上的一半；估计）
 const SIB_WHY: { k: string; t: string; x: number; ok: (age: number) => boolean }[] = [
@@ -589,7 +591,7 @@ export const DEC = {
         admit('高中', 3, undefined, schoolRows(name, '高中'));
         return { t: `${parentsWord() || '家里'}托了人，花钱进了${name}，一年学费${wan(ctx.fee)}。九月开学。`, pic: 'high' };
       }
-      if (k === 'voc') { const mj = S.flags.vocMj = pick(['数控技术', '汽车维修', '电子商务', '学前教育', '护理', '烹饪', '计算机应用']); admit('职高', 3, undefined, schoolRows(vocSchool(), '职高', mj)); return { t: `报了职业高中，学${mj}，九月开学。`, pic: 'voc' }; }
+      if (k === 'voc') { const mj = S.flags.vocMj = pickVocMj(); admit('职高', 3, undefined, schoolRows(vocSchool(), '职高', mj)); return { t: `报了职业高中，学${mj}，九月开学。`, pic: 'voc' }; }
       if (k === 'redo') { S.flags.zkRedo = 1; S.school = '初中'; S.schoolEnd = calYear() + 1; eff({ kn: 5, h: -5 }); return '又回到初三的教室，坐在一群比你小一岁的同学中间。'; }
       S.school = null;
       if (S.age < 16) { S.flags.toWork = 1; return '不读了。还不满16岁，工厂不收，先在家帮着干点活，等满了16岁再出去。'; } // 满 16 岁那个月出去（huntMonth）
@@ -649,7 +651,7 @@ export const DEC = {
       if (k === 'redo') { S.school = '复读'; S.schoolEnd = calYear() + 1; eff({ kn: 4, h: -6 }); return '决定复读。'; }
       if (k === 'work') { S.school = null; workInCity(); return `去了${S.loc.city}，${didJob()}。`; }
       const P = PBY[S.home.p], city = pick(P.cities);
-      return enroll({ name: `${city}的一所高职`, city, prov: S.home.p, tier: 'zhuan', attr: '' }, pick(['护理', '电子商务', '会计', '机械工程', '计算机']), false);
+      return enroll({ name: `${city}的一所高职`, city, prov: S.home.p, tier: 'zhuan', attr: '' }, pickMajor(true, 1), false); // 征集志愿剩下的空位多在冷门专业
     },
   },
 
@@ -717,7 +719,7 @@ export const DEC = {
       // 专业在考上的时候就定下（原来开学以后另起一行「你的专业是……」）；职高学的是什么，大专多半接着学相近的
       if (k === 'zhuan') {
         const L = cityLoc(S.home.p, PBY[S.home.p].cities[0]), near = VOC_ZHUAN[vm];
-        const mj = S.flags.major = near && chance(0.7) ? near : wpick({ 护理: 2, 电子商务: 2, 会计: 2.5, 机械工程: 2.5, 计算机: 2, 师范教育: 1.5 });
+        const mj = S.flags.major = near && chance(0.7) ? near : pickMajor(true);
         admit('大专', 3, L); return `考上了${L.city}的一所高职，学${mj}，九月开学。`;
       }
       const urban = S.home.kind !== 'rural', far = urban ? wpick(Object.entries({ 深圳: 3, 上海: 3, 北京: 3, 杭州: 2, 广州: 2, 成都: 1.5 }).filter(([c]) => c !== S.loc.city)) : null;

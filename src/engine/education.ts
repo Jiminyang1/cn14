@@ -8,7 +8,7 @@ import { BIG, PBY, PROVS } from './data';
 import { GK_DIST, GK_LINES } from './real.generated';
 import { S } from './state';
 import { addDoc, log, out } from './journal';
-import { chance, clamp, gauss, pick, rnd, wpick } from './rng';
+import { chance, clamp, gauss, rnd, wpick } from './rng';
 import { cityLoc, moveTo, placeInc } from './place';
 import { eff } from './stats';
 import { fire } from './lifecycle';
@@ -65,7 +65,6 @@ export function enroll(c, major, adjusted) {
 }
 export const TIER_K = { top: 0.3, '211': 0.18, ben1: 0.1, ben: 0.05, zhuan: 0.02 };
 export const tierK = () => TIER_K[S.flags.tier] || 0.05;
-export const MAJORS = ['计算机', '会计', '临床医学', '护理', '机械工程', '汉语言文学', '英语', '电子商务', '土木工程', '法学', '师范教育', '金融'];
 export const GK = {
   // 没有一分一段表的省份：特控线、本科线大约对应全省前百分之几（有表的 11 省物理类中位数：特控 26%–42%、本科 64%–81%，见 research/gaokao.json score_dist_2026）
   share: { special: 0.36, benke: 0.72 },
@@ -135,27 +134,60 @@ export const UNIS = [
 ].map(([name, city, prov, tier, pct, attr]: any[]): Uni => ({ name, city, prov, tier, pct, attr: attr || '' }));
 
 // 专业：热门的分数要求更高（heat 小），冷门更低（heat 大）。专业线 = 投档线 + 校内分差 × hot，hot = (1.6 − heat)，农学为 0、计算机为 1
-// 临床医学在顶尖校已经降温（浙大、山大的临床低于计算机），在医学院仍是最热的一档
-export const MAJOR_LIST = [
+// 临床医学在顶尖校已经降温（浙大、山大的临床低于计算机），在医学院仍是最热的一档。
+// lv：只在本科（ben）或只在高职（zhuan）开的专业。原来高职也开哲学、地质、历史，分数刚过专科线、服从调剂的人一大半落在这几个和护理上；
+// 现在高职里冷的是学前教育、物流、汽修、市场营销这些，本科里冷的是理科、文史、农学、地质
+export const MAJOR_LIST: { n: string; heat: number; need?: string; lv?: 'ben' | 'zhuan' }[] = [
   { n: '计算机', heat: 0.6 }, { n: '电子信息', heat: 0.65 }, { n: '临床医学', heat: 0.6, need: 'med' },
-  { n: '金融', heat: 0.75 }, { n: '法学', heat: 0.85 }, { n: '会计', heat: 0.9 },
-  { n: '机械工程', heat: 1 }, { n: '土木工程', heat: 1.15 }, { n: '汉语言文学', heat: 0.95 },
+  { n: '金融', heat: 0.75 }, { n: '法学', heat: 0.85, lv: 'ben' }, { n: '会计', heat: 0.9 },
+  { n: '机械工程', heat: 1 }, { n: '土木工程', heat: 1.15 }, { n: '汉语言文学', heat: 0.95, lv: 'ben' },
   { n: '英语', heat: 1 }, { n: '师范教育', heat: 0.95, need: 'edu' }, { n: '护理', heat: 1.3 },
-  { n: '农学', heat: 1.6, need: 'agri' }, { n: '哲学', heat: 1.5 }, { n: '地质', heat: 1.5 },
-  // 冷一些的理科、文科：冲好学校、服从专业的人多落在这几个上（原来只有哲学、地质两个，冲名校的一大半学了地质、哲学）
-  { n: '化学', heat: 1.4 }, { n: '生物', heat: 1.45 }, { n: '历史', heat: 1.5 },
+  { n: '农学', heat: 1.5, need: 'agri' }, { n: '哲学', heat: 1.5, lv: 'ben' }, { n: '地质', heat: 1.5, lv: 'ben' },
+  // 冷一些的理科、文科：冲好学校、服从专业的人多落在这几个上（原来只有哲学、地质两个，冲名校的一大半学了地质、哲学）。
+  // 最冷的一档几个专业的线一样（1.5）：分数压线的落在哪一个看自己想读哪个，不再一律是最冷的那一个（原来冲名校的四成学历史、生物）
+  { n: '化学', heat: 1.5, lv: 'ben' }, { n: '生物', heat: 1.5, lv: 'ben' }, { n: '历史', heat: 1.5, lv: 'ben' },
+  { n: '数学', heat: 1.05, lv: 'ben' }, { n: '物理', heat: 1.3, lv: 'ben' },
+  // 高职、二本里招得多的几个：当幼师、跑业务、管仓库、修车，毕业就能上岗；高职里压线的多落在这几个上
+  { n: '电子商务', heat: 1.1 }, { n: '市场营销', heat: 1.4 }, { n: '学前教育', heat: 1.5, need: 'edu' }, { n: '物流管理', heat: 1.45 },
+  { n: '汽车维修', heat: 1.45, lv: 'zhuan' },
 ];
-export const majorsOf = u => MAJOR_LIST.filter(m => !m.need || u.attr === m.need || u.tier === 'zhuan' || u.tier === 'ben2');
+// 这所学校开哪些专业：名校按属性（医科、师范、农林），二本什么都有，省属重点里有医科大学（临床）；高职开师范类，不开临床、农学
+// （原来高职里一成学农学、一成学临床）
+export const majorsOf = (u: { tier: string; attr?: string }) => MAJOR_LIST.filter(m => (m.lv !== 'ben' || u.tier !== 'zhuan') && (m.lv !== 'zhuan' || u.tier === 'zhuan')
+  && (!m.need || u.attr === m.need || u.tier === 'ben2' || (u.tier === 'ben1' && m.need === 'med') || (u.tier === 'zhuan' && m.need === 'edu')));
 // 想读哪个专业：每个人心里有个先后，按报这个专业的人多少抽（大致是各类专业的招生规模：工科、财会、师范、医护多，哲学、地质、农学少；估计）。
 // 原来「看学校的」填法一律挑够得着的里最热的、够不着的挑把握最大的（也就是最冷的）：读大学的四成学计算机、一成多学哲学，985 里将近一半是哲学，
 // 专业和毕业以后干哪一行对不上。现在挑够得着的里自己最想读的
-export const MAJOR_W: Record<string, number> = { 计算机: 10, 电子信息: 6, 临床医学: 6, 金融: 5, 法学: 3.5, 会计: 9, 机械工程: 8, 土木工程: 5, 汉语言文学: 5, 英语: 4, 师范教育: 8, 护理: 6, 农学: 1.5, 哲学: 0.5, 地质: 1, 化学: 3, 生物: 3, 历史: 2.5 };
-function majorOrder(): string[] {
-  const left = MAJOR_LIST.map(m => [m.n, MAJOR_W[m.n] ?? 1] as [string, number]), out: string[] = [];
+export const MAJOR_W: Record<string, number> = { 计算机: 6, 电子信息: 4.5, 临床医学: 7, 金融: 4, 法学: 3, 会计: 7, 机械工程: 6, 土木工程: 4.5, 汉语言文学: 4, 英语: 3.5, 师范教育: 6, 护理: 4, 农学: 1.5, 哲学: 0.5, 地质: 1, 化学: 2.5, 生物: 2.5, 历史: 2, 数学: 2.5, 物理: 1.8, 电子商务: 3.5, 市场营销: 3, 学前教育: 3.5, 物流管理: 2.5, 汽车维修: 3 };
+// 男女想读的不一样（估计，大致是各专业的男女比）：护理、学前教育九成以上是女生，汽修、机械、土木多是男生。
+// 原来不分男女，学护理的男女一样多，四局里三局读到男护士一路升到护士长
+const MAJOR_SEX: Record<'F' | 'M', Record<string, number>> = {
+  F: { 护理: 1.8, 学前教育: 2.8, 师范教育: 1.5, 汉语言文学: 1.6, 英语: 1.7, 会计: 1.6, 电子商务: 1.2, 市场营销: 1.1, 法学: 1.2, 生物: 1.2, 历史: 1.1,
+    机械工程: 0.3, 汽车维修: 0.08, 土木工程: 0.45, 计算机: 0.55, 电子信息: 0.55, 地质: 0.6, 物理: 0.55, 物流管理: 0.9 },
+  M: { 护理: 0.12, 学前教育: 0.06, 师范教育: 0.6, 汉语言文学: 0.6, 英语: 0.45, 会计: 0.55, 机械工程: 1.7, 汽车维修: 1.8, 土木工程: 1.5, 计算机: 1.35, 电子信息: 1.45, 地质: 1.3, 物理: 1.4 },
+};
+// 从哪来的：村里出来的报农学、师范（公费师范生）、护理的多，报金融的少；大城市长大的反过来。产煤、产矿的省份学地质的多（估计）
+const MINE = new Set(['SX', 'NM', 'XJ', 'GS', 'QH', 'HL', 'SN', 'GZ']);
+const MAJOR_HOME: Record<string, Record<string, number>> = {
+  rural: { 农学: 1.6, 师范教育: 1.25, 护理: 1.15, 金融: 0.7, 汽车维修: 1.2 },
+  big: { 金融: 1.4, 计算机: 1.1, 农学: 0.5, 护理: 0.8, 汽车维修: 0.6, 学前教育: 0.8 },
+};
+const sexK = (n: string) => MAJOR_SEX[S.sex === 'F' ? 'F' : 'M'][n] ?? 1;
+/** 这个人想读这个专业的分量：招生规模 × 男女 × 从哪来的。高考志愿、职高读完考高职、征集志愿都按它 */
+export const wishW = (n: string) => (MAJOR_W[n] ?? 1) * sexK(n) * (MAJOR_HOME[S.home.kind]?.[n] ?? 1) * (n === '地质' && MINE.has(S.home.p) ? 1.8 : 1);
+// 服从调剂分到哪个专业：学校往没招满的专业里分，招得多的专业空位多；男女只看一半（学校不看你是男是女，可男生被调去护理、学前的，多半想办法转走了）
+const adjW = (n: string) => (MAJOR_W[n] ?? 1) * Math.sqrt(sexK(n));
+export function majorOrder(): string[] {
+  const left = MAJOR_LIST.map(m => [m.n, wishW(m.n)] as [string, number]), out: string[] = [];
   while (left.length) { const n = wpick(left); out.push(n); left.splice(left.findIndex(x => x[0] === n), 1); }
   return out;
 }
-export const COLD = ['农学', '哲学', '地质', '护理', '土木工程', '化学', '生物', '历史'];
+// 冷门（志愿的说法「专业多半是X这类冷门」、调剂的兜底）。护理不算：高职、医学院的护理就业稳，报的人不少
+export const COLD = ['农学', '哲学', '地质', '化学', '生物', '历史', '物理', '土木工程', '物流管理', '学前教育'];
+/** 没走志愿就读上了大专、本科的（征集志愿、职高考高职、补上的专业）：在这一层次开的专业里按想读的挑；cold 越大越往冷门偏（征集志愿剩下的多是冷门） */
+export function pickMajor(zhuan: boolean, cold = 0) {
+  return wpick(majorsOf({ tier: zhuan ? 'zhuan' : 'ben2' }).map(m => [m.n, wishW(m.n) * (1 + cold * Math.max(0, m.heat - 0.6))]));
+}
 
 export const gkLines = pid => GK.lines[pid] || GK.lines.default;
 export const normCdf = z => { const t = 1 / (1 + 0.2316419 * Math.abs(z)); const d = 0.3989423 * fexp(-z * z / 2); const p = d * t * (0.3193815 + t * (-0.3565638 + t * (1.781478 + t * (-1.821256 + t * 1.330274)))); return z > 0 ? 1 - p : p; };
@@ -306,8 +338,9 @@ export function gkResolve(apps, score, adjust, hp) {
     if (v >= groupP(score, a.c, m)) continue;
     if (v < majorP(score, a.c, m)) return { ok: true, c: a.c, major: a.major };
     if (a.c.nt) continue;
-    const colder = majorsOf(a.c).filter(x => x.heat > m.heat).map(x => x.n);
-    if (adjust) return { ok: true, c: a.c, major: pick(colder.length ? colder : COLD.filter(x => majorsOf(a.c).some(y => y.n === x))) || '农学', adjusted: true };
+    // 调剂：分到组里更冷的专业，招得多的空位多（adjW）。原来在更冷的几个里平均挑，高职的冷门里一半是哲学、地质、护理
+    const colder = majorsOf(a.c).filter(x => x.heat > m.heat).map(x => x.n), pool = colder.length ? colder : COLD.filter(x => majorsOf(a.c).some(y => y.n === x));
+    if (adjust) return { ok: true, c: a.c, major: (pool.length ? wpick(pool.map(n => [n, adjW(n)])) : null) || '农学', adjusted: true };
     return { ok: false, rejected: a.c };
   }
   return { ok: false };
