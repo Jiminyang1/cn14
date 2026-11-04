@@ -33,6 +33,7 @@ import { ECHO_EVENTS, meetCrush, meetPal, palMeetText } from './echoes';
 import { LATE_DOM, LATE_EVENTS } from './late';
 import { KID_DOM, KID_ECHOES, countyMid, kidSays } from './kid';
 import { KIDS_DOM, KIDS_EVENTS, withMe } from './kids';
+import { MID_DOM, MID_EVENTS } from './mid';
 import { ORIGIN_DOM, ORIGIN_EVENTS, TONGUE_EVENTS } from './origin';
 import { DEMOL_DOM, DEMOL_EVENTS } from '../demol';
 import { BACKING_DOM, BACKING_EVENTS } from './backing';
@@ -674,6 +675,7 @@ export const EVENTS = [
   ...LATE_EVENTS, // 晚年的回响（content/late.ts）
   ...KID_ECHOES, // 童年抉择的回响（content/kid.ts）
   ...KIDS_EVENTS, // 当了父母那一段的回响（content/kids.ts）
+  ...MID_EVENTS, // 人到中年那几个岔路口的回响（content/mid.ts）
   ...ORIGIN_EVENTS, ...TONGUE_EVENTS, // 这片地方、这个民族才有的事，家乡话的回响（content/origin.ts）
   ...DEMOL_EVENTS, // 拆迁以后几十年的回响（demol.ts）
   ...BACKING_EVENTS, // 家里兜底的那几条路，后来的回响（content/backing.ts）
@@ -725,5 +727,5 @@ export const EV_DOM: Record<string, string> = {
 };
 Object.assign(EV_DOM, LATE_DOM);
 Object.assign(EV_DOM, KID_DOM);
-Object.assign(EV_DOM, KIDS_DOM, ORIGIN_DOM, DEMOL_DOM, BACKING_DOM);
+Object.assign(EV_DOM, KIDS_DOM, ORIGIN_DOM, DEMOL_DOM, BACKING_DOM, MID_DOM);
 EVENTS.forEach(e => { EVMAP[e.id] = e; });
