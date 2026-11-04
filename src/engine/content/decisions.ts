@@ -7,7 +7,7 @@ import { fpow } from '../fmath';
 import { BIG, BIRTH_TOTAL, NATION, PBY } from '../data';
 import { CAUSE } from '../mortality';
 import { EDU_LV, HS_NAME, admit, enroll, pickMajor, gkCandidates, gkLines, gkPool, gkRank, gkResolve, gkScore, gkShock, hsTier, schoolStart, tutorFee } from '../education';
-import { gkApps, gkBase, gkLabel, gkMore, gkPick, gkSheet } from './gaokao';
+import { gkAgain, gkApps, gkBase, gkLabel, gkMiss, gkPick, gkSheet } from './gaokao';
 import { ILL, illSurviveP, oop, reimburse } from '../health';
 import { JOBS, RAISE, RESID_LOW, RESID_PENSION_JOBS, civilP, civilTry, didJob, gig, gradJob, hire, hireInCity, homeJob, isWorking, pickJob, pickVocMj, quitJob, raise, retire, workInCity } from '../career';
 import { supportOf } from '../family';
@@ -622,34 +622,42 @@ export const DEC = {
     build: () => {
       const hp = S.home.p, P = PBY[hp], L = gkLines(hp);
       const rank = gkRank(), score = gkScore(rank, hp);
-      const pool = gkPool(hp, score, gkMore(hp, score)), cands = gkCandidates(rank, hp, score, pool);
+      const pool = gkPool(hp, score), cands = gkCandidates(rank, hp, score, pool);
       const n = Math.round(NATION.gaokao * P.b / BIRTH_TOTAL), pos = Math.max(1, Math.round(n * rank));
       const line = score >= L.special ? '过了特控线' : score >= L.benke ? '过了本科线' : score >= L.zhuanke ? '只过了专科线' : '没过专科线';
       // 自动抉择：专业和「先看学校」合起来的权重和原来那一个「填报志愿」一样（够得着的学校少的，不会因此更多人去复读）
       const redoW = score < L.benke ? 1.5 : 0.4;
       const sh = gkSheet(score, rank, hp, pool, cands, score >= L.zhuanke ? 6 : 0.5), choices: Choice[] = sh.choices;
+      // 复读完再考的：和去年比多了还是少了几分（两张单子上能去的学校换没换一档，一看就知道）
+      const last = S.school === '复读' ? S.flags.gkLast : null, d = last ? score - last.score : 0;
+      const again = !last ? '' : d > 0 ? `，比去年多了${d}分` : d < 0 ? `，比去年少了${-d}分` : '，和去年一分不差';
       // 两张单子上的选项都不写备注（content/gaokao.ts）
       if (S.school !== '复读') choices.push({ k: 'redo', label: '复读一年', w: redoW, tilt: { c: 0.5 } });
-      choices.push({ k: 'work', label: '不读了，去工作', w: score < L.zhuanke ? 3 : 0.5, tilt: { c: -0.3, r: 0.2 } });
+      // 复读了一年、又够得上学校的，很少再不读了
+      choices.push({ k: 'work', label: '不读了，去工作', w: score < L.zhuanke ? 3 : S.school === '复读' ? 0.15 : 0.5, tilt: { c: -0.3, r: 0.2 } });
       return {
         title: '高考', form: 'zhiyuan',
-        body: (gkShock() || '') + `你在${P.n}参加高考，考了${score}分（满分${L.total}），全省排名约第${pos.toLocaleString('zh-CN')}名（前${(rank * 100).toFixed(rank < 0.01 ? 2 : 1)}%）。今年${P.n}的特控线${L.special}分、本科线${L.benke}分、专科线${L.zhuanke}分。你${line}。`,
+        body: (gkShock() || '') + `你在${P.n}参加高考，考了${score}分（满分${L.total}）${again}，全省排名约第${pos.toLocaleString('zh-CN')}名（前${(rank * 100).toFixed(rank < 0.01 ? 2 : 1)}%）。今年${P.n}的特控线${L.special}分、本科线${L.benke}分、专科线${L.zhuanke}分。你${line}。`,
         fact: NATION.gaokaoFact || '2026年全国高考报名人数为1290万（教育部）',
-        choices, ctx: { rank, score, cands, opts: sh.opts, head: sh.head },
+        choices, ctx: { rank, score, cands, opts: sh.opts, head: sh.head, top: sh.top, topRk: sh.topRk },
       };
     },
     apply: (k, ctx) => {
       S.edu = Math.max(S.edu, 3);
       if (!(lastDoc('school')?.marks || []).length) markDoc('school', '已毕业', 'blue'); // 高中的学籍卡：高考那年毕业（复读的不再盖）
+      // 复读完再考的：这一年值不值，写在结果前面（多考了几分、够得着的换没换一档；没变、考砸了的照直说）
+      const last = S.school === '复读' ? S.flags.gkLast : null, again = last ? gkAgain(last, ctx.score, ctx.top, ctx.topRk, gkLines(S.home.p).benke, k === 'work') : '';
+      S.flags.gkLast = { score: ctx.score, top: ctx.top, rk: ctx.topRk };
       if (k === 'redo') { S.school = '复读'; S.schoolEnd = calYear() + 1; eff({ kn: 4, h: -6 }); return '回到高三，又过了一年每天只睡六个小时的日子。'; }
-      if (k === 'work') { S.school = null; workInCity(); return `没有再读书，去了${S.loc.city}，${didJob()}。`; }
+      if (k === 'work') { S.school = null; workInCity(); return `${again}没有再读书，去了${S.loc.city}，${didJob()}。`; }
       // 填的是哪张志愿表：第二张选的那一所、自己填的那张表，或者只定了专业（自动的人生）按稳妥的填法挑
-      const g = gkApps(k, ctx);
+      const g = gkApps(k, ctx), first = g.apps[0]?.c;
       const r = gkResolve(g.apps, ctx.score, g.adjust, S.home.p), pick = gkPick(k, r);
-      if (r.ok) return { ...enroll(r.c, r.major, r.adjusted), pick };
+      // 第一志愿没够上、按后面垫着的学校走了：说一句（「第一志愿贵阳那所公办高职没够上，被宁波的一所民办高职录取」）
+      if (r.ok) { const e = enroll(r.c, r.major, r.adjusted); return { ...e, t: again + gkMiss(first, r) + e.t, pick }; }
       S.flags.slip = { score: ctx.score };
       S.queue.unshift({ at: S.t, type: 'dec', id: 'slip' });
-      return { t: r.rejected ? `${r.rejected.name}投了你的档，但想读的专业没录上，你又没有服从调剂，被退档了。` : '所有志愿都没有录取，滑档了。', k: 'bad', pick };
+      return { t: again + (r.rejected ? `${r.rejected.name}投了你的档，但想读的专业没录上，你又没有服从调剂，被退档了。` : '所有志愿都没有录取，滑档了。'), k: 'bad', pick };
     },
   },
 

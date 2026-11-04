@@ -22,6 +22,7 @@ declare module './types' {
     hs?: 'key' | 'county1' | 'normal'; // 高中层次：城市重点、县一中、普通高中（县里的其他高中）
     tutor?: number;                    // 在上补习班：交过补习费的最近一年
     parDivM?: number;                  // 父母离婚在你出生后的第几个月
+    gkLast?: { score: number; top: string; rk: number }; // 上一回高考考了多少分、够得着的最好是哪一档（复读完再考，时间线上和它比）
   }
 }
 
@@ -55,7 +56,7 @@ export function enroll(c, major, adjusted) {
   addDoc('admit', '录取通知书', [['学校', c.name], ['专业', major + (adjusted ? '（调剂）' : '')], ['层次', TIER_N[c.tier] || ''], ...admitRows(c, major)]);
   const L = BIG[c.city] ? cityLoc(BIG[c.city].p, c.city) : PBY[c.prov].cities.includes(c.city) ? cityLoc(c.prov, c.city) : { p: c.prov, city: c.city, kind: 'city' } as Loc;
   admit(c.tier === 'zhuan' ? '大专' : '本科', uniYears(c.tier, major), L);
-  S.flags.tier = { '985': 'top', '211': '211', ben1: 'ben1', ben2: 'ben', minban: 'ben', zhuan: 'zhuan' }[c.tier];
+  S.flags.tier = { '985': 'top', '211': '211', ben1: 'ben1', ben2: 'ben', minban: 'ben', zhiben: 'ben', zhuan: 'zhuan' }[c.tier];
   S.flags.uni = { name: c.name, city: c.city, prov: c.prov, tier: c.tier };
   S.flags.major = major;
   if (c.fee) eff({ h: -2 });
@@ -70,7 +71,10 @@ export const GK = {
   share: { special: 0.36, benke: 0.72 },
   // 普通院校投档线在批次线之间的位置：x = (分 − 本科线)/(特控线 − 本科线)，x=0 在本科线、1 在特控线；专科 y = (分 − 专科线)/(本科线 − 专科线)。
   // 取甘肃、河南、四川、广东 2025 年各层次最低专业组投档分的中位数（research/gaokao.json school_lines_2025.position_between_lines）
-  pos: { ben1: 1.0, ben1Out: 1.3, ben2: 0.6, ben2Out: 0.9, minban: 0.08, zhuanPub: 0.88, zhuanPri: 0.03 },
+  pos: { ben1: 1.0, ben1Out: 1.3, ben2: 0.6, ben2Out: 0.9, minban: 0.08, zhuanPub: 0.88, zhuanPri: 0,
+    // 中低层次多几所（估计）：省会、第二座城市各一所民办本科，一所公办的职业技术大学（职业本科，贴着本科线）；
+    // 公办高职从省城最好的那所往下，第二座城市、小城里的线低一些；民办高职多半招不满，线贴着专科线；邻省的在本省招得少，线高一点
+    minban2: 0.03, minbanOut: 0.2, zhiben: 0.15, zhuanPub3: 0.5, zhuanPubOut: 0.7, zhuanPubOut2: 0.4, zhuanPri2: 0.04, zhuanPriOut: 0.02, priSd: 0.06 },
   posSd: 0.25,      // 同层次学校之间的差别（x 或 y 的标准差）：四省省属重点最低组在 x = 0.56–1.66 之间
   // 各省分数线；没有数据的省份用 default（物理类/理科口径）
   lines: { default: { total: 750, special: 520, benke: 440, zhuanke: 200 } },
@@ -80,7 +84,7 @@ export const GK = {
   // 校内最热专业比最冷专业（= 学校投档线）高多少分（750 分制），呈倒 U 形：名校各专业都不差；省属重点的土木、给排水、护理掉得很低；
   // 二本又缩回来（research/gaokao.json majors.within_university_by_tier_2025：985/211 计算机 +20~+30，省属重点 +55~+75，二本 +20~+38，
   // 民办理工压线、会计高约 50，高职最热约 +70）。民办和高职里最热的是会计、铁路这类，计算机不突出，这里没有细分
-  spread: { '985': 25, '211': 25, ben1: 65, ben2: 30, minban: 20, zhuan: 45 },
+  spread: { '985': 25, '211': 25, ben1: 65, ben2: 30, minban: 20, zhiben: 30, zhuan: 45 },
   // 院校专业组省份：一个组里有几个专业，你报的专业所在组的投档线在学校最低线和这个专业的线之间（取中间，估计值）；组内服从调剂
   groupK: 0.5,
   sd: 0.012,        // 学校投档线每年的波动（logistic 宽度，占满分的比例，750 分制约 9 分）：高出 20 分就很稳，低 20 分基本没戏
@@ -152,9 +156,10 @@ export const MAJOR_LIST: { n: string; heat: number; need?: string; lv?: 'ben' | 
   { n: '汽车维修', heat: 1.45, lv: 'zhuan' },
 ];
 // 这所学校开哪些专业：名校按属性（医科、师范、农林），二本什么都有，省属重点里有医科大学（临床）；高职开师范类，不开临床、农学
-// （原来高职里一成学农学、一成学临床）
-export const majorsOf = (u: { tier: string; attr?: string }) => MAJOR_LIST.filter(m => (m.lv !== 'ben' || u.tier !== 'zhuan') && (m.lv !== 'zhuan' || u.tier === 'zhuan')
-  && (!m.need || u.attr === m.need || u.tier === 'ben2' || (u.tier === 'ben1' && m.need === 'med') || (u.tier === 'zhuan' && m.need === 'edu')));
+// （原来高职里一成学农学、一成学临床）。职业技术大学（职业本科）开的和高职一样，是读四年的本科
+const VOC = new Set(['zhuan', 'zhiben']);
+export const majorsOf = (u: { tier: string; attr?: string }) => MAJOR_LIST.filter(m => (m.lv !== 'ben' || !VOC.has(u.tier)) && (m.lv !== 'zhuan' || VOC.has(u.tier))
+  && (!m.need || u.attr === m.need || u.tier === 'ben2' || (u.tier === 'ben1' && m.need === 'med') || (VOC.has(u.tier) && m.need === 'edu')));
 // 想读哪个专业：每个人心里有个先后，按报这个专业的人多少抽（大致是各类专业的招生规模：工科、财会、师范、医护多，哲学、地质、农学少；估计）。
 // 原来「看学校的」填法一律挑够得着的里最热的、够不着的挑把握最大的（也就是最冷的）：读大学的四成学计算机、一成多学哲学，985 里将近一半是哲学，
 // 专业和毕业以后干哪一行对不上。现在挑够得着的里自己最想读的
@@ -231,10 +236,13 @@ export function gkShock(): string | null {
   return null;
 }
 // 考生在全省考生里的位置：u = 排在你前面的比例（越小越好）。家境、城乡都已经在学识里了，这里不再加；
-// 随机发挥 0.35 个标准差（约占总差异的一成，模考与高考相关约 0.85）；复读 +0.25（连同复读那年涨的学识约 +0.45，复读的因果效应 +0.47，Kang 等 2024）
+// 随机发挥 0.35 个标准差（约占总差异的一成，模考与高考相关约 0.85）。
+// 复读：回报多半在那一年涨的学识里（决定复读时 +4，约 0.4 个标准差，再加上一年的书），考场上只另加 0.15（做过一遍的题型熟）；
+// 复读生压力大，发挥更不稳（0.38）。一律复读的话，多考的分数中位约 +40（750 分制），六个人里有一个反而考得比去年差，
+// 时间线上照直写（content/gaokao.ts 的 gkAgain）。原来另加 0.25、发挥一样稳：考砸的不到一成，复读几乎稳赚
 export const GKR = { mu: 58.6, sd: 9.4 }; // 参加高考的学生学识的中位数、标准差（模拟测得）
 export function gkRank() {
-  const s = (S.st.kn - GKR.mu) / GKR.sd + (S.school === '复读' ? 0.25 : 0) + (gkShock() ? -0.05 : 0) + gauss(0, 0.35);
+  const s = (S.st.kn - GKR.mu) / GKR.sd + (S.school === '复读' ? 0.15 : 0) + (gkShock() ? -0.05 : 0) + gauss(0, S.school === '复读' ? 0.38 : 0.35);
   return clamp(1 - normCdf(s), 0.00002, 0.995);
 }
 // 位置 → 分数：在锚点之间按 log(u) 线性插值。有一分一段表的省份直接用表（GK_DIST），其余省份用有表各省的中位形状
@@ -257,47 +265,95 @@ export function gkScore(u, pid) {
 // 普通院校（不列具体校名，避免编造）：按城市和层次生成。投档线直接按本省批次线定位（见 GK.pos），每所学校上下有些差别：
 // 一本在特控线附近、二本在本科线和特控线之间偏下、民办本科贴着本科线、公办高职接近本科线、民办高职贴着专科线；
 // 外省的同层次学校在本省招得少，线高一截（外省二本和本省一本差不多）
-export function genericUnis(hp) {
+// 中低层次（民办本科、职业技术大学、公办和民办高职）每个分数段都有好几所：家门口还是省城、本省还是邻省、本科（民办，学费贵）还是专科（公办，便宜），有得取舍
+export function genericUnis(hp: string, hc = '') {
   const P = PBY[hp], L = gkLines(hp), out: Uni[] = [], G = GK.pos;
   const ben = x => Math.round(L.benke + (L.special - L.benke) * Math.max(0, x + gauss(0, GK.posSd)));
-  const zhuan = y => Math.round(L.zhuanke + (L.benke - L.zhuanke) * clamp(y + gauss(0, GK.posSd), 0, 1.1));
+  // 民办高职多半招不满，线都贴着专科线，彼此差得少（sd 小）
+  const zhuan = (y, sd = GK.posSd) => Math.round(L.zhuanke + (L.benke - L.zhuanke) * clamp(y + gauss(0, sd), 0, 1.1));
+  // 同一种学校几所一起抽线，高的给省城：省城最好的那所总比小城的难进（不然常常读到小城的公办高职比省城的还难进）
+  const desc = (xs: number[]) => xs.sort((a, b) => b - a);
   const C = P.cities, cap = C[0], c2 = C[1] || cap, c3 = C[2] || c2;
-  // 本省：两所省属重点（多在省会）、两所普通本科、一所民办本科、一所公办高职、一所民办高职
-  out.push({ name: `${cap}的一所省属重点大学`, city: cap, prov: hp, tier: 'ben1', line: ben(G.ben1), attr: '' });
-  out.push({ name: `${cap}的另一所省属重点大学`, city: cap, prov: hp, tier: 'ben1', line: ben(G.ben1), attr: '' });
-  out.push({ name: `${c2}的一所普通本科院校`, city: c2, prov: hp, tier: 'ben2', line: ben(G.ben2), attr: '' });
-  out.push({ name: `${c3}的一所普通本科院校`, city: c3, prov: hp, tier: 'ben2', line: ben(G.ben2), attr: '' });
-  out.push({ name: `${cap}的一所民办本科`, city: cap, prov: hp, tier: 'minban', line: ben(G.minban), attr: '', fee: 1 });
-  out.push({ name: `${cap}的一所公办高职`, city: cap, prov: hp, tier: 'zhuan', line: zhuan(G.zhuanPub), attr: '' });
-  out.push({ name: `${c2}的一所民办高职`, city: c2, prov: hp, tier: 'zhuan', line: zhuan(G.zhuanPri), attr: '', fee: 1 });
-  // 外省：各两所省属重点、普通本科，按人口加权挑省份（大省的学校更常见）
-  const far = () => { const fp = wpick(PROVS.filter(p => p.id !== hp).map(p => [p, p.b])); return [fp, fp.cities[0]]; };
-  for (const [tier, x, kind] of [['ben1', G.ben1Out, '省属重点大学'], ['ben1', G.ben1Out, '省属重点大学'], ['ben2', G.ben2Out, '普通本科院校'], ['ben2', G.ben2Out, '普通本科院校']] as const) {
-    const [fp, fc] = far();
-    // 直辖市不写两遍（原来是「重庆重庆的一所省属重点大学」）
-    if (!out.some(u => u.prov === fp.id && u.tier === tier)) out.push({ name: `${fc.startsWith(fp.n) ? '' : fp.n}${fc}的一所${kind}`, city: fc, prov: fp.id, tier, line: ben(x), attr: '' });
+  // 老家不是省城、第二座城市的，小城那所高职就在老家（哪座地级市都有一所公办高职；原来 content/gaokao.ts 的 gkMore 单补一所）
+  const small = hc && hc !== cap && hc !== c2 ? hc : c3;
+  // 同一座城市同一种学校有两所的，第二所叫「另一所」；直辖市只有一座城市，第三所不再列
+  const put = (city: string, prov: string, tier: string, kind: string, line: number, fee = 0) => {
+    const pre = prov === hp || city.startsWith(PBY[prov].n) ? '' : PBY[prov].n;
+    const one = `${pre}${city}的一所${kind}`, two = `${pre}${city}的另一所${kind}`, has = (n: string) => out.some(u => u.name === n);
+    if (has(two)) return;
+    out.push({ name: has(one) ? two : one, city, prov, tier, line, attr: '', ...(fee ? { fee } : {}) });
+  };
+  // 本省：两所省属重点（多在省会）、两所普通本科
+  put(cap, hp, 'ben1', '省属重点大学', ben(G.ben1));
+  put(cap, hp, 'ben1', '省属重点大学', ben(G.ben1));
+  put(c2, hp, 'ben2', '普通本科院校', ben(G.ben2));
+  put(c3, hp, 'ben2', '普通本科院校', ben(G.ben2));
+  // 本科线附近：省会、第二座城市的民办本科，一所公办的职业技术大学
+  const mb = desc([ben(G.minban), ben(G.minban2)]);
+  put(cap, hp, 'minban', '民办本科', mb[0], 1);
+  put(c2, hp, 'minban', '民办本科', mb[1], 1);
+  put(c2, hp, 'zhiben', '职业技术大学', ben(G.zhiben));
+  // 专科：公办高职省城两所、再往下几座城市（最多五座）各一所，线从省城最好的那所（G.zhuanPub）一档一档排到小城的（G.zhuanPub3），高的给省城、低的给小城；
+  // 省城、第二座城市、小城各一所民办高职。城市多了，只够专科的人第二张上才常有一所高一截的可冲（原来本省三所公办高职，专科分数段里有冲的不到四成）；
+  // 公办的不再往下加、最低的那所也在专科线和本科线的中间（G.zhuanPub3）：每座城市都列一所、往下排到三成的话，分数刚过专科线的也有公办的读，
+  // 读民办高职的只剩专科生里的不到一成（原来本省只有一所公办高职，专科生一半读民办；现在一成半）
+  const pc = [cap, cap, ...C.slice(1, 5).filter(c => c !== small), small], n = pc.length;
+  const pub = desc(pc.map((_, k) => zhuan(G.zhuanPub + (G.zhuanPub3 - G.zhuanPub) * k / (n - 1))));
+  const pri = desc([zhuan(G.zhuanPri2, G.priSd), zhuan(G.zhuanPri, G.priSd), zhuan(G.zhuanPri, G.priSd)]);
+  pc.forEach((c, k) => put(c, hp, 'zhuan', '公办高职', pub[k]));
+  put(cap, hp, 'zhuan', '民办高职', pri[0], 1);
+  put(c2, hp, 'zhuan', '民办高职', pri[1], 1);
+  put(small, hp, 'zhuan', '民办高职', pri[2], 1);
+  // 外省的省属重点、普通本科各两所：一所在邻省，一所按人口加权挑（大省的学校更常见）
+  const near = NEAR[hp] || [], byB = (ids: string[]) => wpick(ids.map(id => [id, PBY[id].b]));
+  const others = PROVS.filter(p => p.id !== hp).map(p => p.id);
+  for (const [tier, x, kind, nb] of [['ben1', G.ben1Out, '省属重点大学', 1], ['ben1', G.ben1Out, '省属重点大学', 0], ['ben2', G.ben2Out, '普通本科院校', 1], ['ben2', G.ben2Out, '普通本科院校', 0]] as const) {
+    const fp = byB(nb && near.length ? near : others);
+    if (!out.some(u => u.prov === fp && u.tier === tier)) put(PBY[fp].cities[0], fp, tier, kind, ben(x));
+  }
+  // 邻省省会的民办本科、两所公办高职、民办高职：离家不远，又是另一个地方（原来外省的这几所按人口挑省份，嘉兴的孩子冲贵阳的高职）
+  if (near.length) {
+    const a = byB(near), b = byB(near), b2 = byB(near), c = byB(near), op = desc([zhuan(G.zhuanPubOut), zhuan(G.zhuanPubOut2)]);
+    put(PBY[a].cities[0], a, 'minban', '民办本科', ben(G.minbanOut), 1);
+    put(PBY[b].cities[0], b, 'zhuan', '公办高职', op[0]);
+    put(PBY[b2].cities[0], b2, 'zhuan', '公办高职', op[1]);
+    put(PBY[c].cities[0], c, 'zhuan', '民办高职', zhuan(G.zhuanPriOut, G.priSd), 1);
   }
   return out;
 }
+// 相邻的省份（海南算广东、广西的邻省）：外省的中低层次学校多在邻省，第二张上「冲」的那一所也先找本省和邻省的
+export const NEAR: Record<string, string[]> = {
+  BJ: ['TJ', 'HE'], TJ: ['BJ', 'HE'], HE: ['BJ', 'TJ', 'SD', 'HA', 'SX', 'NM', 'LN'], SX: ['HE', 'HA', 'SN', 'NM'],
+  NM: ['HL', 'JL', 'LN', 'HE', 'SX', 'SN', 'NX', 'GS'], LN: ['JL', 'NM', 'HE'], JL: ['LN', 'HL', 'NM'], HL: ['JL', 'NM'],
+  SH: ['JS', 'ZJ'], JS: ['SH', 'ZJ', 'AH', 'SD'], ZJ: ['SH', 'JS', 'AH', 'JX', 'FJ'], AH: ['JS', 'ZJ', 'JX', 'HB', 'HA', 'SD'],
+  FJ: ['ZJ', 'JX', 'GD'], JX: ['ZJ', 'AH', 'HB', 'HN', 'GD', 'FJ'], SD: ['HE', 'HA', 'AH', 'JS'], HA: ['HE', 'SX', 'SN', 'HB', 'AH', 'SD'],
+  HB: ['HA', 'AH', 'JX', 'HN', 'CQ', 'SN'], HN: ['HB', 'JX', 'GD', 'GX', 'GZ', 'CQ'], GD: ['FJ', 'JX', 'HN', 'GX', 'HI'], GX: ['GD', 'HN', 'GZ', 'YN'],
+  HI: ['GD', 'GX'], CQ: ['SC', 'GZ', 'HN', 'HB', 'SN'], SC: ['CQ', 'GZ', 'YN', 'XZ', 'QH', 'GS', 'SN'], GZ: ['SC', 'CQ', 'HN', 'GX', 'YN'],
+  YN: ['SC', 'GZ', 'GX', 'XZ'], XZ: ['XJ', 'QH', 'SC', 'YN'], SN: ['SX', 'HA', 'HB', 'CQ', 'SC', 'GS', 'NX', 'NM'], GS: ['SN', 'NX', 'NM', 'QH', 'SC', 'XJ'],
+  QH: ['GS', 'XJ', 'XZ', 'SC'], NX: ['GS', 'NM', 'SN'], XJ: ['GS', 'QH', 'XZ'],
+};
 const MEAN_B = PROVS.reduce((t, p) => t + p.b, 0) / PROVS.length;
 // 985/211 在本省的投档线（排名口径）：按全国名额换算，考虑属地优势和各省招生名额差异（ek）
+// 小省的属地优势再大，本省的 211 也不会比特控线还好进（原来青海、宁夏、西藏、海南的 211 在本省的线掉到了本科线附近，刚过本科线九成五把握进青海大学）
 export function uniThreshold(u, hp) {
   let t = u.pct * GK.cal * (PBY[hp].ek || 1);
-  if (u.prov === hp) t *= Math.max(1, GK.localK * MEAN_B / PBY[hp].b);
+  if (u.prov === hp) t = Math.min(t * Math.max(1, GK.localK * MEAN_B / PBY[hp].b), Math.max(t, GK.share.special * 0.8));
   return Math.min(0.99, t);
 }
 // 录取概率：分数线每年有波动，离投档线越近越没把握。按分差算（宽度见 GK.sd）
 export const admitP = (score, line, w) => 1 / (1 + fexp(-(score - line) / w));
 
 // 这个分数能报的院校：每个学校带上投档线 line（分）、各专业的录取线 ml（分）、投档的把握 p
-// more：另外几所普通院校（content/gaokao.ts 的 gkMore：外省的民办本科、高职，老家那座城市的高职）
-export function gkPool(hp, score, more: Uni[] = []) {
+// 普通院校里有一所高职在老家那座城市（genericUnis）
+export function gkPool(hp, score) {
   const L = gkLines(hp), w = L.total * GK.sd, nt = NO_TIAOJI.has(hp) ? 1 : 0;
-  const pool = UNIS.map(u => ({ ...u })).concat(genericUnis(hp), more).filter(u => score >= L.benke || u.tier === 'zhuan');
+  const pool = UNIS.map(u => ({ ...u })).concat(genericUnis(hp, S.home.p === hp ? S.home.city : '')).filter(u => score >= L.benke || u.tier === 'zhuan');
   for (const u of pool) {
     if (u.line == null) u.line = gkScore(uniThreshold(u, hp), hp);
     u.p = admitP(score, u.line, w); u.w = w; u.nt = nt;
-    u.ml = Object.fromEntries(majorsOf(u).map(m => [m.n, Math.round(u.line + GK.spread[u.tier] * L.total / 750 * clamp(1.6 - m.heat, 0, 1))]));
+    // 民办高职招不满，热门、冷门专业的线差得少（四成）
+    const sp = GK.spread[u.tier] * L.total / 750 * (u.tier === 'zhuan' && u.fee ? 0.4 : 1);
+    u.ml = Object.fromEntries(majorsOf(u).map(m => [m.n, Math.round(u.line + sp * clamp(1.6 - m.heat, 0, 1))]));
   }
   return pool;
 }
@@ -320,7 +376,7 @@ export function gkCandidates(rank, hp, score, pool = gkPool(hp, score)) {
   for (const u of pool) u.taken = undefined;
   return [...rush.map(u => asCand(u, '冲')), ...steady.map(u => asCand(u, '稳')), ...safe.map(u => asCand(u, '保'))];
 }
-export const TIER_N = { '985': '985', '211': '211', ben1: '一本', ben2: '二本', minban: '民办本科', zhuan: '专科' };
+export const TIER_N = { '985': '985', '211': '211', ben1: '一本', ben2: '二本', minban: '民办本科', zhiben: '职业本科', zhuan: '专科' };
 // 报这个学校的这个专业：所在专业组的投档线（「专业+院校」省份就是专业线）、投进这个组的概率、录到这个专业的概率
 export const groupLine = (c, m) => { const ml = c.ml[m.n] ?? c.line; return c.nt ? ml : Math.round(c.line + (ml - c.line) * GK.groupK); };
 export const groupP = (score, c, m) => admitP(score, groupLine(c, m), c.w);

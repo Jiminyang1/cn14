@@ -98,3 +98,74 @@ test('another you can take a different major at the gaokao', () => {
   }
   expect(ok).toBe(2);
 });
+
+// 第二张要有得选：只够专科、刚过本科线、本科线往上，第二张几乎都有三所以上；
+// 最没把握的那一所（冲的）多半在本省、邻省（985、211 不论远近）
+test('the second sheet has at least three schools in every score band, and the reach school is close to home', () => {
+  let n = 0, three = 0, rush = 0, near = 0;
+  for (let i = 0; i < 24; i++) {
+    E.newLife(4100 + i * 53);
+    const hp = E.S.home.p, L = E.gkLines(hp), nb = E.NEAR[hp] || [];
+    for (const score of [Math.round(L.zhuanke + (L.benke - L.zhuanke) * 0.3), Math.round((L.zhuanke + L.benke) / 2), L.benke - 15, L.benke + 5, Math.round((L.benke + L.special) / 2)]) {
+      const pool = E.gkPool(hp, score), cands = E.gkCandidates(0.5, hp, score, pool), sh = E.gkSheet(score, 0.5, hp, pool, cands, 6);
+      for (const c of sh.choices) {
+        const opts = sh.opts[c.k];
+        n++; if (opts.length >= 3) three++;
+        expect(new Set(opts.map(o => o.name)).size).toBe(opts.length);
+        const top = cands[opts[0].apps[0].i];
+        if (opts[0].p < 0.6) { rush++; if (top.prov === hp || nb.includes(top.prov) || ['985', '211'].includes(top.tier)) near++; }
+      }
+    }
+  }
+  expect(three / n).toBeGreaterThan(0.95);
+  expect(near / rush).toBeGreaterThan(0.85);
+});
+
+/** 跑到高考（别的抉择自动选），高考那一下交给 atGk（n：第几回高考，复读完再考是第 1 回）；返回 null 的照自动抉择选 */
+function toGk(seed: number, atGk: (P: any, n: number) => string | null, upTo: number) {
+  E.newLife(seed);
+  const L = E.S;
+  L.auto = false;
+  let n = 0;
+  for (let g = 0; L.phase === 'life' && g < 200000 && L.age <= upTo; g++) {
+    const P = L.pending;
+    if (P && P.type === 'dec') {
+      const k = (P.id === 'gaokao' ? atGk(P, n++) : null) || E.autoPick(P.d);
+      applyInput({ a: L.age, t: L.t, type: 'decide', id: P.id, k });
+    } else if (P) L.pending = null;
+    else E.tick(0.37);
+  }
+}
+
+test('when the first choice is missed and a backup school takes you, the timeline says so', () => {
+  let ok = 0;
+  for (let seed = 6100; ok < 2 && seed < 6100 + 71 * 160; seed += 71) {
+    let first = '';
+    // 「先看学校」第二张上最没把握的那一所（冲的），后面垫着稳的
+    toGk(seed, (P, n) => {
+      const opts = n === 0 && P.d.ctx.opts?.any;
+      if (!opts || opts[0].p > 0.6 || opts[0].apps.length < 2) return null;
+      first = P.d.ctx.cands[opts[0].apps[0].i].name;
+      return 'any|0';
+    }, 20);
+    const u = E.S.flags.uni;
+    if (!first || !u || u.name === first) continue;
+    expect(E.S.log.some((e: any) => e.id === 'dec_gaokao' && /^第一志愿.+没够上，被.+录取/.test(e.t))).toBe(true);
+    ok++;
+  }
+  expect(ok).toBe(2);
+});
+
+test('the second try after a repeat year says how it compares with last year', () => {
+  let ok = 0;
+  for (let seed = 7300; ok < 3 && seed < 7300 + 61 * 80; seed += 61) {
+    let body = '';
+    toGk(seed, (P, n) => { if (n === 0) return P.d.ctx.score >= E.gkLines(E.S.home.p).zhuanke ? 'redo' : null; body = P.d.body; return null; }, 21);
+    if (!body) continue;
+    expect(body).toMatch(/比去年(多|少)了\d+分|和去年一分不差/);
+    const e = E.S.log.find((x: any) => x.id === 'dec_gaokao' && !/^回到高三/.test(x.t))!;
+    expect(e.t).toMatch(/^(复读这一年没白熬|复读一年，比去年多考了|复读了一年，分数和去年差不多|复读这一年反而考砸了)/);
+    ok++;
+  }
+  expect(ok).toBe(3);
+});
