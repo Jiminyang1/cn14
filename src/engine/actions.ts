@@ -8,7 +8,7 @@
 import { S } from './state';
 import { chance, clamp, pick, ri } from './rng';
 import { eff } from './stats';
-import { log, moneyAround } from './journal';
+import { log, moneyAround, noRain, rainSaid } from './journal';
 import { placeInc, farFromParents } from './place';
 import { anyParent, parentsWord } from './parents';
 import { kidsAlive } from './family';
@@ -169,15 +169,15 @@ export const ACTS: Record<string, Act> = {
       addKids(3);
       const [where, t] = DEST[ri(0, DEST.length - 1)];
       const kid = kidsAlive().some(k => k.age < 12 && !k.ex);
-      return actSay('actTripFam', [[t === 'sea' && kid, `一家人去${where}玩了几天。孩子在沙滩上挖了一下午的坑，回酒店的时候，鞋里倒出来半把沙子。`], `一家人去${where}玩了几天，照片发满了一个朋友圈。`,
+      return rainSaid(actSay('actTripFam', [[t === 'sea' && kid, `一家人去${where}玩了几天。孩子在沙滩上挖了一下午的坑，回酒店的时候，鞋里倒出来半把沙子。`], `一家人去${where}玩了几天，照片发满了一个朋友圈。`,
         [t === 'sea' || t === 'south', `带家人去${where}，在酒店的阳台上看了一场日落。`], `一家人去${where}，路上堵了三个小时，到了以后都说值。`,
         [t === 'hill', `一家人去${where}爬山，${kid ? '孩子爬到一半就要人背' : '爬到一半就有人喊着要坐缆车'}，到了山顶，又都说值。`],
         [t === 'old', `带家人去${where}看古迹。导游讲了一路，回来以后谁也记不清讲了什么，只记得那里的面好吃。`],
         [t === 'food', `一家人去${where}，三天吃了九顿，回来一上秤，每个人都胖了两斤。`],
         [t === 'snow', `一家人去${where}看雪。${kid ? '孩子第一次见这么厚的雪，躺在雪地里不肯起来' : '冻得直跺脚，还是在雪地里拍了一下午的照片'}。`],
         [t === 'sand', `一家人去${where}，在沙山上骑了骆驼。晚上的星星多得数不过来。`],
-        `去${where}的那几天一直下雨，一家人在酒店里打了三天牌，倒也开心。`, [kid, `带孩子去${where}。孩子最喜欢的不是景点，是酒店里的自助早餐。`],
-        [!!p && kid, `一家人去了${where}。晚上孩子睡了，你和${p?.name}在老街上走到很晚，像刚认识那会儿。`], [!!p && !kidsAlive().some(k => k.age < 18 && !k.ex), `和${p?.name}去了${where}。晚上两个人在老街上走到很晚，像刚认识那会儿。`]]);
+        [noRain(), `去${where}的那几天一直下雨，一家人在酒店里打了三天牌，倒也开心。`], [kid, `带孩子去${where}。孩子最喜欢的不是景点，是酒店里的自助早餐。`],
+        [!!p && kid, `一家人去了${where}。晚上孩子睡了，你和${p?.name}在老街上走到很晚，像刚认识那会儿。`], [!!p && !kidsAlive().some(k => k.age < 18 && !k.ex), `和${p?.name}去了${where}。晚上两个人在老街上走到很晚，像刚认识那会儿。`]]));
     },
   },
   hostParents: {

@@ -45,7 +45,7 @@ test('连着玩 24 局：进牌的句子不出现在绝大多数人生里，读�
   for (const L of R.lives) expect(L.dup, `种子 ${L.seed}`).toEqual([]);
   // 补的牌：一局平均不超过 40 张（现在约 28 张，几乎都在 30 岁以后）
   expect(mean(R.lives.map(l => l.spare.length))).toBeLessThan(40);
-}, 15000);
+}, 30000); // 单跑约 6 秒；整套测试一起跑时机器忙，15 秒会超时（dev/pm 上也是）
 
 test('自动的人生替你做的行动：说法不重复，也不是局局都是那几句', () => {
   const N = 12, R = cross(seedsOf(N, 90001), true);
