@@ -8,11 +8,11 @@ import { BIG, BIRTH_TOTAL, NATION, PBY } from '../data';
 import { CAUSE } from '../mortality';
 import { EDU_LV, HS_NAME, admit, enroll, gkCandidates, gkLines, gkPlans, gkPool, gkRank, gkResolve, gkScore, gkShock, hsTier, schoolStart, tutorFee } from '../education';
 import { ILL, oop, reimburse } from '../health';
-import { JOBS, RAISE, RESID_PENSION_JOBS, civilTry, didJob, gig, gradJob, hire, hireInCity, homeJob, isWorking, pickJob, quitJob, raise, retire, workInCity } from '../career';
+import { JOBS, RAISE, RESID_LOW, RESID_PENSION_JOBS, civilTry, didJob, gig, gradJob, hire, hireInCity, homeJob, isWorking, pickJob, quitJob, raise, retire, workInCity } from '../career';
 import { supportOf } from '../family';
 import { LOVE_COLD, MEET_HOW, READY0, READY_K, becameJob, breakUp, bianzhi, soon, wedAgeOK, wedMark, wedTerms, famSay, famView, feelWord, loveOf, loveWord, noteLove, partnerBrief, selfP, theirWhys, matchmaker, mShift, mutualP, myEdu, partnerInc, partnerJob, partnerLoc, partnerRows, pickW, ptJobName, theirPar, theirView, togetherLine, wedLine, worstOf } from '../romance';
 import { S } from '../state';
-import { log, logLater, nth, seedSay, vary } from '../journal';
+import { log, logLater, nth, nthOf, seedSay, vary } from '../journal';
 import { badCredit, houseAt, houseUp, upsize, rentY, buyNow, houseHelp, houseHere, houseHome, inlawHelp, mate, foreclose, hhIncome, loanBal, loanArrears, loanPayY, planSub, prepayLoans, sellHouse, sellInherited } from '../housing';
 import { awayFromHome, cityLoc, farFromParents, homeCity, migrantCity, moveTo, placeCons, placeHp, placeInc, placeLive, placeName } from '../place';
 import { babyP, canBaby, conceive, kidsAlive, sibsAlive } from '../family';
@@ -57,7 +57,7 @@ import { autoFocus, domK, setSlot } from '../focus';
 import { autoPick } from '../lifecycle';
 import { grownClose, kidClose } from '../actions';
 import { wan } from '../format';
-import { careFeeY, mySize, oldIncomeY, uiMonths } from '../finance';
+import { careFeeY, maidFeeY, mySize, oldIncomeY, uiMonths } from '../finance';
 // 晚年住养老院的抉择：积蓄要撑多少年才和收入够付的一样愿意去（80 岁左右的余寿约 9 年，估计）
 const CARE_YEARS = 9;
 import { borrowMoney, changeMoney, liquidBalance } from '../accounts';
@@ -1577,7 +1577,9 @@ export const DEC = {
       if (k === 'work') { startRehire(); eff({ hl: -1 }); return `又出去干活了：${c.work}。每年能挣${wan(S.flags.rehire.inc)}。`; }
       if (k === 'frugal') { S.flags.frugal = 1; eff({ h: -2 }); return '开始节衣缩食：菜挑便宜的买，衣服缝缝补补，能不出门就不出门。'; }
       if (k === 'dibao') { S.flags.dibao = 1; eff({ h: -2 }); return { t: '去社区申请了低保。填了好几张表，入户核查过了，名字在小区门口公示了一个星期。', f: '低保按家庭人均收入低于当地标准的差额发放，审批要入户调查、公示' }; }
-      eff({ h: -1 }); return '咬着牙先扛着，想着过一阵就好了。';
+      // 先扛着是最常选的一项，穷着老去的人一年一回（自动的人生里不弹窗）：第二回起接着前一回写，三回以后不再写
+      eff({ h: -1 }); return nthOf('tightHold', ['咬着牙先扛着，想着过一阵就好了。', S.age >= 60 && grownKids() ? '又是先扛着。药照吃，饭照做，欠的那点钱，等孩子过年回来再说。' : '又是先扛着。这一回，你没跟谁说。',
+        '还是扛着。日子就这么一个月一个月地往下过。']);
     },
   },
 
@@ -1681,7 +1683,19 @@ export const DEC = {
         if (S.house) ch.push({ k: 'self', label: '搬回自己的房子住', sub: S.house.city === S.loc.city ? '' : `在${S.house.city}`, w: 0.8, tilt: { a: -0.4 } });
         return { title: '晚年', body: has ? `你${pt ? '们' : ''}和子女住在一起。年纪大了，要人照顾的地方越来越多，孩子们白天上班，顾不过来。` : `孙辈都大了，你${pt ? '们' : ''}还住在那个家里。年纪大了，要人照顾的地方越来越多。`, choices: ch, ctx: { with: 1 } };
       }
-      const ch: Choice[] = [{ k: 'home', label: '去养老院', sub: careSub, off: years < 2, w: 1.5 * clamp(years / CARE_YEARS, 0.1, 1) }, { k: 'self', label: '还是自己住', sub: '', w: 2, tilt: { a: -0.4 } }];
+      const ch: Choice[] = [{ k: 'home', label: '去养老院', sub: careSub, off: years < 2, w: 1.5 * clamp(years / CARE_YEARS, 0.1, 1) }];
+      // 一般的养老院住不起的：便宜一点的（乡镇敬老院、公办的多人间）；没有子女、积蓄也撑不住的，村里、街道给办特困供养，住敬老院不要钱。
+      // 原来住不起就只剩「自己住」「搬去和子女住」，穷着老去的人读不到自己的那一种去处
+      if (years < 2) {
+        const fee1 = careFeeY(1), short1 = Math.max(0, fee1 - oldIncomeY()), y1 = short1 ? Math.max(0, liquidBalance()) / short1 : Infinity;
+        const rural = S.loc.kind === 'rural';
+        if (!has && y1 < 2) ch.push({ k: 'free', label: rural ? '去乡里的敬老院' : '去街道办的福利院', sub: '没有子女、没有进项，办了特困供养，吃住不要钱', w: 2.5 });
+        else ch.push({ k: 'cheap', label: '住便宜一点的养老院', sub: `${rural ? '镇上的敬老院' : '公办的'}多人间，每年约${wan(fee1)}${short1 ? `，每年差${wan(short1)}` : '，养老金够付'}${y1 < 2 ? '，积蓄撑不了两年' : ''}`, off: y1 < 2, w: 1.5 * clamp(y1 / CARE_YEARS, 0.1, 1) });
+      }
+      // 在家请个保姆：钱从积蓄里出（养老金、子女给的先付日常开销），积蓄撑得越久越愿意请
+      const maid = maidFeeY(), my = Math.max(0, liquidBalance()) / maid;
+      ch.push({ k: 'maid', label: '请个保姆，还住在自己家', sub: `每月约${wan(maid / 12)}${my < 2 ? '，积蓄撑不了两年' : ''}`, off: my < 2, w: 1.2 * clamp(my / CARE_YEARS, 0.1, 1), tilt: { a: -0.2 } });
+      ch.push({ k: 'self', label: '还是自己住', sub: '', w: 2, tilt: { a: -0.4 } });
       // 能不能搬去和子女住，看亲疏（actions.ts）：孩子们很少联系的，没人提这件事
       const kc = grownClose();
       if (has) ch.unshift({ k: 'kid', label: '搬去和子女一起住', sub: kc != null && kc < 35 ? '孩子们很少联系，没人提过这件事' : kc != null && kc >= 75 ? '孩子们一直在催你过去' : '', off: kc != null && kc < 35, w: 3 * clamp((kc ?? 70) / 70, 0.3, 1.5), tilt: { a: 0.3 } });
@@ -1697,7 +1711,11 @@ export const DEC = {
         eff({ so: -2, h: 1 }); return { t: `搬回了自己的房子。${kidsAlive().length ? '孩子们' : '孙辈'}不放心，在客厅装了个摄像头，每天晚上打来视频。`, k: 'ev' };
       }
       if (k === 'kid') { F.oldLive = 'kid'; eff({ so: 5, h: 2 }); return gk ? '搬去和子女同住，每天看着孙辈进进出出。' : '搬去和子女同住，每天等着他们下班回来一起吃饭。'; }
-      if (k === 'home') { F.oldLive = 'home'; eff({ so: 2, h: -2 }); return pt ? `你和${pt.name}一起住进了养老院，要了一间双人房，两张床中间隔着一个床头柜。每年的费用从养老金和积蓄里出。` : '住进了养老院，和几个老人一间屋。每年的费用从养老金和积蓄里出。'; }
+      if (k === 'home') { F.oldLive = 'home'; F.careLv = 0; eff({ so: 2, h: -2 }); return pt ? `你和${pt.name}一起住进了养老院，要了一间双人房，两张床中间隔着一个床头柜。每年的费用从养老金和积蓄里出。` : '住进了养老院，和几个老人一间屋。每年的费用从养老金和积蓄里出。'; }
+      const rural = S.loc.kind === 'rural';
+      if (k === 'cheap') { F.oldLive = 'home'; F.careLv = 1; eff({ so: 1, h: -3 }); return `${pt ? `你和${pt.name}` : '你'}住进了${rural ? '镇上的敬老院' : '一家公办的养老院'}，${pt ? '六个人' : '四个人'}一间屋，吃饭在食堂，每顿两个菜。费用便宜，养老金和积蓄撑得住。`; }
+      if (k === 'free') { F.oldLive = 'home'; F.careLv = 2; eff({ so: 1, h: -2 }); return rural ? '村里给你办了特困供养，住进了乡里的敬老院。吃住不要钱，每个月还发几十块零花。院子里种着菜，几个老人轮流浇水。' : '街道给你办了特困供养，住进了区里的福利院。吃住不要钱，屋里有暖气，楼下有个小花园。'; }
+      if (k === 'maid') { F.maid = 1; eff({ so: 1, h: 1 }); const m = wan(maidFeeY() / 12); return { t: pt ? `请了个保姆，白天来家里买菜、做饭、打扫，陪你们去医院。每月${m}，从积蓄里出。` : seedSay('maid', [`请了个保姆，住在家里，买菜、做饭，陪你去医院。每月${m}，从积蓄里出。`, `托人找了个保姆，五十多岁，是${rural ? '邻村' : '外地'}来的。每月${m}，你把存折上的数又算了一遍。`]), small: 1 }; }
       eff({ so: -3 });
       // 还是自己住：住的是自己的房子还是租的，有没有老伴
       const own = S.loc.kind === 'rural' || (S.house && S.house.city === S.loc.city) || !!S.inheritedHomes?.some(h => h.city === S.loc.city);
@@ -1944,24 +1962,29 @@ export const DEC = {
       // 看身体、看家里：中风以后半边身子不灵便的、正在治大病的，不去海南过冬、不上老年大学跳广场舞，是在家养着；
       // 孩子还没成年的（病退时孩子才十几岁），走不开，不去海南过冬（原来这几项照样有，自动的人生常选海南）
       const sick = dis || !!S.flags.ill || S.st.hl <= 40, minor = kidsAlive().find(k => k.age < 18 && !k.ex);
-      if (j !== 'farmer' && S.st.hl > 40 && !dis) ch.push({ k: 'rehire', label: '再干几年', sub: work, w: S.pension < placeInc() * 0.6 || minor ? 3 : 1.5, tilt: { c: 0.4 } });
+      // 只有城乡居民养老金、手上也没攒下什么的（种了一辈子地的、打了一辈子零工的）：歇不起，接着找点活干是最常见的（估计）。
+      // 种地的原来没有这一项：七十二岁交了地，就只剩带孙辈、老年大学、在家养着
+      const poor = S.pension / 12 < RESID_LOW && S.money < placeInc() * 3;
+      if ((j !== 'farmer' || poor) && S.st.hl > 40 && !dis) ch.push({ k: 'rehire', label: poor ? '再找点活干' : '再干几年', sub: work, w: poor ? 4 : S.pension < placeInc() * 0.6 || minor ? 3 : 1.5, tilt: { c: 0.4 } });
       if (kidsGrown && !dis) ch.push({ k: 'grand', label: gk ? '去帮子女带孩子' : '搬去子女那边住', sub: gk ? '搬去他们那边住' : '帮他们做做饭、看看家', w: gk ? 3.5 : 1.5, tilt: { a: 0.4 } });
       if (away) ch.push({ k: 'home', label: '回老家养老', sub: `回${S.home.city}，老邻居、老同学都在`, w: 2, tilt: { r: -0.3 } });
       if (!rural && !sick && !minor && S.money > placeInc() * 3 && S.st.hl > 45) ch.push({ k: 'snow', label: '冬天去海南，夏天回来', sub: '每年花一笔房租和路费', w: 1, tilt: { r: 0.4 } });
       if (sick) ch.push({ k: 'rest', label: '在家养着', sub: dis ? '每天做做康复，扶着墙走几步' : '按时吃药、复查，少操心', w: 3 });
-      else ch.push({ k: 'school', label: '上老年大学，跳跳广场舞', sub: '书法、合唱、摄影……', w: 2, tilt: { e: 0.5 } });
+      else if (rural) ch.push({ k: 'idle', label: '在村里串串门、晒晒太阳', sub: '打牌、看戏、帮邻居看看孩子', w: 2, tilt: { e: -0.2 } });
+      else ch.push({ k: 'school', label: '上老年大学，跳跳广场舞', sub: '书法、合唱、摄影……', w: poor ? 1 : 2, tilt: { e: 0.5 } });
       const pen = S.pension ? `每月养老金约${wan(S.pension / 12)}。` : '';
       return {
         title: '退休以后',
         body: `${j === 'farmer' ? '地种不动了，交给了亲戚。' : `${S.age}岁，退休了。`}${pen}${minor ? `${minor.name}才${minor.age}岁，还在上学。` : ''}${gk && !dis ? '子女那边的孙辈还小，' + (f.married && f.partner && f.partner.alive ? '老伴总念叨着' : '你总惦记着') + '想去帮忙。' : ''}往后的日子，打算怎么过？`,
         fact: '2010年人口普查：60岁及以上老人的主要生活来源，城市66%是离退休金，农村41%靠自己劳动、48%靠家人供养',
-        choices: ch.slice(0, 4), ctx: { work, kid: minor?.name },
+        choices: ch.slice(0, 4), ctx: { work, kid: minor?.name, poor },
       };
     },
     apply: (k, c) => {
       if (k === 'rest') { eff({ h: 1, hl: 1 }); return { t: `在家养着。${S.flags.disabled ? '每天扶着墙在屋里走几圈，' : '按时吃药、复查，'}${c.kid ? `下午等${c.kid}放学回来，问问今天学了什么。` : '下午坐在阳台上晒太阳。'}`, small: 1 }; }
       // 再干几年、去海南过冬、上老年大学：退休以后怎么过日子，是岔路口但不是人生大事（small，大事是退休本身）；搬去子女那边、回老家是
-      if (k === 'rehire') { startRehire(); eff({ so: 1, h: 1 }); return { t: `闲不住，${c.work}。每年多挣${wan(S.flags.rehire.inc)}。`, small: 1 }; }
+      if (k === 'rehire') { startRehire(); eff({ so: 1, h: 1 }); return { t: c.poor ? `歇不起，${c.work}。一个月${wan(S.flags.rehire.inc / 12)}，够买米买油。` : `闲不住，${c.work}。每年多挣${wan(S.flags.rehire.inc)}。`, small: 1 }; }
+      if (k === 'idle') { eff({ so: 3, h: 2 }); return { t: seedSay('oldIdle', ['不下地以后，你每天吃了早饭就去村口的小卖部门口坐着，和几个老伙计打牌、晒太阳。', '村里唱戏，你搬个板凳去得最早。没戏的日子，就在谁家门口坐一下午，说说谁家的孩子在哪儿打工。']), small: 1 }; }
       if (k === 'grand') { S.flags.grandHelp = 1; S.flags.oldLive = 'kid'; eff({ so: 3, h: 2, hl: -1, money: -placeInc() * 0.1 }); return { t: (S.flags.grandkids || 0) > 0 ? '搬去子女家，住进了次卧。每天买菜、做饭、接送孙辈，比上班还忙。' : '搬去子女家，住进了次卧。每天买菜、做饭，等他们下班回来。', f: '约41%的60岁及以上老人和成年子女住在一起（中国健康与养老追踪调查 CHARLS 基线）' }; }
       if (k === 'home') { goHomeOld(); eff({ so: 3, h: 3 }); return `回到了${S.loc.city}。早上去公园打拳，下午和老同学喝茶、打牌。`; }
       if (k === 'snow') { startSnowbird(); eff({ h: 4 }); return { t: '入冬以后，和一群老乡在海南租了间房，住到开春再回来。', f: '2017年10月到2018年4月，在海南过冬的“候鸟”约165万人，多是北方来的老人（海南省数据）', small: 1 }; }

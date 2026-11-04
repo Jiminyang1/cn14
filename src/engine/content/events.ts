@@ -8,7 +8,7 @@
 
 import type { Kid } from '../types';
 import { divorceDoc, hospital, unitName } from '../docs';
-import { JOBS, RAISE, inDorm, isWorking, quitJob, raise, workInCity } from '../career';
+import { JOBS, RAISE, RESID_LOW, inDorm, isWorking, quitJob, raise, workInCity } from '../career';
 import { severance } from '../turns';
 import { MAJORS } from '../education';
 import { PBY } from '../data';
@@ -572,9 +572,12 @@ export const EVENTS = [
     return vary('hosp', [`又住了一次院，这回是${r}。`, `因为${r}住院，在医院待了半个月，同病房的老人换了两拨。`, `${r}，又进了医院。${n >= 2 ? `孩子们轮流${kidsAlive().every(k => k.age >= 60) ? '' : '请假'}来陪床。` : n === 1 ? (kidsAlive()[0].age >= 60 ? `孩子自己也${'六七八九'[Math.min(3, Math.floor(kidsAlive()[0].age / 10) - 6)]}十多了，还是来陪床，晚上就睡在折叠椅上。` : '孩子请了假来陪床，晚上就睡在折叠椅上。') : '护工比你还熟悉这间病房。'}`, `因为${r}住了一次院。出院的时候，医生叮嘱你以后每三个月来复查一次。`]);
   } },
   // 养老金上调：钱照涨，时间线上写过五回就不再写
-  { id: 'pensionUp', a: [63, 105], gap: 5, w: 1, c: () => S.job === 'retired', run: () => { S.pension *= 1.05; return evTimes('pensionUp') > 5 ? null : vary('pensionUp', ['养老金又涨了一点。', S.flags.oldLive === 'home' ? '养老院门口贴了张通知，说养老金又涨了。几个老人戴着老花镜，凑在跟前看了半天。' : '社区的广播说养老金涨了。你去银行查了查，每个月多了一百来块。', '养老金涨了。老伙计们在楼下算了半天，谁涨得多谁涨得少。', `养老金涨了一点。你没跟谁说，${(S.flags.grandkids || 0) > 0 ? '过年给孙辈的红包多包了一百' : S.flags.oldLive === 'home' ? '托护工去楼下买了一袋橘子，分给了隔壁几屋的老人' : '买菜的时候多买了一条鱼'}。`, `听说养老金又调了。你让${kidsAlive().length ? '孩子' : '社区的工作人员'}在手机上帮你查，数了两遍。`,
+  { id: 'pensionUp', a: [63, 105], gap: 5, w: 1, c: () => S.job === 'retired', run: () => {
+    // 涨的是同一个比例，落到每个月是多少差得远：城乡居民养老金涨十几块，职工养老金涨一两百（原来一律写「多了一百来块」「多了几十块」）
+    const up = wan(S.pension * 0.05 / 12), resid = S.pension / 12 < RESID_LOW;
+    S.pension *= 1.05; return evTimes('pensionUp') > 5 ? null : vary('pensionUp', ['养老金又涨了一点。', S.flags.oldLive === 'home' ? '养老院门口贴了张通知，说养老金又涨了。几个老人戴着老花镜，凑在跟前看了半天。' : `${rural() ? '村里' : '社区'}的广播说养老金涨了。你去银行查了查，每个月多了${up}。`, '养老金涨了。老伙计们在楼下算了半天，谁涨得多谁涨得少。', `养老金涨了一点。你没跟谁说，${(S.flags.grandkids || 0) > 0 ? '过年给孙辈的红包多包了一百' : S.flags.oldLive === 'home' ? '托护工去楼下买了一袋橘子，分给了隔壁几屋的老人' : '买菜的时候多买了一条鱼'}。`, `听说养老金又调了。你让${kidsAlive().length ? '孩子' : '社区的工作人员'}在手机上帮你查，数了两遍。`,
       S.fam.married && S.fam.partner?.alive ? `养老金涨了。${S.fam.partner.name}拿着计算器，把你们俩的加在一起算了一遍，说：「够买菜了。」` : '养老金涨了。你在挂历上那个月的格子里画了一个圈。',
-      rural() ? '村里的大喇叭说养老金涨了。几个老人蹲在村口算了半天，算出来一个月多了几十块，笑着说「够买两斤肉」。' : '银行门口排队取钱的老人比平时多。你也排进去，取出来数了数，又存了回去。',
+      rural() && resid ? `村里的大喇叭说养老金涨了。几个老人蹲在村口算了半天，算出来一个月多了${up}，笑着说「够买一斤肉」。` : '银行门口排队取钱的老人比平时多。你也排进去，取出来数了数，又存了回去。',
       `${S.loc.city}的新闻里说，养老金又涨了。你把那条新闻截了图，发给了${kidsAlive().length ? '孩子' : '老伙计'}，又在后面加了三个感叹号。`]); } },
   // ---------- 格子放在哪，就多遇到哪一类事（权重低，格子所在领域乘上 domK 才常见，见 EV_DOM 和 focus.ts） ----------
   // 格子放在哪一类上，这一类就常来：说法多备几种，一生最多五六回（max），用完了就不再来

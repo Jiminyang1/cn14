@@ -108,6 +108,8 @@ const seedHash = (s: string) => {
   h ^= h >>> 16; h = Math.imul(h, 0x85ebca6b); h ^= h >>> 13; h = Math.imul(h, 0xc2b2ae35); h ^= h >>> 16;
   return h >>> 0;
 };
+/** 按这一生的种子和名目掷一次 [0, 1)：不耗随机数，同一个种子、同一个名目永远是同一个数（换了规则也不牵动别的随机数） */
+export const seedRoll = (key: string) => seedHash(`${S.seed}|roll|${key}`) / 4294967296;
 export type SayOpt = string | [unknown, string] | null | undefined | false;
 /** 从此刻说得通的几句里按这一生的种子挑一句（[条件, 文字] 或直接文字；null、false 跳过）。一句都说不通是 ''。
  *  同一件事一生里有好几回的（爸爸、妈妈先后去世），key 要分开写 */
