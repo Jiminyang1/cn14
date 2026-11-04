@@ -379,6 +379,9 @@ export const LATE_DEC = {
   // 身后事：葬在哪儿。老伴、爸妈、孩子，三头只能顾一头
   grave: {
     fork: true,
+    // 老伴走的时候买了双人墓、碑上先刻了你的名字（描红）：这件事那时候就定了，不再问，记一句「以后和 Ta 葬在一起」。
+    // 原来照样弹出来，自动抉择还会选「葬在爸妈旁边（离 Ta 远了）」
+    quiet: () => carved() && S.fam.partner && !S.fam.married ? 'pt' : false,
     build: () => {
       const o = graveOpts(); if (o.length < 2) return null;
       const k = closest();
@@ -386,7 +389,7 @@ export const LATE_DEC = {
         title: '身后事',
         body: `${S.age}岁了。${k ? `${k.name}吞吞吐吐了半天，还是问了：「${me()}，以后……你想在哪儿？」` : '你把存折、房产证、户口本放进一个铁盒子里，想了想，又拿出一张纸，开始写以后的事。'}`,
         fact: '2016年民政部等九部门发文，推行树葬、海葬、骨灰深埋等节地生态安葬',
-        choices: [...o.map(x => ({ k: x.k, label: x.label, sub: x.sub, w: x.w, tilt: x.tilt })), { k: 'none', label: '还早，不想这些', sub: '', w: 0.6, tilt: { n: 0.3 } }],
+        choices: [...o.map(x => ({ k: x.k, label: x.label, sub: x.sub, w: x.w, tilt: x.tilt })), { k: 'none', label: '还早，不想这些', sub: '', w: carved() ? 0 : 0.6, tilt: { n: 0.3 } }],
       };
     },
     apply: k => {
@@ -418,6 +421,9 @@ function kinOpt(): Mate | null {
 const frAlive = (w: Mate) => S.ppl?.pal?.name === w.name ? S.ppl.pal.alive : late().mate?.name === w.name ? late().mate.alive : false;
 const DECADE = ['', '', '', '', '', '', '六', '七', '八', '九', '一百'];
 
+/** 老伴的碑上先刻了你的名字（echoes.ts 的 ptFuneral，汉族的规矩）：双人墓那时候就买好了。
+ *  刻名字的是这一位（丧偶的那一年就是刻名字的那一年）：再婚以后又送走一位的，你的名字刻在前一位的碑上 */
+const carved = () => rite() === 'han' && S.done.redName != null && S.flags.widowed === S.done.redName && !S.fam.married;
 /** 身后事的几条路：老伴（墓地买好了的写清楚）、爸妈那边（都走了才说得上）、树葬。按家里的规矩（echoes.ts 的 rite）：
  *  信伊斯兰教的人家土葬，没有树葬（要先火化），坟地叫坟园、墓地，碑上不先刻名字；藏族天葬、水葬、火化后送到寺里的，不说「葬在一起」，
  *  问的是按老家的规矩、还是就在这边火化（不在老家的才问得上）；蒙古族葬在家里的老坟地 */
@@ -429,8 +435,9 @@ function graveOpts() {
     return o;
   }
   const wed = p && (S.fam.married || p.alive === false && S.flags.widowed != null); // 结着婚，或者丧偶（离了婚的不算）
-  const carved = R === 'han' && S.done.redName != null; // 碑上先刻了名字（echoes.ts 的 ptFuneral，汉族的规矩）
-  if (wed) o.push({ k: 'pt', label: `和${p.name}葬在一起`, sub: p.alive ? (R === 'muslim' ? `${yard()}里两块挨着的地` : '买一块双人墓') : carved ? '墓地早就买好了，碑上已经刻了你的名字' : `${p.name}的墓在${S.loc.city}`, w: 2.5, tilt: { a: 0.2 } });
+  const cv = carved();
+  // 自动抉择的权重：夫妻多半葬在一起，老伴已经葬下了的更是；碑上刻了你名字的，几乎一定（这时一般也不会问，见 grave 的 quiet）
+  if (wed) o.push({ k: 'pt', label: `和${p.name}葬在一起`, sub: p.alive ? (R === 'muslim' ? `${yard()}里两块挨着的地` : '买一块双人墓') : cv ? '墓地早就买好了，碑上已经刻了你的名字' : `${p.name}的墓在${S.loc.city}`, w: cv ? 20 : p.alive ? 4 : 5, tilt: { a: 0.2 } });
   if (!F.mom.alive && !F.dad.alive) {
     const at = R === 'muslim' ? `${yard()}里，挨着老辈人` : R === 'mongol' && r ? '家里的老坟地，挨着老辈人' : r ? (plainHome() ? '村外的祖坟地里，挨着老辈人' : '后山上，挨着祖坟') : '和爸妈在一个公墓';
     o.push({ k: 'par', label: away ? `回${S.home.city}，葬在爸妈旁边` : '葬在爸妈旁边', sub: `${wed ? `离${p.name}远了 · ` : ''}${away ? (kidsAlive().length ? `孩子们清明得回一趟${S.home.city}` : `回到${S.home.city}，离开了几十年的地方`) : at}`, w: r ? 2 : 1.2, tilt: { r: -0.2 } });

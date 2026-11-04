@@ -35,6 +35,8 @@ declare module '../types' {
     houseWed?: string; // 为了结婚问过买房的是哪一位对象（等着婚房的，钱够了再问一次，每位对象一次）
     hsFee?: number;    // 花钱上的民办高中：一年学费多少（抉择 zhongkao，household.ts 的 payTuition 每年 9 月交）
     romAsk?: number;   // 停下来问过几次「心动」（第一次总要问，以后只问要紧的人，见抉择 romance 的 quiet）
+    seekK?: string;    // 上一回「还没有工作」是怎么定的（第二回接着写）
+    romNo?: number;    // 上一回心动说了「只做朋友」「先顾好眼前」是几岁（之后三年只问要紧的人）
     driftAt?: number;  // 上一次在时间线上写「认识了一个人，没了下文」是几岁
     asks?: Record<string, { n: number; a: number }>; // 反复出现的抉择问过几次、上一次是几岁（askAgain）
     preAll?: number;   // 问「提前还房贷？」时已经够一次还清了（以后不再为这个问）
@@ -42,6 +44,7 @@ declare module '../types' {
     inhM?: number;     // 继承父母遗产是出生后第几个月（household.ts 的 inheritSplit）
     oldHome?: { k: 'sell' | 'move' | 'keep' | 'fell'; at: number; rur: boolean }; // 爸妈的老房子归了你以后怎么办的（抉择 oldhome）
     homeBack?: { k: 'home' | 'bring' | 'stay'; at: number }; // 人到中年回不回老家（抉择 homeback）：怎么选的、几岁（回响 homeBackLife）
+    sibAsk?: { rel: string; k: string; amt: number; at: number; why: string; back: number | null }[]; // 兄弟姐妹来借钱：每一回是谁、怎么定的、借了多少、几岁还（null 是没还）
     heir?: { k: string; at: number; sib: number }; // 兄弟姐妹怎么分的老房子（抉择 heritage）、几岁、拿到房子或者打官司的是哪一位（S.fam.sibs 的下标） // 升学宴：怎么办的、几岁、随礼的一位亲戚和他随了多少、谁张罗的
   }
 }
@@ -53,6 +56,7 @@ import { ECHO_DEC, meetCrush, palAtWed } from './echoes';
 import { LATE_DEC, lateMonth } from './late';
 import { KID_DEC, kidDecisions } from './kid';
 import { KIDS_DEC, kidsDecisions, withMe } from './kids';
+import { MID_DEC, midDecisions, midMonth } from './mid';
 import { autoFocus, domK, setSlot } from '../focus';
 import { autoPick } from '../lifecycle';
 import { grownClose, kidClose } from '../actions';
@@ -202,11 +206,21 @@ const VOC_FIRST: Record<string, { job: string; label: string; sub: string; t: (c
 // 读大专接着学的专业
 const VOC_ZHUAN: Record<string, string> = { 数控技术: '机械工程', 汽车维修: '机械工程', 计算机应用: '计算机', 电子商务: '电子商务', 学前教育: '师范教育', 护理: '护理' };
 
+// 兄弟姐妹来借钱的事由：几岁的人说得通、借多少（当地一年收入的几倍，再不超过你手上的一半；估计）
+const SIB_WHY: { k: string; t: string; x: number; ok: (age: number) => boolean }[] = [
+  { k: 'house', t: '买房凑首付', x: 1.8, ok: a => a < 48 },
+  { k: 'biz', t: '做生意周转', x: 1.2, ok: a => a < 58 },
+  { k: 'school', t: '孩子要上学', x: 0.6, ok: a => a >= 30 && a < 58 },
+  { k: 'ill', t: '家里有人看病', x: 1, ok: () => true },
+  { k: 'wed', t: '孩子结婚，彩礼还差一截', x: 1.5, ok: a => a >= 45 && a < 70 },
+  { k: 'roof', t: '老房子漏雨，要翻修', x: 0.5, ok: a => a >= 55 },
+];
 // 「35岁」每年的概率，按职业分。平均约 1%：在私企干到 48 岁的约一成会遇到（智联招聘：46–50 岁求职者 11.5% 曾因年龄被裁）。
 // 互联网最高：2020 年普查城市里信息技术业 40–44 岁的人只有 30–34 岁的 38%，全行业是 70%。各行业的倍数是估计，见 DATA.md「35 岁被裁」
 const CUT35: Record<string, number> = { tech: 0.025, clerk: 0.012, sales: 0.01, engineer: 0.008 };
 
 export function monthDecisions() {
+  midMonth(); // 人到中年那几个岔路口到期的事（content/mid.ts）：留在国外的孩子在那边结婚，要先于下面的婚房
   const a = S.age, f = S.fam, d = [], J = JOBS[S.job], working = !!J && J.m > 0;
   // ---- 由状态触发：一出现就排 ----
   if (S.flags.ill && !S.flags.ill.treat) d.push('illness');
@@ -262,6 +276,7 @@ export function monthDecisions() {
   if (a >= 78 && once('oldcare') && yearly('oldcare', 0.3)) d.push('oldcare');
   if (S.indep && a >= 24 && a <= 65 && !S.flags.sibLoan && sibsAlive().some(s => s.age >= 22) && S.money > inc * 0.6 && gapOK('sibloan', 10) && yearly('sibloan', 0.015)) d.push('sibloan'); // 有兄弟姐妹的人一辈子约被借 0.6 次（估计）
   if (lb && !arrears && !(S.debt > 0) && S.money - inc * 1.5 > Math.max(inc * 0.5, lb * 0.2) && gapOK('prepay', 4) && yearly('prepay', 0.3)) d.push('prepay');
+  d.push(...midDecisions()); // 人到中年：孩子去哪儿读大学、换一行、体检报告（content/mid.ts）
   return d;
 }
 
@@ -764,13 +779,24 @@ export const DEC = {
   seek: {
     // 一生最多问两次、隔六年以上（askAgain）；别的时候顺其自然：降低要求，找份普通工作
     quiet: () => askAgain('seek', 2, 6) ? false : 'any',
-    build: () => S.job !== 'seeking' || S.flags.disabled ? null : ({
-      title: '还没有工作', body: `${asked('seek') ? '你又没有工作了' : '你现在没有工作'}。${cashLeft()}。`,
-      // 人就在老家的，「回老家」换成在当地托亲戚朋友打听
-      choices: [{ k: 'gig', label: '先送外卖或跑网约车', sub: '马上有收入', w: 0.7 * gigW(), tilt: { r: 0.5 } }, { k: 'any', label: '降低要求，找份普通工作', sub: '', w: 3.5 }, { k: 'home', label: awayFromHome() ? '回老家' : '托亲戚朋友打听', sub: '', w: 1, tilt: { r: -0.4 } }],
-    }),
+    // 第二回接着第一回写：几岁了、上回是怎么过来的（原来两回的选项一字不差）
+    build: () => {
+      if (S.job !== 'seeking' || S.flags.disabled) return null;
+      const n = asked('seek'), lk = S.flags.seekK, away = awayFromHome();
+      const last = !n || !lk ? '' : lk === 'gig' ? '上回丢了工作，是先去跑外卖、网约车撑过来的。' : lk === 'home' ? (away ? '上回丢了工作，你回了一趟老家。' : '上回丢了工作，是托亲戚朋友找的。') : '上回丢了工作，找了好几个月才找着。';
+      return {
+        title: '还没有工作', body: n ? `${S.age}岁，你又没有工作了。${last}${cashLeft()}。` : `你现在没有工作。${cashLeft()}。`,
+        // 人就在老家的，「回老家」换成在当地托亲戚朋友打听
+        choices: [
+          { k: 'gig', label: n ? (lk === 'gig' ? '还是先去跑外卖、网约车' : '这回先去跑外卖、网约车') : '先送外卖或跑网约车', sub: '马上有收入', w: 0.7 * gigW(), tilt: { r: 0.5 } },
+          { k: 'any', label: n ? '再降一降要求，有活先干着' : '降低要求，找份普通工作', sub: n && S.age >= 40 ? `${S.age}岁了，能挑的不多` : '', w: 3.5 },
+          { k: 'home', label: away ? (n && lk === 'home' ? '再回老家看看' : '回老家') : n ? '再托亲戚朋友打听打听' : '托亲戚朋友打听', sub: '', w: 1, tilt: { r: -0.4 } },
+        ],
+      };
+    },
     // 送外卖、跑网约车马上能上岗，回家种地也是；其余要找一阵子（HUNT），找到以前仍是待业、没有工资，到时候由 huntMonth 上岗
     apply: k => {
+      S.flags.seekK = k;
       if (k === 'gig') return gig();
       const lj = S.flags.lastJob;
       // 降低要求：按这里的行情找（做回老本行的最多）；人在村里的，找的是城里的工作（huntMonth 上岗时去城里）
@@ -930,8 +956,15 @@ export const DEC = {
       const alone = S.age >= 24 && S.age - Math.max(18, ...ends) >= 4;
       // 青春里的第一段感情：还没谈过恋爱的，二十七岁以前遇见的人问三次（原来只问头一个，之后多半擦肩而过，
       // 不少人的大学、刚工作那几年一次心动都没有）；合得来一点的就问
-      const first = !ends.length && S.age <= 27 && n < 3 && p.fit >= 0.4;
-      if (!first && p.fit < 0.75 && cond < 2 && !((!n || mine || look || alone) && p.fit >= 0.5)) return 'drift';
+      // 不问、维持现状（擦肩而过）的几种时候：在备考的（高三、复读、在家考公）一律不问；还在读书的、刚说了「只做朋友」「先顾好眼前」的三年里，
+      // 只问真有取舍的那种人（一见如故、条件很扎眼）。原来没谈过恋爱的二十七岁以前一律问三次：职高、大学里聊不来的也问，
+      // 刚说完「先顾好眼前」第二年又问，前三次都是「只做朋友」。玩家自己把时间放在恋爱上的、说了想找个人的，照样问
+      const big = p.fit >= 0.75 || cond >= 2, rest = S.flags.romNo != null && S.age - S.flags.romNo < 3;
+      if (examNow() && !mine) return 'drift';
+      if ((S.school || rest) && !big && !mine && !look) return 'drift';
+      // 第一次心动合得来一点就问；说过「只做朋友」以后，再遇见的得是真聊得来的
+      const first = !ends.length && S.age <= 27 && n < 3 && p.fit >= (n ? 0.55 : 0.4);
+      if (!first && !big && !((!n || mine || look || alone) && p.fit >= 0.5)) return 'drift';
       S.flags.romAsk = n + 1; return false;
     },
     build: () => {
@@ -986,6 +1019,7 @@ export const DEC = {
       // 没选的人记下来（回响、感情线）：相亲时没选的那个；很投缘却没追的（又联系上的前任不算：Ta 已经在感情线上了）
       if (alt) noteLove(alt, 'missed', p.name);
       else if (k !== 'go' && first.fit >= 0.7 && first.how !== 'reunion') noteLove(first, 'missed');
+      if (k === 'pass' || k === 'later') S.flags.romNo = S.age;
       if (k === 'pass') return null;
       if (k === 'later') {
         // 读书的到毕业那年的 7 月，至少一年；不读书的一年
@@ -1160,7 +1194,9 @@ export const DEC = {
         choices: [
           { k: 'talk', label: '好好谈一次', sub: '也许能回到从前，也许谈不拢', w: 1 + p.fit * 2, tilt: { a: 0.4, c: 0.2 } },
           { k: 'stay', label: kids ? '为了孩子，先这么过着' : '就这么过着', sub: `${p.name}可能会先提离婚`, w: kids ? 2 : 1, tilt: { c: 0.3, n: 0.2 } },
-          { k: 'divorce', label: '离婚', sub: `存款分走一部分${S.house?.pt ? `，房子归${p.name}` : ''}`, w: 0.8 + ((p.love ?? 63) < 40 ? 1 : 0), tilt: { a: -0.3, r: 0.3 } },
+          // 自动抉择里离婚的权重：感情还过得去的很低，只有感情坏透了才高；孩子还小的、五十五岁以后的再低一些
+          // （原来不看感情至少 0.8，六十六岁、孩子都成了家的也会自动选「离婚」）
+          { k: 'divorce', label: '离婚', sub: `存款分走一部分${S.house?.pt ? `，房子归${p.name}` : ''}`, w: ((p.love ?? 63) < 35 ? 1.8 : (p.love ?? 63) < 45 ? 0.6 : 0.15) * (kids ? 0.6 : 1) * (S.age >= 55 ? 0.4 : 1), tilt: { a: -0.3, r: 0.3 } },
         ],
       };
     },
@@ -1271,7 +1307,8 @@ export const DEC = {
       if (!p || p.city === S.loc.city || !p.jk || p.retired) return null;
       const ta = p.sex === 'M' ? '他' : '她', bz = bianzhi(p.jk), kids = kidsAlive().some(k => k.age >= 6 && k.age < 18 && withMe(k));
       return {
-        title: '一起走？', body: `你要去${S.loc.city}了。${p.name}在${p.city}做${ptJobName(p)}${kids ? '，孩子也在那边上学' : ''}。`,
+        // 第二回：接着上一回写（原来两回一字不差）
+        title: '一起走？', body: `${doneAge('wedMove') != null ? `这些年，你们已经为工作分开过一回。这回你又要去${S.loc.city}了` : `你要去${S.loc.city}了`}。${p.name}在${p.city}做${ptJobName(p)}${kids ? '，孩子也在那边上学' : ''}。`,
         card: [['结婚', `${S.age - p.marriedAt}年`], ['感情', loveWord(p.love ?? 63)]],
         choices: [
           { k: 'come', label: `让${p.name}跟你过来`, sub: bz ? `${ta}有编制，过来就得辞掉，未必肯` : `${ta}要辞掉那边的工作`, w: bz ? 1 : 3, tilt: { e: 0.3 } },
@@ -1402,12 +1439,14 @@ export const DEC = {
       const perY = (livingCost(q, live, size + 0.5, st) - livingCost(q, live, size, st)) * MONTHS;
       const wifeAge = S.sex === 'F' ? S.age : p.age, who = S.sex === 'F' ? '你' : p.name;
       const yesSub = `生下来约${wan(placeInc() * 0.3)} · 以后每年多花约${wan(perY)}，上了学更多 · 幸福↑`;
+      // 上回说了「暂时不要」的，这一回接着写（原来隔两年再问，一字不差）
+      const ba = S.flags.babyAsk, again = !!ba && ba.n === n && ba.a < S.age ? S.age - ba.a : 0;
       const noSub = `${n ? '一家人的日子照旧' : '两个人的日子轻松些'}，钱也宽裕${wifeAge >= 35 ? ` · ${who}已经${wifeAge}岁了，过了42岁就要不上了` : ''}`;
       return {
         title: n ? '再要一个孩子？' : '要孩子吗？',
-        body: n ? `你们已经有${n}个孩子了。` : `${S.age - p.marriedAt ? `结婚${S.age - p.marriedAt}年了。` : '结婚还不到一年。'}${S.fam.mom.alive ? '家里老人一直在催。' : ''}`,
+        body: (again ? `${again}年前你们说了「暂时不要」。` : '') + (n ? `你们已经有${n}个孩子了。` : `${S.age - p.marriedAt ? `结婚${S.age - p.marriedAt}年了。` : '结婚还不到一年。'}${S.fam.mom.alive ? (again ? '家里老人又问起来了。' : '家里老人一直在催。') : ''}`),
         fact: '2025年全国出生人口为792万，比2024年少了162万',
-        choices: [{ k: 'yes', label: n ? '再要一个' : '要孩子', sub: yesSub, w: n ? 1.2 : 4 }, { k: 'no', label: '暂时不要', sub: noSub, w: 2 }],
+        choices: [{ k: 'yes', label: again ? (n ? '这回再要一个' : '这回要了吧') : n ? '再要一个' : '要孩子', sub: yesSub, w: n ? 1.2 : 4 }, { k: 'no', label: again ? '还是再等等' : '暂时不要', sub: noSub, w: 2 }],
       };
     },
     apply: k => {
@@ -1635,12 +1674,18 @@ export const DEC = {
       };
       // 家里兜不兜得住（content/backing.ts）：爸妈出得起的，去大医院的钱由家里出；手上不够的写清楚要借多少
       const B = illBack(oop(k, 'big'));
+      // 自动抉择（勾了自动、超时、无界面的人生）按处境：钱够、家里出得起的多去大医院，孩子还小的更是砸锅卖铁也要治；
+      // 「不折腾了」只在八十岁上下、或者七十五岁以后连本地医院的钱都凑不齐的时候才多（原来三十六岁、孩子十岁、爸妈说钱家里出，也有一成选了它）
+      const can = S.money > oop(k, 'big') || B.fam, kid = kidsAlive().some(x => x.age < 18 && !x.ex), poor = liquidBalance() < oop(k, 'local');
+      const noneW = S.age >= 82 ? 2.5 : S.age > 75 ? (poor ? 2 : 0.8) : S.age >= 65 ? (poor ? 0.5 : 0.15) : 0.03;
+      // 第二回大病：接着第一回写
+      const again = S.flags.survivor ? '这不是你头一回躺在病床上了：上一回，你挺了过来。' : '';
       return {
-        title: '治疗', body: `${CAUSE[k]}。医生说要尽快决定治疗方案。你参加的是${ins}。`, fact: facts[k], ctx: { fam: B.fam },
+        title: '治疗', body: `${CAUSE[k]}。${again}医生说要尽快决定治疗方案。你参加的是${ins}。`, fact: facts[k], ctx: { fam: B.fam },
         choices: [
-          { k: 'big', label: S.loc.kind === 'big' ? '去最好的三甲医院' : '去大城市的三甲医院', sub: sub('big') + (S.loc.kind === 'big' || S.loc.kind === 'capital' ? '' : '（异地就医，报销少一些）') + B.note, w: S.money > oop(k, 'big') || B.fam ? 3 : 1 },
-          { k: 'local', label: '在本地医院治', sub: sub('local'), w: 3 },
-          { k: 'none', label: '保守治疗，不折腾了', sub: `自付约${wan(oop(k, 'none'))}`, w: S.age > 75 ? 2 : 0.4 },
+          { k: 'big', label: S.loc.kind === 'big' ? '去最好的三甲医院' : '去大城市的三甲医院', sub: sub('big') + (S.loc.kind === 'big' || S.loc.kind === 'capital' ? '' : '（异地就医，报销少一些）') + B.note, w: (can ? 3 : 1) * (kid ? 1.6 : 1) * (S.age >= 80 ? 0.5 : 1) },
+          { k: 'local', label: '在本地医院治', sub: sub('local'), w: can && kid ? 2 : 3 },
+          { k: 'none', label: '保守治疗，不折腾了', sub: `自付约${wan(oop(k, 'none'))}`, w: noneW * (kid ? 0.3 : 1) },
         ],
       };
     },
@@ -1773,27 +1818,56 @@ export const DEC = {
     },
   },
 
+  // 兄弟姐妹来借钱：一生最多停下来问两回（再往后按性格自己定）。第二回接着第一回写：上回借了没还、上回按时还了、上回你没借；
+  // 借钱的事由换一个，金额按这一回的事由、Ta 的年纪和你手上的钱（原来两回一字不差，都是「先借3.7万元」）
   sibloan: {
+    quiet: d => askAgain('sibloan', 2, 0) ? false : autoPick(d),
     build: () => {
       const adults = sibsAlive().filter(s => s.age >= 22); if (!adults.length || S.money <= 0) return null;
-      const s = pick(adults), why = pick(['买房凑首付', '做生意周转', '孩子要上学', '家里有人看病']);
-      const amt = Math.max(1e4, Math.round(Math.min(S.money * 0.5, placeInc() * 1.5) / 1e3) * 1e3);
+      const H = S.flags.sibAsk || [], last = H[H.length - 1];
+      // 借过的人才会再开口：第二回多半还是上回那一位
+      const s = (last && adults.find(x => x.rel === last.rel)) || pick(adults);
+      const inc = placeInc(), ws = SIB_WHY.filter(w => w.ok(s.age) && w.k !== last?.why), W = ws.length ? pick(ws) : SIB_WHY[3];
+      const amt = Math.max(5e3, Math.round(Math.min(S.money * 0.5, inc * W.x) / 1e3) * 1e3), half = Math.round(amt / 2 / 1e3) * 1e3;
+      const same = !!last && last.rel === s.rel, yrs = last ? S.age - last.at : 0;
+      // 上回怎么样了：没借 / 借了、按时还了 / 借了、一直没还
+      const was = !last ? '' : last.k === 'no' ? 'no' : last.back != null && last.back <= S.age ? 'paid' : 'owed';
+      const past = !last ? '' : !same ? `${yrs}年前，${last.rel}也来借过一回钱。`
+        : was === 'no' ? `${yrs}年前${s.rel}来借钱，你没借。这些年过年见面，话一直不多。`
+        : was === 'paid' ? `${yrs}年前借给${s.rel}的${wan(last.amt)}，${last.back - last.at}年就还上了。`
+        : `${yrs}年前借给${s.rel}的${wan(last.amt)}，到现在也没提过。`;
+      const ask = same ? (was === 'no' ? `这回${s.rel}又打来电话，说${W.t}，想借${wan(amt)}。` : `这回${s.rel}又开口了：${W.t}，想借${wan(amt)}。`)
+        : `${s.rel}打来电话，${parentsWord() ? `先问了问${parentsWord()}的身体` : '先说了说家里的近况'}，又绕了半天，最后说${W.t}，想借${wan(amt)}。`;
+      const owed = same && was === 'owed', cold = same && was === 'no';
       return {
         title: `${s.rel}来借钱`,
-        body: `${s.rel}打来电话，${parentsWord() ? `先问了问${parentsWord()}的身体` : '先说了说家里的近况'}，又绕了半天，最后说${why}，想借${wan(amt)}。你手上有${wan(S.money)}。`,
-        fact: '向父母、兄弟姐妹、朋友借钱是中国家庭借钱的主要渠道之一，越穷的家庭越依赖这类借款（基于中国家庭金融调查的研究）',
+        body: `${past}${ask}你手上有${wan(S.money)}。`,
+        fact: last ? undefined : '向父母、兄弟姐妹、朋友借钱是中国家庭借钱的主要渠道之一，越穷的家庭越依赖这类借款（基于中国家庭金融调查的研究）',
         choices: [
-          { k: 'all', label: `借${wan(amt)}`, sub: '亲兄弟姐妹，不打借条', w: 2.5, tilt: { a: 0.5 } },
-          { k: 'half', label: `先借${wan(Math.round(amt / 2 / 1e3) * 1e3)}`, sub: '说手头只有这么多', w: 2 },
-          { k: 'no', label: '不借', sub: '可能伤感情', w: 1.2, tilt: { a: -0.4, c: 0.2 } },
+          { k: 'all', label: owed ? `再借${wan(amt)}` : cold ? `这回借吧，${wan(amt)}` : `借${wan(amt)}`, sub: owed ? `上回的${wan(last.amt)}还没还` : cold ? '把上回的疙瘩解开' : same && was === 'paid' ? `上回${s.rel}说话算话` : '亲兄弟姐妹，不打借条', w: owed ? 0.8 : same && was === 'paid' ? 3 : 2.5, tilt: { a: 0.5 } },
+          { k: 'half', label: owed ? `借${wan(half)}，让${s.rel}打个借条` : `先借${wan(half)}`, sub: owed ? '亲兄弟，明算账' : '说手头只有这么多', w: 2 },
+          { k: 'no', label: owed ? '这回不借了' : cold ? '还是不借' : '不借', sub: owed ? '上回的钱也不提了，就当两清' : cold ? '以后怕是不怎么来往了' : '可能伤感情', w: owed || cold ? 2 : 1.2, tilt: { a: -0.4, c: 0.2 } },
         ],
-        ctx: { rel: s.rel, amt },
+        ctx: { rel: s.rel, amt, half, why: W.k, was: same ? was : '', iou: owed },
       };
     },
     apply: (k, c) => {
-      if (k === 'no') { eff({ so: -4, h: -2 }); return { t: nth('sibNo') === 1 ? `你说最近手头也紧。${c.rel}说“那算了”。之后过年见面，话少了很多。` : `你又说手头紧。${c.rel}这回没再多说，挂电话前只说了一句“知道了”。`, k: 'bad' }; } // 第二回不借，接着第一回写
-      const x = k === 'all' ? c.amt : Math.round(c.amt / 2 / 1e3) * 1e3;
+      const H = (S.flags.sibAsk ||= []), rec = { rel: c.rel, k, amt: 0, at: S.age, why: c.why, back: null as number | null };
+      H.push(rec);
+      if (k === 'no') {
+        eff({ so: c.was === 'no' ? -6 : -4, h: -2 });
+        // 第二回不借，接着第一回写
+        const t = c.was === 'owed' ? `你说，上回的钱就不提了，这回实在拿不出。${c.rel}在电话那头沉默了一会儿，说「知道了」。`
+          : c.was === 'no' ? `你还是说手头紧。${c.rel}这回没再多说，挂电话前只说了一句「行，我知道了」。那年过年，${c.rel}没回来。`
+          : nth('sibNo') === 1 ? `你说最近手头也紧。${c.rel}说“那算了”。之后过年见面，话少了很多。` : `你又说手头紧。${c.rel}这回没再多说，挂电话前只说了一句“知道了”。`;
+        return { t, k: 'bad' };
+      }
+      const x = k === 'all' ? c.amt : c.half;
       lendSib(c.rel, x); eff({ so: 2 });
+      rec.amt = x; rec.back = S.flags.sibLoan?.back ?? null;
+      if (c.was === 'owed') return k === 'half' ? `借给了${c.rel}${wan(x)}。这回${c.rel}写了张借条，按了手印，你收进了抽屉。` : `又借给了${c.rel}${wan(x)}。上回的那笔，谁也没提。`;
+      if (c.was === 'no') return `借给了${c.rel}${wan(x)}。${c.rel}在电话那头说了好几遍「谢谢」，那年过年，提了两瓶酒上门。`;
+      if (c.was === 'paid') return `又借给了${c.rel}${wan(x)}。上回${c.rel}还得痛快，这回你连问都没问什么时候还。`;
       return nth('sibLend') === 1 ? `借给了${c.rel}${wan(x)}，没打借条。` : `又借给了${c.rel}${wan(x)}。和上回一样，没打借条。`;
     },
   },
@@ -1872,7 +1946,11 @@ export const DEC = {
       if (onlySon) ch.push({ k: 'take', label: '按老规矩，房子归你，姐妹只分存款', sub: `继承约${wan(all.share)}的资产，房子暂不变现`, w: rural ? 3 : 1, tilt: { a: -0.3 } });
       const heir = bros ? '兄弟' : '姐妹';
       if (!onlySon) ch.push({ k: 'give', label: `房子留给${heir}，你只分存款`, sub: got(cashOnly.share), w: daughter ? (rural ? 4 : 2) : 1, tilt: { a: 0.5 } });
-      ch.push({ k: 'court', label: '谈不拢，去法院', sub: '按法律平分，但要打官司', w: 0.12, tilt: { a: -0.6, r: 0.3 } });
+      // 打官司：自动抉择里几乎不选，只在处境很糟的时候才多（兄弟姐妹借了你的钱一直没还、你没借钱给 Ta 闹僵了、你自己背着债急着用钱、
+      // 老规矩要你让出房子而你又分不到钱）。原来不看处境一律 0.12，三十五岁好好的人家也有人自动「去法院」
+      const sa = S.flags.sibAsk || [], sore = sa.some(x => x.k === 'no' || x.amt > 0 && x.back == null);
+      const bad = (sore ? 1 : 0) + (liquidBalance() < 0 ? 1 : 0) + (daughter && cashOnly.share < 100 ? 1 : 0);
+      ch.push({ k: 'court', label: '谈不拢，去法院', sub: '按法律平分，但要打官司', w: [0.01, 0.15, 0.5, 1][bad], tilt: { a: -0.6, r: 0.3 } });
       return {
         title: '老房子怎么分',
         body: `爸妈都走了，留下${H.where}的${rural ? '老宅' : '老房子'}（约${wan(eq.house)}）${eq.cash >= 100 ? `和存款约${wan(eq.cash)}` : '，存款没剩下什么'}。兄弟姐妹${eq.n}个人坐在一起，商量怎么分。${daughter && rural ? '村里的老规矩是，房子和宅基地留给儿子。' : ''}`,
@@ -1983,4 +2061,5 @@ export const DEC = {
   // 晚年的岔路口（带孙辈、老伴走后、房子留给谁、趁还走得动、身后事）
   ...LATE_DEC,
   ...KIDS_DEC,
+  ...MID_DEC,
 };
