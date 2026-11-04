@@ -15,15 +15,19 @@ import { demolMoment } from './demol';
 // 太常见的稀有标签改条件让它名副其实（黄昏恋要六十岁以后），不只是改 r。千万家财原来要两千万才压到少见：钱攒得太容易了，
 // 生活开销跟着收入涨以后（budget.ts）回到一千万，是罕见的
 // 标签收集在浏览器里（game/storage.ts 的 PastLife.tags），首页和结局页显示收集了几种
-export interface Tag { k: string; n: string; d: string; r: 1 | 2 | 3; fill?: 1 }
+// fill：补位的；x：出身和后来的反差（全是常见标签的一生补的那一个从这里挑）；sup：有了它，就不再给那一个（「两代留守」不再另给「留守儿童」）
+export interface Tag { k: string; n: string; d: string; r: 1 | 2 | 3; fill?: 1; x?: 1; sup?: string }
 const kidsOf = (L: Life) => L.fam.kids.filter(k => k.alive || k.age >= 18);
 const hasJob = (L: Life, j: string) => L.jobs.some(x => x.job === j);
 const bigCityLife = (L: Life) => L.places.some(c => BIG[c]);
 const loveName = (L: Life) => L.fam.partner?.name;
+/** 在大城市工作了几年（一线和新一线，data.ts 的 BIG）：从这份工作到下一份、到退休或者现在 */
+const bigYears = (L: Life) => L.jobs.reduce((t, j, i) => t + (BIG[j.city] && JOBS[j.job]?.m > 0 ? Math.max(0, Math.min(L.jobs[i + 1]?.age ?? 99, L.death?.age ?? L.age, 65) - j.age) : 0), 0);
+const MANUAL_JOB = new Set(['factory', 'migrant', 'build', 'rider']);
 export const TAGS: [Tag, (L: Life) => boolean][] = [
   [{ k: 'lb', n: '留守儿童', d: '小时候爸妈在外打工', r: 2 }, L => !!L.flags.lb],
-  [{ k: 'mig', n: '随迁子女', d: '跟着打工的爸妈在城里长大', r: 2 }, L => !!L.flags.mig],
-  [{ k: 'home', n: '没离开过家乡', d: '一辈子生活在出生的地方', r: 1 }, L => L.places.length === 1 && !L.flags.mig],
+  [{ k: 'mig', n: '随迁子女', d: '跟着打工的爸妈在城里长大', r: 3 }, L => !!L.flags.mig],
+  [{ k: 'home', n: '没离开过家乡', d: '一辈子生活在出生的地方', r: 1 }, L => L.places.length === 1 && !L.flags.mig && !L.flags.abroad],
   [{ k: 'drift', n: '漂泊', d: '在四座以上的城市生活过', r: 1 }, L => L.places.length >= 4],
   [{ k: 'bigcity', n: '大城市的异乡人', d: '从农村走到了一线城市', r: 1 }, L => L.rural && bigCityLife(L)],
   [{ k: 'tiku', n: '小镇做题家', d: '从农村或县城考进了 985、211', r: 2 }, L => (L.rural || L.home.kind === 'city') && (L.flags.tier === 'top' || L.flags.tier === '211')],
@@ -57,11 +61,18 @@ export const TAGS: [Tag, (L: Life) => boolean][] = [
   [{ k: 'cent', n: '百岁老人', d: '活过了一百岁', r: 3 }, L => !!L.death && L.death.age >= 100],
   [{ k: 'short', n: '走得太早', d: '没活到四十五岁', r: 2 }, L => !!L.death && L.death.age < 45],
   // 补位的标签（fill）：上面的标签凑不够三个的一生，从出身和后来的反差里找一两个具体的（富家子弟进了厂、穷人家的孩子攒下了几百万）。
-  // 只在不够三个时才给，所以出现率比条件本身低
-  [{ k: 'richfac', n: '富家子弟进了厂', d: '家境优渥，后来进厂、上工地打工', r: 3, fill: 1 }, L => L.q >= 4 && ['factory', 'migrant', 'build', 'skilled'].includes(mainWork(L).job)],
-  [{ k: 'selfmade', n: '白手起家', d: '家里穷，后来攒下了几百万', r: 3, fill: 1 }, L => L.q <= 2 && L.stats.maxMoney >= 3e6],
-  [{ k: 'fallen', n: '家道中落', d: '家境优渥，自己却一直没攒下钱', r: 3, fill: 1 }, L => L.q >= 4 && L.stats.maxMoney < 3e5 && L.age >= 40],
-  [{ k: 'villuni', n: '村里的大学生', d: '从农村考出来，读了本科', r: 2, fill: 1 }, L => L.rural && L.edu >= 6],
+  // 只在不够三个（或者凑够了、可全是常见的）时才给，所以出现率比条件本身低
+  [{ k: 'richfac', n: '富家子弟进了厂', d: '家境优渥，后来进厂、上工地打工', r: 3, fill: 1, x: 1 }, L => L.q >= 4 && ['factory', 'migrant', 'build', 'skilled'].includes(mainWork(L).job)],
+  [{ k: 'selfmade', n: '白手起家', d: '家里穷，后来攒下了几百万', r: 3, fill: 1, x: 1 }, L => L.q <= 2 && L.stats.maxMoney >= 3e6],
+  [{ k: 'fallen', n: '家道中落', d: '家境优渥，自己却一直没攒下钱', r: 3, fill: 1, x: 1 }, L => L.q >= 4 && L.stats.maxMoney < 3e5 && L.age >= 40],
+  [{ k: 'villuni', n: '村里的大学生', d: '从农村考出来，读了本科', r: 2, fill: 1, x: 1 }, L => L.rural && L.edu >= 6],
+  // 出身和后来的反差（原来十局里四局都是「一辈子的朋友」，读不出这一生和别的一生有什么不一样）
+  [{ k: 'nohouse', n: '没在大城市买上房', d: '从农村出来，在大城市干了十年以上，房子一直没买上', r: 3, fill: 1, x: 1 }, L => L.rural && bigYears(L) >= 10 && !(L.house && BIG[L.house.city])],
+  [{ k: 'twolb', n: '两代留守', d: '小时候是留守儿童，后来自己的孩子也在老家长大', r: 3, sup: 'lb' }, L => !!L.flags.lb && L.fam.kids.some(k => (k.awayY || 0) >= 3)],
+  [{ k: 'migroot', n: '在城里扎了根', d: '跟着打工的爸妈进城长大，后来在城里买了房', r: 3, sup: 'mig' }, L => !!L.flags.mig && !!L.house && L.house.city !== L.home.city],
+  [{ k: 'unifac', n: '大学生进了厂', d: '读了大学，做得最久的是进厂、上工地、送外卖', r: 3, fill: 1, x: 1 }, L => L.edu >= 5 && MANUAL_JOB.has(mainWork(L).job)],
+  [{ k: 'poortop', n: '穷人家的名校生', d: '家里穷，考进了 985、211', r: 3, sup: 'tiku' }, L => L.q <= 2 && (L.flags.tier === 'top' || L.flags.tier === '211')],
+  [{ k: 'careback', n: '回到了爸妈身边', d: '在外面多年，辞了工作回老家照顾爸妈', r: 2, fill: 1, x: 1 }, L => !!careBack(L)],
   [{ k: 'back', n: '落叶归根', d: '在外面漂了多年，最后回到了家乡', r: 1, fill: 1 }, L => !!L.death && L.places.length >= 2 && L.loc?.city === L.home.city],
   [{ k: 'onejob', n: '一辈子一份工作', d: '只做过一行，做了二十五年以上', r: 2, fill: 1 }, L => { const js = new Set(L.jobs.filter(j => JOBS[j.job]?.m > 0).map(j => j.job)); return js.size === 1 && L.age >= 50 && (L.docs || []).some(d => d.k === 'retire' && d.a - L.jobs[0].age >= 25); }],
   [{ k: 'earlywed', n: '早早成了家', d: '二十二岁以前就结了婚', r: 2, fill: 1 }, L => (firstWedAt(L) ?? 99) <= 22],
@@ -70,13 +81,18 @@ export const TAGS: [Tag, (L: Life) => boolean][] = [
 ];
 export const TAG_N = TAGS.length;
 const firstWedAt = (L: Life) => { const ws = (L.loves || []).filter(l => l.kind === 'love' && l.wed != null).map(l => l.wed); return ws.length ? Math.min(...ws) : null; };
-/** 补位的标签最多补几个、补到几个为止 */
-export const FILL_TAGS = { upTo: 3, max: 2 };
+/** 补位的标签最多补几个、补到几个为止；凑够了三个、可全是常见的（一辈子的朋友、送走了老伴、没离开过家乡），也补一个反差 */
+export const FILL_TAGS = { upTo: 3, max: 2, plain: 1 };
+/** 这一生的标签，少见的在前（结局页、分享卡片都按这个顺序；太常见的排在后面）。补位的排在同一档的后面 */
 export const lifeTags = (L: Life): Tag[] => {
-  const has = TAGS.filter(([, ok]) => { try { return ok(L); } catch { return false; } }).map(([t]) => t);
-  const base = has.filter(t => !t.fill);
-  if (base.length >= FILL_TAGS.upTo) return base;
-  return [...base, ...has.filter(t => t.fill).slice(0, Math.min(FILL_TAGS.max, FILL_TAGS.upTo - base.length))];
+  const got = TAGS.filter(([, ok]) => { try { return ok(L); } catch { return false; } }).map(([t]) => t);
+  const has = got.filter(t => !got.some(x => x.sup === t.k));
+  const base = has.filter(t => !t.fill), fill = has.filter(t => t.fill);
+  // 补哪几个按 TAGS 里的先后：出身和后来的反差排在前面（富家子弟进了厂、没在大城市买上房），落叶归根、一辈子一份工作在后。
+  // 全是常见标签的一生补的那一个，只要不常见的反差（补一个「落叶归根」还是读不出这一生有什么不一样）
+  const add = base.length < FILL_TAGS.upTo ? fill.slice(0, Math.min(FILL_TAGS.max, FILL_TAGS.upTo - base.length))
+    : base.every(t => t.r === 1) ? fill.filter(t => t.x).slice(0, FILL_TAGS.plain) : [];
+  return [...base, ...add].map((t, i) => ({ t, i })).sort((x, y) => y.t.r - x.t.r || x.i - y.i).map(x => x.t);
 };
 // 只有走完才算数的标签（这时候还没离开过家乡、还欠着钱，都不能先下结论）
 const END_ONLY = new Set(['home', 'debt']);
@@ -119,6 +135,12 @@ export function keyForks(L: Life): Fork[] {
   const pick = heavy.length >= KEY_FORKS.min ? heavy : all.slice(0, KEY_FORKS.min);
   return pick.map(x => x.f).sort((x, y) => x.a - y.a || (x.t ?? 0) - (y.t ?? 0));
 }
+
+/** 结局页「岔路口」那一栏的表头：走过几个、列出来的是改变走向最多的几个（原来写「5 / 走过 15」，读不懂） */
+const CNT = ['零', '一', '两', '三', '四', '五', '六', '七', '八', '九', '十'];
+const cnd = (n: number) => n === 2 ? '二' : CNT[n];
+const cnt = (n: number) => n <= 10 ? CNT[n] : n < 20 ? '十' + (n % 10 ? cnd(n % 10) : '') : n < 100 ? cnd(Math.floor(n / 10)) + '十' + (n % 10 ? cnd(n % 10) : '') : String(n);
+export const forkCount = (walked: number, shown: number) => walked > shown ? `走过${cnt(walked)}个，改变走向最多的${cnt(shown)}个` : `走过${cnt(walked)}个`;
 
 // ===== 感情线 =====
 // 少年时喜欢过的人、在一起过的每一个人、没选的人，按时间排成一条（romance.ts 的 S.loves）
@@ -225,7 +247,8 @@ export function lifeMoments(L: Life): Moment[] {
     let a: number | null | undefined;
     try { a = m.at(L); } catch { a = null; }
     if (a == null) continue;
-    out.push({ k: m.k, w: (typeof m.w === 'function' ? m.w(L) : m.w) * rarity(m.p), p: m.p, a, t: m.t(L, he, a) });
+    // 刚出生那年遇上的（地震、发大水）：不说「0岁那年」
+    out.push({ k: m.k, w: (typeof m.w === 'function' ? m.w(L) : m.w) * rarity(m.p), p: m.p, a, t: m.t(L, he, a).replace(/^0岁那年/, '出生那年') });
   }
   return out.sort((x, y) => y.w - x.w || x.a - y.a);
 }
@@ -246,7 +269,7 @@ export function storyMoments(L: Life, n = STORY_MOMENTS.n): Moment[] {
 function lateLine(L: Life, he: string): string {
   const G = L.late; if (!G) return '';
   const out: [number, string][] = [], g = G.gk, T = G.trip, A = G.alone, W = G.guard?.who, M = G.mate;
-  const bc = T?.k === 'city' ? (L.forks || []).find(f => f.id === 'bigcity') : null; // 当年没去成的那座城市
+  const bc = T?.k === 'city' ? (L.forks || []).find(f => f.id === 'bigcity' && !f.pick.startsWith('去')) : null; // 当年没去成的那座城市（和 late.ts 的远行选项找的是同一次）
   if (g && (g.care === 'go' || g.care === 'back') && L.done.dec_gkcare != null) {
     const w = g.ofSex === 'M' ? (g.sex === 'M' ? '孙子' : '孙女') : (g.sex === 'M' ? '外孙' : '外孙女');
     const city = L.fam.kids.find(k => k.name === g.of)?.city;
@@ -281,28 +304,39 @@ function palLine(L: Life, he: string) {
 
 // ===== 回头看：最好的和最难熬的那几年 =====
 // 原来按一辈子的平均心情给四句里的一句：十局里读到三次「平平淡淡，也有过几段好日子」，拆迁分了上百万的也「过得很辛苦」。
-// 改成从每年的心情（S.years 的 h）里找最好和最难熬的那三年，再从同一段时间里找一件说得出来的事（结婚、孩子出生、亲人走了、查出病来……）
-type Mark = { a: number; t: string; s: 1 | -1 };
-const MOMENT_MARK: Record<string, [string, 1 | -1]> = {
-  lottery: ['中了彩票', 1], boom: ['跟着发小创业赌赢了', 1], bust: ['创业赔光了积蓄', -1], crash: ['出了车祸', -1], badCredit: ['房子被法拍', -1],
-  demol: ['老房子拆迁', 1], layoff: ['丢了工作', -1], shut: ['店关了门', -1], dibao: ['申请了低保', -1], quake: ['遇上了地震', -1],
-  civil: ['考上了公务员', 1], civilOK: ['考上了公务员', 1], house: ['买了房', 1], kidFirst: ['孩子考上了大学', 1], viral: ['视频火了', 1],
+// 改成从每年的心情（S.years 的 h）里找最好和最难熬的那三年，再找一件说得出来的事（结婚、孩子出生、亲人走了、查出病来……）。
+// 每年的心情起伏不大，最低的三年常常是刚成年、什么都没发生的那几年（「最难熬的是23岁前后」），真正难熬的分手、丧亲、离婚、官司没选上：
+// 所以先在低谷（高峰）附近找最重的一件，找不到就从一辈子里挑最重的、那几年心情也确实往下走（往上走）了的一件，都没有才说「几岁前后」
+type Mark = { a: number; t: string; s: 1 | -1; w: number };
+const MOMENT_MARK: Record<string, [string, 1 | -1, number]> = {
+  lottery: ['中了彩票', 1, 9], boom: ['跟着发小创业赌赢了', 1, 8], bust: ['创业赔光了积蓄', -1, 7], crash: ['出了车祸', -1, 5], badCredit: ['房子被法拍', -1, 6],
+  demol: ['老房子拆迁', 1, 5], layoff: ['丢了工作', -1, 4], shut: ['店关了门', -1, 4], dibao: ['申请了低保', -1, 5], quake: ['遇上了地震', -1, 4],
+  civil: ['考上了公务员', 1, 5], civilOK: ['考上了公务员', 1, 5], house: ['买了房', 1, 3], kidFirst: ['孩子考上了大学', 1, 4], viral: ['视频火了', 1, 3],
+  careBack: ['回老家照顾爸妈', -1, 4],
 };
 function marks(L: Life): Mark[] {
   const out: Mark[] = [];
   for (const l of L.loves || []) {
     if (l.kind !== 'love') continue;
-    if (l.how === 'reunion') out.push({ a: l.at, t: `和${l.name}又走到了一起`, s: 1 });
-    else if (l.wed == null) out.push({ a: l.at, t: `和${l.name}在一起`, s: 1 });
-    if (l.wed != null) out.push({ a: l.wed, t: `和${l.name}结了婚`, s: 1 });
-    if (l.div != null) out.push({ a: l.div, t: `和${l.name}离了婚`, s: -1 });
-    if (l.died != null) out.push({ a: l.died, t: `${l.name}走了`, s: -1 });
-    if (l.end != null) out.push({ a: l.end, t: `和${l.name}分了手`, s: -1 });
+    if (l.how === 'reunion') out.push({ a: l.at, t: `和${l.name}又走到了一起`, s: 1, w: 5 });
+    else if (l.wed == null) out.push({ a: l.at, t: `和${l.name}在一起`, s: 1, w: 3 });
+    if (l.wed != null) out.push({ a: l.wed, t: `和${l.name}结了婚`, s: 1, w: 6 });
+    if (l.div != null) out.push({ a: l.div, t: `和${l.name}离了婚`, s: -1, w: 7 });
+    if (l.died != null) out.push({ a: l.died, t: `${l.name}走了`, s: -1, w: 9 });
+    if (l.end != null) out.push({ a: l.end, t: `和${l.name}分了手`, s: -1, w: 5 });
   }
-  for (const k of L.fam.kids) { out.push({ a: k.bornAt, t: `${k.name}出生`, s: 1 }); if (!k.alive) out.push({ a: k.bornAt + k.age, t: `${k.name}走了`, s: -1 }); }
-  for (const w of ['dad', 'mom'] as const) { const p = L.fam[w]; if (p && !p.alive && p.diedAt != null) out.push({ a: p.diedAt, t: `${w === 'dad' ? '爸爸' : '妈妈'}走了`, s: -1 }); }
-  for (const d of L.docs || []) if (d.k === 'ill') out.push({ a: d.a, t: `查出了${d.rows.find(r => r[0] === '诊断')?.[1] || '大病'}`, s: -1 });
-  for (const m of lifeMoments(L)) { const x = MOMENT_MARK[m.k]; if (x) out.push({ a: m.a, t: x[0], s: x[1] }); }
+  for (const k of L.fam.kids) { out.push({ a: k.bornAt, t: `${k.name}出生`, s: 1, w: 5 }); if (!k.alive) out.push({ a: k.bornAt + k.age, t: `${k.name}走了`, s: -1, w: 10 }); }
+  // 爸妈走了：走得越早越重。人到中年送走爸妈是大多数人都要过的一关，比离婚、打官司这种只属于这一生的事轻一些，免得十局里六局都是「爸爸走了以后」
+  for (const w of ['dad', 'mom'] as const) { const p = L.fam[w]; if (p && !p.alive && p.diedAt != null) out.push({ a: p.diedAt, t: `${w === 'dad' ? '爸爸' : '妈妈'}走了`, s: -1, w: p.diedAt < 30 ? 8 : p.diedAt < 45 ? 6 : p.diedAt < 60 ? 5 : 3 }); }
+  // 读了大学、或者家里条件好，后来却进了厂、上了工地、送起了外卖：刚出来的那几年常常是心情最低的时候
+  if (L.edu >= 5 || L.q >= 4) for (const j of L.jobs) if (MANUAL_JOB.has(j.job)) { out.push({ a: j.age, t: j.job === 'rider' ? '送起了外卖' : j.job === 'build' ? '上了工地' : '进了厂', s: -1, w: 4 }); break; }
+  for (const x of L.fam.sibs) if (!x.alive && x.diedAt != null) out.push({ a: x.diedAt, t: `${x.rel}走了`, s: -1, w: x.diedAt < 60 ? 6 : 4 });
+  const p = L.ppl?.pal;
+  if (p && !p.alive && L.done.palGone != null && p.close >= PAL_KEPT) out.push({ a: L.done.palGone, t: `${p.name}走了`, s: -1, w: 5 });
+  const H = L.flags.heir, hs = H?.k === 'court' ? L.fam.sibs[H.sib] : null;
+  if (H && hs) out.push({ a: H.at, t: `和${hs.rel}为了老房子打了官司`, s: -1, w: 6 });
+  for (const d of L.docs || []) if (d.k === 'ill') out.push({ a: d.a, t: `查出了${d.rows.find(r => r[0] === '诊断')?.[1] || '大病'}`, s: -1, w: 6 });
+  for (const m of lifeMoments(L)) { const x = MOMENT_MARK[m.k]; if (x) out.push({ a: m.a, t: x[0], s: x[1], w: x[2] }); }
   return out;
 }
 /** 回头看的那一句：最好的、最难熬的三年，按时间先后说；起落不大的说没什么大起大落 */
@@ -314,15 +348,26 @@ function lookBack(L: Life, he: string): string | null {
   for (const w of win) { if (w.h > hi.h) hi = w; if (w.h < lo.h) lo = w; }
   const avg = ys.reduce((t, y) => t + y.h, 0) / ys.length;
   if (hi.h - lo.h < 15) return avg >= 62 ? `回头看，${he}这一生没有什么大起大落，日子过得还算顺。` : `回头看，${he}这一生没有什么大起大落，也没过上几年松快日子。`;
-  const ms = marks(L);
-  // 那三年里（或者前一两年）发生的、好坏对得上的事，离那三年最近的一件
-  const near = (w: { a: number }, sg: 1 | -1) => ms.filter(m => m.s === sg && m.a >= w.a - 2 && m.a <= w.a + 2).sort((x, y) => Math.abs(x.a - w.a) - Math.abs(y.a - w.a) || x.a - y.a)[0];
-  const e1 = near(hi, 1), e2 = near(lo, -1);
+  const end = L.death?.age ?? L.age, ms = marks(L).filter(m => m.a >= 18 && m.a <= end);
+  // 那件事前后心情变了多少：前三年的平均，和那一年、下一年的平均比（往下走的是正数）
+  const h = (a0: number, a1: number) => { const xs = ys.filter(y => y.a >= a0 && y.a <= a1); return xs.length ? xs.reduce((t, y) => t + y.h, 0) / xs.length : null; };
+  const drop = (m: Mark) => { const b = h(m.a - 3, m.a - 1), x = h(m.a, m.a + 1); return b == null || x == null ? 0 : (b - x) * m.s * -1; };
+  const named = (sg: 1 | -1, at: number, min: number) => {
+    const xs = ms.filter(m => m.s === sg), heavy = (x: Mark, y: Mark) => y.w - x.w || Math.abs(x.a - at) - Math.abs(y.a - at) || x.a - y.a;
+    // 低谷（高峰）那三年和前后各三年里最重的一件
+    const near = xs.filter(m => m.a >= at - 3 && m.a <= at + 5).sort(heavy)[0];
+    if (near && near.w >= min) return near;
+    // 一辈子里分量够的、那几年心情也确实跟着走了的，最重的一件
+    const score = (m: Mark) => m.w + Math.max(0, Math.min(3, drop(m) / 4));
+    return xs.filter(m => m.w >= min + 1 && (drop(m) >= 2 || (sg > 0 ? (h(m.a, m.a + 2) ?? 0) >= avg : (h(m.a, m.a + 2) ?? 99) <= avg))).sort((x, y) => score(y) - score(x) || x.a - y.a)[0] || null;
+  };
+  const e1 = named(1, hi.a, 3), e2 = named(-1, lo.a, 4);
   const good = e1 ? `最好的是${e1.a}岁前后，${e1.t}的那几年` : `最好的是${hi.a + 1}岁前后的那几年`;
   // 老了以后身体不行、心情往下走，是大多数长寿的一生最低的那几年：没有说得出的事，就说「最后那几年」
-  const last = lo.a >= (L.death?.age ?? L.age) - 6;
+  const last = lo.a >= end - 6;
   const bad = e2 ? `最难熬的是${e2.a}岁那年${e2.t}以后` : last ? '最难熬的是最后那几年' : `最难熬的是${lo.a + 1}岁前后`;
-  return `回头看，${hi.a <= lo.a ? `${good}；${bad}` : `${bad}；${good}`}。`;
+  const ga = e1?.a ?? hi.a + 1, ba = e2?.a ?? (last ? end : lo.a + 1);
+  return `回头看，${ga <= ba ? `${good}；${bad}` : `${bad}；${good}`}。`;
 }
 
 // ===== 陪得最久的人 =====
@@ -364,7 +409,8 @@ export function lifeStory(L: Life): string[] {
   out.push(s);
   if (!L.death || L.death.age >= 16) {
     const u = L.flags.uni;
-    s = u ? `${he}考上了${u.name}${L.flags.major ? `，学的是${L.flags.major}` : ''}。` : L.edu >= 3 ? `${he}读到了${EDU_LV[L.edu]}。` : L.edu === 2 ? `${he}初中毕业就不再读书了。` : '';
+    const ab = L.flags.abroad;
+    s = u ? `${he}考上了${u.name}${L.flags.major ? `，学的是${L.flags.major}` : ''}${ab ? `，后来去${ab.n}读了研究生` : ''}。` : L.edu >= 3 ? `${he}读到了${EDU_LV[L.edu]}。` : L.edu === 2 ? `${he}初中毕业就不再读书了。` : '';
     s += palLine(L, he);
     if (s) out.push(s);
   }

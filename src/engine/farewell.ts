@@ -125,7 +125,7 @@ function company(k: string, a: number): string {
   const G = guardian(), m = S.late?.mate?.alive ? S.late.mate : null;
   if (G?.k === 'kin') return `${G.w.name}守在床边。公证书上写好的那些事，${taW(G.w)}一件一件都照着办了。`;
   if (G?.k === 'pal') return `${G.w.name}拄着拐杖来了，在床边坐了一下午。走的时候，${taW(G.w)}握着你的手说：「你先走，我随后就来。」`;
-  if (N.pal) return `${N.pal.name}拄着拐杖来看过你一次，你们说起了小时候的事。`;
+  if (N.pal) return `${N.pal.name}${a >= 70 ? '拄着拐杖' : ''}来看过你一次，你们说起了小时候的事。`;
   if (m) return `${m.name}隔一天就来一趟，坐在床边，说的还是那些年搭伙吃饭的事。`;
   if (G?.k === 'org') return '社区的人和护工守在床边。意定监护书上写好的那些事，一件一件都照着办了。';
   if (N.sibs.length) return `${N.sibs[0].rel}来看过你，替你把后事都安排好了。`;
@@ -137,6 +137,17 @@ function company(k: string, a: number): string {
 }
 
 // ===== 第三句：和这一生呼应 =====
+// 只说这一生真有过的事：发小的那个约定按 S.ppl.pal.vow 说（原来不管有没有约好，都是「约好要和你考同一所高中的人」），
+// 出国读过书的不说「一辈子没有离开过这里」
+/** 发小是个什么样的人：小时候的那个约定 */
+function palWho(p: { vow?: string; at: number }) {
+  if (p.vow === 'gao') return '那个约好要和你考同一所高中的人';
+  if (p.vow === 'city') return '那个和你说好长大了一起去大城市的人';
+  if (p.vow === 'base') return '那个和你一起搭过「秘密基地」的人';
+  if (p.vow === 'wed') return `那个和你拉过钩、说好给你当${S.sex === 'M' ? '伴郎' : '伴娘'}的人`;
+  if (p.vow === 'swap') return '那个和你交换过最宝贝的东西的人';
+  return `那个${p.at}岁就认识的人`;
+}
 function echo(k: string, a: number): string {
   if (a < 30) return '';
   const born = bornAt(), here = S.loc.city === S.home.city && !S.flags.mig, nearHome = S.loc.p === S.home.p;
@@ -145,11 +156,12 @@ function echo(k: string, a: number): string {
   if (k === 'dementia') return `你最后记得的，是${bornAt(true)}的老房子。`;
   // 一辈子的朋友前几年先走了：最后惦记的是 Ta
   if (pal && !pal.alive && pal.close >= PAL_LIFE && S.done.palGone != null && a - S.done.palGone <= 10)
-    return say([`${pal.name}走后，你常说，那个约好要和你考同一所高中的人，在那边等你。`, `${pal.name}已经先走了。你们${pal.at}岁认识，你常说下辈子还做朋友。`]);
+    return say([`${pal.name}走后，你常说，${palWho(pal)}，在那边等你。`, `${pal.name}已经先走了。你们${pal.at}岁认识，你常说下辈子还做朋友。`]);
   // 走得早的：留下的孩子还小
   const small = kidsAlive().filter(x => x.age < 18).sort((x, y) => x.age - y.age)[0];
   if (a < 60) return small ? `${small.name}那年才${small.age ? small.age + '岁' : '出生不久'}。` : '';
-  const loc = placeName(S.loc);
+  const loc = placeName(S.loc), ab = S.flags.abroad;
+  if (here && S.places.length === 1 && ab) return `你在${born}出生，年轻时去${ab.n}读过${ab.y === 1 ? '一' : '两'}年书，最后还是在这里走完了这一生。`;
   if (here) return S.places.length === 1 ? say([`你在${born}出生，这一辈子都没有离开过这里。`, `${a}年前，你就是在这里出生的，一辈子没有走远。`, '你在这里出生，在这里长大，在这里老去，最后也是在这里走的。'])
     : say([`你在${born}出生，在外面走了一圈，最后还是在这里走完了这一生。`, `${a}年前，你就是在这里出生的。`, `${a}年前你从这里出发，走过了${['', '', '两', '三', '四', '五', '六', '七', '八', '九', '十'][S.places.length] || S.places.length}座城市，最后又回到了这里。`]);
   if (nearHome && S.loc.city.includes('老家')) return say([`${a}年前，你出生在${born}；老了以后回到老家的县城，在那里走完了这一生。`, `你出生在${born}，绕了一大圈，最后落脚在老家的县城，离出生的地方不远。`]);

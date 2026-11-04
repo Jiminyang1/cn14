@@ -95,12 +95,15 @@ if (argv[0] === 'dup') {
   const after = E.willAfter(L);
   if (after) console.log(after);
   console.log('\n' + E.lifeStory(L).join('\n'));
-  console.log(`\n岔路口（${E.keyForks(L).length} / 走过 ${E.forksOf(L).length}）：`);
+  console.log(`\n岔路口（${E.forkCount(E.forksOf(L).length, E.keyForks(L).length)}）：`);
+  const seen = new Set<string>(); // 和结局页一样：「那一生最后的样子」一页上同一句只用一次
   for (const f of E.keyForks(L)) {
     console.log(`  ${f.a}岁 ${f.title} —— ${f.pick}${f.alt && f.alt.length ? '　没选：' + f.alt.join(' / ') : ''}`);
+    // 和结局页一样：选了以后怎么样了（那一条的原话）
+    if (f.res) console.log(`        ${f.res}`);
     // 几条路走出来一样的（比如两条路都没找到工作），合成一行
     const by = new Map<string, string[]>();
-    for (const x of altLives(run, f, L)) by.set(x.line, [...(by.get(x.line) || []), x.label]);
+    for (const x of altLives(run, f, L, undefined, seen)) by.set(x.line, [...(by.get(x.line) || []), x.label]);
     for (const [line, ls] of by) console.log(`        另一个你（${ls.join(' / ')}）：${line}`);
   }
   console.log('\n标签：' + E.lifeTags(L).map(t => `${t.n}${t.r > 1 ? '·' + ['', '', '少见', '罕见'][t.r] : ''}`).join('　'));
