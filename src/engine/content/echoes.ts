@@ -19,6 +19,7 @@ import { hire, isWorking, quitJob } from '../career';
 import { awayFromHome, farFromParents, plainHome } from '../place';
 import { bothParents, carer, parentsWord } from '../parents';
 import { grownClose } from '../actions';
+import { hobby } from '../hobby';
 
 // 和发小的交情，时间线、小传、标签、离世那一幕都按这两条线说，免得一边写「渐渐走远了」、一边写「做了六十年的朋友」：
 // PAL_LIFE 以上是一辈子的朋友（标签「一辈子的朋友」），PAL_KEPT 以上交情一直还在（走的时候写「做了几十年的朋友」），再低就是走远了
@@ -174,7 +175,17 @@ function palWedText() {
   const p = pal(), role = p.sex === S.sex ? (S.sex === 'M' ? '伴郎' : '伴娘') : '证婚人';
   // 小时候拉过钩当伴郎伴娘的（vow），婚礼上接着那一回写
   const hooked = p.vow === 'wed' && p.sex === S.sex;
-  if (p.close >= 45) { p.close += 5; eff({ h: 2, so: 2 }); return `${p.name}特意从${p.fate === 'abroad' ? '国外' : p.city || '老家'}赶回来当你的${role}，${hooked ? `说小时候拉过钩的，不能不算数。` : ''}敬酒的时候喝得比你还多。`; } // 出了国的从国外回来
+  if (p.close >= 45) {
+    p.close += 5; eff({ h: 2, so: 2 });
+    // 从哪儿来：发小现在在哪（留在老家的、去了别的城市的、出了国的），婚礼在哪办（老家的流水席、县城的酒店、你上班那座城市的酒店）。
+    // 原来一律「特意从老家赶回来」：两个人都在杭州、婚礼也在杭州，也是从老家赶回来
+    const pt = S.fam.partner, atHome = pt.wedHow === 'farm' || (S.sex === 'M' ? S.home.kind === 'rural' : pt.rural);
+    const wedAt = atHome ? (S.sex === 'M' ? 'home' : 'pt') : S.loc.city === S.home.city ? 'home' : S.loc.city;
+    const from = p.fate === 'abroad' ? 'abroad' : p.city && p.city !== S.home.city ? p.city : 'home';
+    const come = from === wedAt ? `${p.name}一大早就来了，帮着张罗了一整天，当了你的${role}` : from === 'abroad' ? `${p.name}特意从国外赶回来当你的${role}`
+      : from === 'home' ? `${p.name}特意从老家赶${wedAt === 'pt' ? '过去' : '过来'}当你的${role}` : `${p.name}特意从${from}赶${wedAt === 'home' ? '回来' : '过来'}当你的${role}`;
+    return `${come}，${hooked ? `说小时候拉过钩的，不能不算数。` : ''}敬酒的时候喝得比你还多。`;
+  }
   eff({ h: -1 }); return `婚礼前给${p.name}发了请帖。${ta(p)}说实在走不开，转了一个大红包，附了一句「一定幸福」。${hooked ? '小时候拉过钩的事，你没提。' : ''}`;
 }
 /** 刚办完酒席：发小来没来（原来是排进以后某一年的事件，读着像婚礼过了一年才来当伴郎）。写过了，回响 palWed 就不再来 */
@@ -420,7 +431,7 @@ function bmnLine(r: number): { t: string; who: string } {
     const kids = kidsAlive().length > 0;
     const home = S.flags.oldLive === 'kid'; // 和子女住在一起：没有「回来」「临走」
     return { t: `第七个本命年。老话说「七十三，八十四，阎王不请自己去」。${kids ? home ? seedSay('bmn7h', ['饭桌上谁也没提这句话。那一年，孩子们下班回家都比平时早。', '这句话谁也没提。那一年，孩子们周末哪儿也不去，就在家里陪你看电视。']) : pick(['孩子们谁也不提这句话，只是这一年回来得特别勤。', '过年的饭桌上，谁也没提这句话。临走时，孩子在你床头放了一双红袜子。',
-      `孩子们谁也没提这句话。可那一年，从外地打回来的电话，一个星期比一个星期多。`, '过年那几天，孩子们抢着给你夹菜，谁也不提这句话。你自己倒先笑了：「我还早着呢。」']) : seedSay('bmn7s', ['你自己先把这句话说了出来，笑了一阵。', '你把这句话说给楼下的老伙计听，几个人笑了半天，谁也不当真。'])}`, who: kids ? '孩子' : '自己' };
+      `孩子们谁也没提这句话。可那一年，从外地打回来的电话，一个星期比一个星期多。`, '过年那几天，孩子们抢着给你夹菜，谁也不提这句话。你自己倒先笑了：「我还早着呢。」']) : seedSay('bmn7s', ['你自己先把这句话说了出来，笑了一阵。', `你把这句话说给${rural() ? '村口' : '楼下'}的老伙计听，几个人笑了半天，谁也不当真。`])}`, who: kids ? '孩子' : '自己' };
   }
   const first = had[0] && had[0] !== '自己' ? had[0] : null;
   return { t: `第${'一二三四五六七八九十'[r - 1]}个本命年。${first ? `有人问你还记不记得第一个本命年。你想了很久，说：「是${first}给我系的红绳。」` : '你已经记不清，第一根红绳是谁给系上的了。'}`, who: '自己' };
@@ -516,7 +527,7 @@ export const ECHO_EVENTS: any[] = [
     if (k === 'note' && S.flags.crushOk) { eff({ h: 2 }); return head + `${ta(c)}笑着问：「那张纸条你还留着吗？」你说早扔了。其实还夹在日记本里。`; }
     if (k === 'note') return head + '有人提起当年那张被班主任没收的纸条，全桌都笑了。你和' + ta(c) + '也跟着笑。';
     if (k === 'secret' && chance(0.4)) { eff({ h: 3 }); return head + `喝到后半场，${ta(c)}突然说：「其实当年我也喜欢过你。」你们都笑了，笑完谁都没说话。`; }
-    return head + `${ta(c)}${c.single ? '还是一个人，说这些年一直在外面跑' : seedSay('crushKid', ['手机屏保是孩子的照片', '说孩子都上小学了，一说起孩子就停不下来', '胖了一点，笑起来还是老样子，手上戴着婚戒'])}。你没提当年的事，${ta(c)}大概也不记得了。`;
+    return head + `${ta(c)}${c.single ? '还是一个人，说这些年一直在外面跑' : seedSay('crushKid', ['手机屏保是孩子的照片', `说孩子${S.age < 30 ? '刚会走路' : S.age < 33 ? '上幼儿园了' : S.age < 40 ? '都上小学了' : S.age < 46 ? '上中学了' : '都上大学了'}，一说起孩子就停不下来`, '胖了一点，笑起来还是老样子，手上戴着婚戒'])}。你没提当年的事，${ta(c)}大概也不记得了。`;
   } },
   // 又成了一个人，那个人也是：重新开始的可能（引出「心动」）
   { id: 'crushAgain', a: [35, 72], once: 1, w: 6, c: () => !!S.ppl?.crush?.single && S.ppl.crush.alive && alone() && S.done.crushMeet != null, run: () => {
@@ -622,7 +633,7 @@ export const ECHO_EVENTS: any[] = [
     return { t: '孩子在饭桌上说，小时候最记得的，是每个周末你都带着他们出去，哪怕只是去公园转一圈。你装作没听见，夹了一筷子菜。', k: 'good', x: 1 };
   } },
   { id: 'fyHobby', a: [55, 88], once: 1, w: 5, c: () => fy('hobby') >= FY.hobby, run: () => {
-    eff({ h: 5, so: 2 }); return { t: '这些年一直没放下的爱好，社区给你办了个小小的展览。来看的人不多，你在门口站了一整天。', k: 'good' };
+    eff({ h: 5, so: 2 }); return { t: hobby().fy, k: 'good' }; // 写出是什么爱好（hobby.ts）：钓鱼的不办展览
   } },
   { id: 'fyHealth', a: [62, 88], once: 1, w: 5, c: () => fy('sport') + fy('rest') >= FY.health, run: () => {
     eff({ hl: 5, h: 3 }); return { t: '体检的医生翻着报告说，你的身体比同龄人年轻十岁。几十年的早睡早起、跑步散步，算是没白费。', k: 'good' };

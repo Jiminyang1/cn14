@@ -302,7 +302,8 @@ function uiMonth() {
   if (S.job !== 'seeking') { S.uiOn = false; return 0; }
   if (!S.uiOn) {
     S.uiOn = true; S.uiM = uiMonths(); S.uiY = 0;
-    if (S.uiM) log(`${uiReg(nth('uiReg'))}开始领失业保险金：每月约${Math.round(uiPay() / MONTHS / 10) * 10}元，最多领${S.uiM}个月。`, 'ev', '《失业保险条例》第17条：缴费1–5年最长领12个月，5–10年18个月，10年以上24个月。2024年全国月人均1,898元');
+    // 写成人话：每个月能领多少、能领多久。原来是「开始领失业保险金：每月约1640元，最多领18个月」配《失业保险条例》第17条，像人社局的通知
+    if (S.uiM) { const m = S.uiM, d = m === 12 ? '一年' : m === 18 ? '一年半' : m === 24 ? '两年' : `${m}个月`; log(`${uiReg(nth('uiReg'))}失业金每个月能领${Math.round(uiPay() / MONTHS / 100) * 100}块上下，能领${d}。`, 'ev'); }
   }
   if (!(S.uiM > 0)) return 0;
   S.uiM--;

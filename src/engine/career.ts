@@ -4,7 +4,7 @@ import { endJobDoc, jobDoc, retireDoc, retirePension } from './docs';
 import { fexp } from './fmath';
 import { PBY } from './data';
 import { S } from './state';
-import { log, logLater, major, noteMoney, nth, seedSay } from './journal';
+import { log, major, noteMoney, nth, seedSay } from './journal';
 import { wan } from './format';
 import { chance, clamp, gauss, wpick } from './rng';
 import { eff } from './stats';
@@ -203,6 +203,8 @@ function retireScene() {
     [['clerk', 'sales', 'tech', 'engineer', 'civil', 'teacher'].includes(j), `单位开了个欢送会，送了你一束花和一个印着单位名字的保温杯。`]]);
 }
 export const PEN_MIN_YEARS = 15;
+/** 领的是城乡居民养老金：职工养老保险没交满 15 年（retire 里定的；务农、打零工、个体户大多是这样） */
+export const residPen = () => (S.pen?.y ?? 0) < PEN_MIN_YEARS;
 export const PEN_YEARS = 37;
 // 干得最久的那一行：同一行的几段加在一起（跳槽、换城市、中间去发小的公司待了一年，回来还是那一行），退休以后的年头不算。
 // 原来按单独的一段比、最后一段一直算到离世：二十多年的销售被四十九岁进的厂、一直「做」到九十四岁比了下去。
@@ -339,7 +341,8 @@ export const homeJob = (L: Loc) => L.kind !== 'rural' && PORTABLE.has(S.job) ? S
 export function quitJob(why = '离职', c: 'gray' | 'red' = 'gray') {
   if (isWorking()) { S.flags.lastJob = S.job; endJobDoc(why, c); }
   S.job = 'seeking';
-  if (S.hpfOn) { S.hpfOn = false; if (S.hpf > 0) logLater(nth('hpfSeal') === 1 ? `公积金账户封存了，余额${wan(S.hpf)}还在，照样计息；找到交公积金的工作后接着缴。` : `公积金又封存了，账上还有${wan(S.hpf)}。`); }
+  // 公积金封存（余额还在、照样计息）：时间线上不写，读着像人社局的通知；账上看得到
+  if (S.hpfOn) S.hpfOn = false;
 }
 // 考了三回以后还在考的：一回一个样子
 const CIVIL_LATE = [(n: number) => `第${n}次没考上。你没跟家里说，第二天照常早起去图书馆。`, () => '又落榜了。考场上认识的那几个人，有的考上了，有的不考了。',

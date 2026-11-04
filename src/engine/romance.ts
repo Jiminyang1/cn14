@@ -169,7 +169,7 @@ export function partnerRows(p, opts: { love?: boolean } = {}): [string, string][
   r.push(['家乡', `${PBY[p.home].n}${p.rural ? '农村' : '城里'}`], ['家境', '●'.repeat(p.q) + '○'.repeat(5 - p.q)]);
   if (p.only != null) r.push(['家里', p.only ? '独生子女' : '有兄弟姐妹']);
   r.push(['性格', partnerTrait(p)]);
-  if (opts.love) r.push(['在一起', `${S.age - p.metAt}年`], ['感情', loveWord(p.love)]);
+  if (opts.love) r.push(['在一起', `${togYrs(p)}年`], ['感情', loveWord(p.love)]);
   return r;
 }
 /** 相亲时两个人并排比：每项压成一行，表短一些 */
@@ -379,6 +379,9 @@ export function noteLove(p, kind: 'love' | 'missed' = 'love', withName?: string)
 }
 /** 和这个人的那一段（还没结束的那段） */
 export const loveOf = (p): Love | undefined => (S.loves || []).slice().reverse().find(x => x.kind === 'love' && x.name === p.name);
+/** 在一起几年了：从说「在一起」那年算（loveOf 的 at）。metAt 是认识的那一年，常常早一年：
+ *  原来 25 岁在一起、33 岁分手写「在一起9年」。婚恋的规则（满一年才谈婚论嫁）照旧看 metAt */
+export const togYrs = (p): number => S.age - (loveOf(p)?.at ?? p.metAt);
 // ===== 在一起、结婚、分手：换着说 =====
 // 一辈子会碰上好几次，按怎么认识的（同学、同事、相亲、重新联系上）各备几种说法，用 vary 轮着用（见 AGENTS.md「不重复」）
 const howK = p => ['school', 'work', 'blind', 'reunion'].includes(p.how) ? p.how : 'etc';
@@ -400,7 +403,7 @@ export function togetherLine(p) {
 }
 /** 结婚了（抉择 marry）：婚礼、彩礼在后面接着写 */
 export function wedLine(p) {
-  const n = p.name, k = howK(p), yrs = S.age - p.metAt, yt = yrs ? `${yrs}年` : '不到一年';
+  const n = p.name, k = howK(p), yrs = togYrs(p), yt = yrs ? `${yrs}年` : '不到一年';
   const T = {
     school: [`从学校里一路走过来，你和${n}结婚了。`, `在一起${yt}，从学生时代走到了今天：你和${n}结婚了。`],
     work: [`你和${n}结婚了。请帖发到公司那天，同事们说早就在等这杯喜酒了。`, `你和${n}结婚了。两个人的婚假是一起请的，领导签字的时候笑了半天。`],
@@ -416,7 +419,7 @@ export function wedLine(p) {
 /** 分开：时间线上写一句。why：前因（可以是空的）；k：怎么分开的（WHY_N） */
 export function breakUp(d, why: string, h = -5, k = '') {
   const e = loveOf(d); if (e) { e.end = S.age; e.why = k; }
-  const yrs = S.age - d.metAt, near = d.city === S.loc.city, w = why.includes(d.name) ? '你们' : `你和${d.name}`; // 前因里已经提到名字的，不再重复
+  const yrs = togYrs(d), near = d.city === S.loc.city, w = why.includes(d.name) ? '你们' : `你和${d.name}`; // 前因里已经提到名字的，不再重复
   // 家里拦着分的（parents），介绍人心里有数，不再来问
   // 分开以后的那一句：用到哪个才算哪个（同事、相亲分开过不止一回的，第二回换个说法）
   const tail = ({ school: () => '一起上过的课、一起排过的食堂窗口，后来想起来都隔得很远。',
