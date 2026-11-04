@@ -198,16 +198,19 @@ export function autoPick(d) {
 // 结果带 small 的还是岔路口（结局回顾里列、「另一个你」能换一条路），只是这个结果本身不是人生大事：
 // 名单上没有你、Ta 不肯过来、请了护工、怀上了（出生那天才是大事）……见 AGENTS.md「轻重」
 // 记下在这一年的哪个时刻（t）、选的和没选的各是哪个 k：「另一个你」靠这些找到那一次抉择、换成另一条路重走
+// 两步的抉择（高考：先定专业、再定学校，content/gaokao.ts）：k 是「第一步|第二步」，D.base 取出第一步、D.label 说成一句；
+// 没走的路是第一步上别的几项。结果里带 pick 的（「学了临床医学，去了武汉」），岔路口那一行写它
 export function resolveDec(id, d, k, quiet = false) {
-  const c = d.choices.find(x => x.k === k) || { label: k.startsWith('apply:') ? '填报志愿：' + JSON.parse(k.slice(6)).apps.map(a => d.ctx.cands[a.i].name).join('、') : k };
+  const D = DEC[id], k0 = D.base ? D.base(k) : k;
+  const c = d.choices.find(x => x.k === k0) || { label: k }, label = D.label ? D.label(k, d) : c.label;
   S.pending = null;
-  if (!quiet) log(`${d.title} —— ${c.label}`, 'choice', d.why && d.why.k === k ? d.why.t : null);
-  const r = moneyAround(() => d.title.replace(/[？?]$/, ''), () => DEC[id].apply(k, d.ctx || {}));
-  const fork = !!DEC[id].fork && !(r && typeof r === 'object' && r.minor);
+  if (!quiet) log(`${d.title} —— ${label}`, 'choice', d.why && d.why.k === k ? d.why.t : null);
+  const r = moneyAround(() => d.title.replace(/[？?]$/, ''), () => D.apply(k, d.ctx || {}));
+  const fork = !!D.fork && !(r && typeof r === 'object' && r.minor);
   if (fork && !quiet && !S.headless) {
-    const alt = d.choices.filter(x => x.k !== k && !x.off);
+    const alt = d.choices.filter(x => x.k !== k0 && !x.off);
     S.forks ||= [];
-    S.forks.push({ a: S.age, t: S.t, id, title: d.title, pick: c.label, k, alt: alt.map(x => x.label), ks: alt.map(x => x.k), res: r ? (typeof r === 'string' ? r : r.t) : null });
+    S.forks.push({ a: S.age, t: S.t, id, title: d.title, pick: (r && typeof r === 'object' && r.pick) || label, k, alt: alt.map(x => x.label), ks: alt.map(x => x.k), res: r ? (typeof r === 'string' ? r : r.t) : null });
   }
   out(r, 'ev', fork && !(r && typeof r === 'object' && r.small), 'dec_' + id);
 }

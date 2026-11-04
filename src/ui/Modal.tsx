@@ -63,63 +63,84 @@ function AutoFoot() {
   );
 }
 
-type Extra = { label: string; sub: string; onClick: () => void };
-// extra：排在最后、不盖章的一项（高考的「自己一个个填」：点了换成逐个学校填的那张表）
-function DecisionSheet({ P, photo, extra }: { P: Extract<Pending, { type: 'dec' }>; photo: ReactNode; extra?: Extra | null }) {
+type Extra = { label: string; sub?: string; onClick: () => void };
+// extras：排在最后、不盖章的几项（高考的「自己一个个填」「换一个专业」：点了换一张单子）。
+// next：点了不结算、换成下一张单子的那几项（高考第一张上的专业：接着选去哪读）
+function DecisionSheet({ P, photo, extras = [], next, head }: { P: Extract<Pending, { type: 'dec' }>; photo: ReactNode; extras?: Extra[]; next?: (k: string) => boolean; head?: { k: string; title: string; body: string; choices: { k: string; label: string; sub?: string }[] } }) {
   const d = P.d;
   const [picked, choose] = useChoose();
   const [hint, setHint] = useState<string | null>(null);
   useEffect(() => {
-    if (!S.auto) return;
+    if (!S.auto || head) return;
     const k = game.autoChoice(P); // 同一个弹窗只抽一次，抽过会记进局日志
     let t2: number;
     const t1 = window.setTimeout(() => { setHint(k); t2 = window.setTimeout(() => choose(k), AUTO_PICK_MS); }, AUTO_SHOW_MS);
     return () => { clearTimeout(t1); clearTimeout(t2); };
   }, [P]); // eslint-disable-line react-hooks/exhaustive-deps
-  const on = picked || hint;
+  const on = picked || hint, cs = head ? head.choices : d.choices;
   return <>
-    <Head k="抉择" title={d.title} photo={photo}><p>{d.body}</p></Head>
-    <Card d={d} />
+    <Head k={head ? head.k : '抉择'} title={head ? head.title : d.title} photo={photo}><p>{head ? head.body : d.body}</p></Head>
+    {!head && <Card d={d} />}
     <div className="ds-ask"><b>请选择一项</b></div>
     <div className="choices">
-      {d.choices.map((c, i) => (
-        <Choice key={c.k} n={i + 1} on={on === c.k} picked={picked === c.k} disabled={c.off} onClick={() => choose(c.k)}>
+      {cs.map((c, i) => (
+        <Choice key={c.k} n={i + 1} on={on === c.k} picked={picked === c.k} disabled={(c as { off?: boolean }).off} onClick={() => { if (!next?.(c.k)) choose(c.k); }}>
           <span className="lb">{c.label}</span>{c.sub && <small>{c.sub}</small>}
         </Choice>
       ))}
-      {extra && <Choice n={d.choices.length + 1} on={false} picked={false} disabled={!!picked} onClick={extra.onClick}>
-        <span className="lb">{extra.label}</span><small>{extra.sub}</small>
-      </Choice>}
+      {extras.map((x, i) => <Choice key={x.label} n={cs.length + i + 1} on={false} picked={false} disabled={!!picked} onClick={x.onClick}>
+        <span className="lb">{x.label}</span>{x.sub && <small>{x.sub}</small>}
+      </Choice>)}
     </div>
     <AutoFoot />
   </>;
 }
 
-// 高考：先是几种填法（引擎的 gkPlans），最后一项「自己一个个填」换成逐个学校填的表
+// 高考两张单子（引擎的 content/gaokao.ts）：第一张「想学什么」，选了专业（或「先看学校」）换成第二张「去哪读」；
+// 第二张最后是「自己一个个填」（逐个学校填的表）。只有最后定下的那一下是一条输入：「第一张的 k|第二张」
 function Zhiyuan({ P, photo }: { P: Extract<Pending, { type: 'dec' }>; photo: ReactNode }) {
+  const [base, setBase] = useState<string | null>(null);
   const [self, setSelf] = useState(false);
-  if (self) return <ZhiyuanForm P={P} photo={photo} back={() => setSelf(false)} />;
-  return <DecisionSheet P={P} photo={photo} extra={P.d.ctx.cands.length ? { label: '自己一个个填', sub: '从冲、稳、保里挑最多三所，专业自己定', onClick: () => setSelf(true) } : null} />;
+  const c = P.d.ctx;
+  // key：换一张单子就重新挂载，盖章的状态不会串
+  if (base && self) return <ZhiyuanForm key={'self' + base} P={P} photo={photo} base={base} back={() => setSelf(false)} />;
+  if (base) return <GkSchools key={base} P={P} photo={photo} base={base} back={() => setBase(null)} self={() => setSelf(true)} />;
+  return <DecisionSheet key="major" P={P} photo={photo} next={k => { if (!c.opts?.[k]) return false; setBase(k); return true; }} />;
 }
 
-// 填报志愿：从冲/稳/保里按顺序勾选最多 3 个学校，每个学校选一个专业，再决定是否服从调剂
-function ZhiyuanForm({ P, photo, back }: { P: Extract<Pending, { type: 'dec' }>; photo: ReactNode; back: () => void }) {
-  const d = P.d, c = d.ctx;
+/** 第二张「去哪读」：这个专业能去的几所学校（冲、稳、保、离家近），选一所就定了 */
+export function GkSchools({ P, photo, base, back, self }: { P: Extract<Pending, { type: 'dec' }>; photo: ReactNode; base: string; back: () => void; self: () => void }) {
+  const c = P.d.ctx, opts = c.opts[base] || [];
+  const head = {
+    k: '志愿', title: '去哪读',
+    body: `${c.score}分，全省前${(c.rank * 100).toFixed(c.rank < 0.01 ? 2 : 1)}%。${c.head?.[base] || ''}`,
+    choices: opts.map((o, i) => ({ k: `${base}|${i}`, label: o.label, sub: o.sub })),
+  };
+  const extras: Extra[] = [];
+  if (c.cands.length) extras.push({ label: '自己一个个填', sub: '最多三所，专业自己定', onClick: self });
+  extras.push({ label: base.startsWith('mj:') ? '换一个专业' : '回去选专业', onClick: back });
+  return <DecisionSheet P={P} photo={photo} head={head} extras={extras} />;
+}
+
+// 填报志愿：从冲/稳/保里按顺序勾选最多 3 个学校，每个学校选一个专业，再决定是否服从调剂。
+// 从第二张进来的：想学的那个专业，学校里有的就先选上
+function ZhiyuanForm({ P, photo, base, back }: { P: Extract<Pending, { type: 'dec' }>; photo: ReactNode; base: string; back: () => void }) {
+  const d = P.d, c = d.ctx, want = base.startsWith('mj:') ? base.slice(3) : null;
   const [order, setOrder] = useState<number[]>([]);
-  // 默认选够得着的专业里排在最前的（专业表大致按热门程度排）；都够不着就选把握最大的
+  // 默认：想学的专业；没有的话，够得着的专业里排在最前的（专业表大致按热门程度排）；都够不着就选把握最大的
   const [majors, setMajors] = useState<Record<number, string>>(() => Object.fromEntries(c.cands.map((u, i) => {
-    const ms = majorsOf(u), ok = ms.find(m => majorP(c.score, u, m) >= 0.5);
+    const ms = majorsOf(u), ok = ms.find(m => m.n === want) || ms.find(m => majorP(c.score, u, m) >= 0.5);
     return [i, (ok || ms.reduce((a, b) => majorP(c.score, u, b) > majorP(c.score, u, a) ? b : a)).n];
   })));
   const [adjust, setAdjust] = useState(true);
   const [picked, choose] = useChoose();
   const pc = (p: number) => p >= 0.9 ? '很稳' : p >= 0.6 ? '较稳' : p >= 0.35 ? '有希望' : '冲一冲';
   const toggle = (i: number, checked: boolean) => setOrder(o => checked ? (o.length >= 3 ? o : [...o, i]) : o.filter(x => x !== i));
-  const submit = () => choose('apply:' + JSON.stringify({ apps: order.map(i => ({ i, major: majors[i] })), adjust }));
-  const group = (g: string) => {
+  const submit = () => choose(base + '|apply:' + JSON.stringify({ apps: order.map(i => ({ i, major: majors[i] })), adjust }));
+  const group = (g: string, title = g) => {
     const rows = c.cands.map((u, i) => [u, i]).filter(([u]) => u.group === g);
     if (!rows.length) return null;
-    return <div key={g}><h4 className="zy-g">{g}</h4>{rows.map(([u, i]) => {
+    return <div key={g}><h4 className="zy-g">{title}</h4>{rows.map(([u, i]) => {
       const k = order.indexOf(i), m = MAJOR_LIST.find(x => x.n === majors[i]) || majorsOf(u)[0], gp = groupP(c.score, u, m);
       return (
         <div key={i} className={'zy-row' + (k >= 0 ? ' on' : '')}>
@@ -136,26 +157,18 @@ function ZhiyuanForm({ P, photo, back }: { P: Extract<Pending, { type: 'dec' }>;
       );
     })}</div>;
   };
-  const rest = d.choices.filter(x => !x.k.startsWith('zy:')), noTj = NO_TIAOJI.has(S.home.p);
+  const noTj = NO_TIAOJI.has(S.home.p);
   return <>
-    <Head k="志愿" title={d.title} photo={photo}><p>{d.body}</p>{d.fact && <p className="fact"><b>附注</b>{d.fact}</p>}</Head>
-    {c.cands.length ? <>
-      <p className="note-line" style={{ marginTop: 16 }}>按顺序勾选最多 3 个志愿（平行志愿：分数优先，按你填的顺序投档）。每个学校选一个专业，热门专业要求更高。{noTj ? '本省按专业投档，没有调剂：这个专业的分数不够，就看下一个志愿。' : ''}</p>
-      <div className="zy">{group('冲')}{group('稳')}{group('保')}</div>
-      {!noTj && <label className="chk" style={{ marginTop: 10 }}><input type="checkbox" checked={adjust} onChange={e => setAdjust(e.target.checked)} /> 服从专业调剂（不服从的话，专业没录上会被退档）</label>}
-    </> : <p style={{ marginTop: 12 }}>你的分数够不上任何学校。</p>}
+    <Head k="志愿" title="自己填" photo={photo}><p>{c.score}分，全省前{(c.rank * 100).toFixed(c.rank < 0.01 ? 2 : 1)}%。{noTj ? '本省按专业投档，没有调剂。' : ''}</p></Head>
+    <div className="zy">{group('冲')}{group('稳')}{group('保')}{group('', '其他')}</div>
+    {!noTj && <label className="chk" style={{ marginTop: 10 }}><input type="checkbox" checked={adjust} onChange={e => setAdjust(e.target.checked)} /> 服从专业调剂（不服从的话，专业没录上会被退档）</label>}
     <div className="ds-ask"><b>请选择一项</b></div>
     <div className="choices">
-      {c.cands.length > 0 && <Choice n={1} on={!!picked?.startsWith('apply:')} picked={!!picked?.startsWith('apply:')} disabled={!order.length} onClick={submit}>
+      <Choice n={1} on={!!picked} picked={!!picked} disabled={!order.length || !!picked} onClick={submit}>
         <span className="lb">提交志愿</span><small>{order.length ? `已填 ${order.length} 个志愿` : '先勾选至少一个学校'}</small>
-      </Choice>}
-      {rest.map((x, i) => (
-        <Choice key={x.k} n={i + (c.cands.length ? 2 : 1)} on={picked === x.k} picked={picked === x.k} onClick={() => choose(x.k)}>
-          <span className="lb">{x.label}</span>{x.sub && <small>{x.sub}</small>}
-        </Choice>
-      ))}
-      <Choice n={rest.length + (c.cands.length ? 2 : 1)} on={false} picked={false} disabled={!!picked} onClick={back}>
-        <span className="lb">换回几种填法</span>
+      </Choice>
+      <Choice n={2} on={false} picked={false} disabled={!!picked} onClick={back}>
+        <span className="lb">返回</span>
       </Choice>
     </div>
     <AutoFoot />

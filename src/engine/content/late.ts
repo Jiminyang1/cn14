@@ -511,8 +511,8 @@ export const LATE_EVENTS: any[] = [
   { id: 'gkExam', a: [65, 100], once: 1, w: 5, c: () => { const g = late().gk, a = g && gkAge(g); return (a === 15 || a === 18) && !!gkOf(g) && !!S.forks?.some(f => f.id === (a === 15 ? 'zhongkao' : 'gaokao')); }, run: () => {
     const g = late().gk, a = gkAge(g), f = S.forks.find(x => x.id === (a === 15 ? 'zhongkao' : 'gaokao')), k = gkOf(g);
     const ex = a === 15 ? '中考' : '高考';
-    // 高考那个抉择选的是「填报志愿」：说考上了哪儿
-    const then = f.pick.startsWith('填报') ? (S.flags.uni ? `，后来考上了${uniN() === '学校' ? `${S.flags.uni.city}的一所学校` : uniN()}` : '') : `，最后选了「${f.pick}」`;
+    // 高考那一行写的是结果（「学了临床医学，去了武汉」，content/gaokao.ts 的 gkPick），接着说；复读、不读了的说当年选了什么
+    const then = a === 18 && /^(学了|报了)/.test(f.pick) ? `，后来${f.pick}` : `，最后选了「${f.pick}」`;
     return `${g.nick}${ex}，${k.name}紧张得睡不着，你倒是很平静。你想起自己${f.a}岁那年的${ex}${then}。这些话你没跟${g.nick}说，只往${ta(g.sex)}书包里塞了两个煮鸡蛋。`;
   } },
   // 孙辈考上大学

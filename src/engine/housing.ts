@@ -5,7 +5,7 @@ import { houseDoc, markDoc } from './docs';
 import { fexp, fpow } from './fmath';
 import { PBY } from './data';
 import { S } from './state';
-import { log, logLater, noteMoney, nthOf } from './journal';
+import { log, logLater, noteMoney, nth, nthOf } from './journal';
 import { chance, gauss } from './rng';
 import { awayFromHome, cityLoc, homeCounty, hpCounty, placeHp, placeInc } from './place';
 import { isWorking, retireAge } from './career';
@@ -189,7 +189,8 @@ export function buyNow(price, L, plan, away = false) {
   const r = buyHouse(price, L, plan);
   const f = [r.fromHpf ? `${wan(r.fromHpf)}是公积金` : '', r.help ? `${wan(r.help)}是${parentsWord() || '爸妈'}给的` : '', r.inlaw && pt ? `${wan(r.inlaw)}是${pt.name}家里给的` : ''].filter(Boolean);
   const fs = f.length ? `首付里${f.join('，')}。` : '';
-  if (away) return `${we}在${L.city}买了一套房（${plan.label}）。平时空着，过年回去住几天。${fs}`;
+  // 老家的房子断供、卖掉以后又买了一回的，第二回写「又」（不然一生里一字不差读到两遍）
+  if (away) return nth('houseAway') > 1 ? `${we}又在${L.city}买了一套房（${plan.label}），还是平时空着。${fs}` : `${we}在${L.city}买了一套房（${plan.label}）。平时空着，过年回去住几天。${fs}`;
   return `${we}在${L.city}买了房，${plan.parts.map(p => `${p.kind === 'hpf' ? '公积金贷款' : '商业贷款'}${wan(p.bal)}`).join('、')}，${plan.parts[0].years}年还清。${fs}${pt ? '房产证上写了两个人的名字。' : ''}`;
 }
 

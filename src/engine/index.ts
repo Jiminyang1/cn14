@@ -29,6 +29,7 @@ export * from './monthly';
 export * from './schedule';
 export * from './content/events';
 export * from './content/decisions';
+export * from './content/gaokao';
 export * from './content/daily';
 export * from './content/deck';
 export * from './content/echoes';
