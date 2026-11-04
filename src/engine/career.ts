@@ -406,7 +406,7 @@ const CIVIL_LATE = [(n: number) => `第${n}次没考上。你没跟家里说，�
 export const civilP = () => clamp(0.07 + (S.st.kn - 60) / 120 + (S.edu >= 6 ? 0.05 : 0) + (S.edu >= 7 ? 0.05 : 0) + tierK() * 0.3, 0.03, 0.4);
 export function civilTry() {
   S.flags.civilAt = nowM();
-  if (chance(civilP())) { hire('civil', homeCity()); S.flags.civilRetry = 0; eff({ h: 6 }); return { t: `考上了！在${S.loc.city}当了公务员。家里人逢人就说。`, k: 'good', f: '2026年度国考过审371.8万人，约98人竞争一个岗位' }; }
+  if (chance(civilP())) { hire('civil', homeCity()); S.flags.civilRetry = 0; eff({ h: 6 }); return { t: `考上了公务员！分在了${S.loc.city}，家里人逢人就说。`, k: 'good', f: '2026年度国考过审371.8万人，约98人竞争一个岗位' }; }
   // 没考上：再考的，第二回起接着前一回写
   const n = nth('civilFail');
   quitJob(); S.flags.civilRetry = 1; eff({ h: -4 });

@@ -35,7 +35,7 @@ declare module './types' {
     incQ?: number;  // 这一年的收入相当于当地几个人的（budget.ts 的 incUnits，每年过生日定）
     poorM?: number; // 拮据的月份（budget.ts 的 poorStep）：攒多了就是长期拮据
     liveX?: number; // 这个月每人实际花的钱是当地的几倍（budget.ts 的 liveX）
-    tierSaid?: number; tierSaidA?: number; // 时间线上一次写的是哪一档、几岁写的
+    tierSaid?: number; tierSaidA?: number; tierPrev?: number; // 时间线上一次写的是哪一档、几岁写的；再上一次写的是哪一档（又回到那一档就是来回跳）
   }
   interface Kid { uni?: number; uniLoan?: number } // 上大学到出生后第几个月为止（uniMonth）；办过助学贷款
   interface Flags {
@@ -69,7 +69,7 @@ const TIER_UP: (() => SayOpt[][])[] = [() => [],
   () => { const w = who(); return [
     ['家里的日子富足了，钱已经不太是问题。', '日子富足了。存款的数字后面多了一位，你看了一会儿，没觉得有多高兴。', [w.kid, '日子富足了。孩子以后的学费、房子的首付，你在心里都算过，够了。'],
       [w.flush, '日子富足了。逢年过节，开口借钱的亲戚也多了起来。'], [!!w.pt, `日子富足了。${w.pt}说，现在就怕两件事：身体不好，孩子不争气。`], [w.flush, '日子富足了。银行的客户经理开始逢年过节给你送月饼、送台历。']],
-    ['日子又回到了富足，钱的事不用再操心。', '又回到了富足。经过前几年那一回，你花钱比以前小心了。']]; }];
+    ['手头又松快起来了，钱的事不用再操心。', '进项又多了起来。经过前几年那一回，你花钱比以前小心了。']]; }];
 const TIER_DOWN: (() => SayOpt[][])[] = [
   () => { const w = who(); return [
     ['钱不够花了，日子过得紧巴巴的。', '钱不够花了。月底的时候，你在超市里只挑打折的菜。', [w.kid, '钱不够花了。孩子说班上同学都有的那样东西，你说再等等。'],
@@ -87,13 +87,17 @@ const TIER_DOWN: (() => SayOpt[][])[] = [
     ['日子又没那么宽裕了，下馆子的次数少了。', '日子又没那么宽裕了。你把几个会员都停了。'],
     ['又要省着点花了。', '又要省着点花了。好在这些年攒下了一点底子。']]; },
   () => { const w = who(); return [
-    ['日子从富足退回了宽裕。', '日子从富足退回了宽裕。不过这些年攒下的底子还在，你倒没怎么慌。', [!!w.pt, `日子从富足退回了宽裕。${w.pt}说：「本来就够了。」`]],
-    ['日子又从富足退回了宽裕。', '又从富足退回了宽裕。这一回，你连账都懒得算了。']]; }];
+    // 从富足落到宽裕，日子其实没怎么变：写人怎么过，不念档位（原来「日子从富足退回了宽裕」「又回到了富足」来回播报，像念账本）
+    ['钱没前几年挣得多了。你把几样不常用的会员停了，日子照样过。', '这一年挣得少了些。不过这些年攒下的底子还在，你倒没怎么慌。', [!!w.pt, `这一年挣得少了些。${w.pt}说：「本来就够了。」`]],
+    ['进项又少了一些。这一回，你连账都懒得算了。', '又少挣了一些。你跟自己说，够用就行。']]; }];
 /** 档位变了时间线上写哪一句：刚退休那一回落下来，写退休；其余按这一档第几次到，每一次按处境挑一句 */
 function tierLine(t: number, up: boolean) {
-  // 只在退休以后头几年写（原来五十五岁退休、六十九岁日子才紧下来，也写「不干活了，进项只剩……」）
+  const w0 = who();
+  // 只在退休以后头几年写（原来五十五岁退休、六十九岁日子才紧下来，也写「不干活了，进项只剩……」）；
+  // 攒下了一大笔钱的不写「日子跟着紧了些」（原来一百多万存款的人退休也这么写）
   if (!up && S.job === 'retired' && !S.nth?.tierRet && S.age - (S.retA ?? S.age) <= 3) {
-    nth('tierRet'); const w = who();
+    nth('tierRet'); const w = w0;
+    if (w.flush) return null;
     // 只有城乡居民养老金的，少的不是「一截」：工资、收成没了，只剩每月一两百块
     if ((S.pension || 0) / MONTHS < RESID_LOW) return seedSay('tierRetR', [`不干活了，进项只剩每月${wan(S.pension / MONTHS)}的养老金。家里的开销，你一样一样往下砍。`,
       [w.rural, `地交出去以后，家里就没了进项，每月${wan(S.pension / MONTHS)}的养老金只够买米买油。`], [!w.rural, `不干了以后，每月只有${wan(S.pension / MONTHS)}的养老金。在${w.city}，这点钱交完水电就没剩多少。`],
@@ -103,6 +107,9 @@ function tierLine(t: number, up: boolean) {
   }
   // 老伴走了，一个人的开销少了，档位算出来往上走：这不是「日子好过了」，不写（原来丧偶的下一年写「日子过得宽裕了，买东西不太看价钱了」）
   if (up && S.flags.widowed != null && S.age - S.flags.widowed <= 2) return null;
+  // 退了休的：档位跟着存款、子女给的钱上下，读着和每月那点养老金对不上（一个月两百多块养老金的人「从富足退回了宽裕」）。
+  // 只写真落到了紧巴巴、又没攒下钱的那一回；晚年的手头宽不宽，日常里另有写法（content/flavor.ts 的 oldMoney）
+  if (S.job === 'retired' && (up || t > 1 || w0.flush)) return null;
   const k = (up ? 'tierUp' : 'tierDown') + t, xs = (up ? TIER_UP : TIER_DOWN)[t]();
   const n = nth(k);
   return n <= xs.length ? seedSay(`${k}.${n}`, xs[n - 1]) : null;
@@ -153,7 +160,7 @@ export function moneyMonth(m: number) {
     gross += myW / MONTHS; net += pay.net / MONTHS; hpfOwn = pay.hpf / MONTHS;
     if (!S.flags.noSI) penMonth(penBase(myW, S.job, S.loc.p) / MONTHS);
     if ((J.stable || J.priv) && !S.flags.noSI) S.uiY = plusMonth(S.uiY); // 有单位的工作交失业保险（和 career.ts 的 hire 设 empIns 的条件一样）
-    if (m === MONTHS - 1) { S.jobY++; if (J.v) luckLog(J.v, myW); } // 工龄按年记：这一年最后一个月还在上班就加一年
+    if (m === MONTHS - 1) { S.jobY++; if (J.v) luckLog(J.v); } // 工龄按年记：这一年最后一个月还在上班就加一年
     S.empY = plusMonth(S.empY); // 在本单位的年数按月记
   }
   const ui = uiMonth(); // 失业保险金免个税
@@ -192,9 +199,10 @@ export function moneyMonth(m: number) {
     S.incQ = incUnits(Math.max(0, hh - loanPayY() / MONTHS - rentDue), S.money + invBal(), H.inc, S.incQ);
     const t = tierOf(livingCost(S.incQ, H.live, size, styleOf()), H.live, size);
     // 时间线只在日子真的变了的时候写：和上一次写的那档不一样，并且离上一次写已经三年以上（收入一年好一年坏、档位来回跳的不写）
-    const said = S.tierSaid ?? S.tier;
-    if (said != null && t !== said && (S.tierSaidA == null || S.age - S.tierSaidA >= 3)) {
-      const line = tierLine(t, t > said); if (line) log(line, t > said ? 'good' : 'bad'); S.tierSaid = t; S.tierSaidA = S.age;
+    // 一生里写不了几回：又回到上上一回那一档的（来回跳）隔八年以上，写过三回以后隔六年以上
+    const said = S.tierSaid ?? S.tier, gap = S.tierSaidA == null ? 99 : S.age - S.tierSaidA;
+    if (said != null && t !== said && gap >= (t === S.tierPrev ? 8 : (S.nth?.tierAny || 0) >= 3 ? 6 : 3)) {
+      const line = tierLine(t, t > said); if (line) { log(line, t > said ? 'good' : 'bad'); nth('tierAny'); } S.tierPrev = said; S.tierSaid = t; S.tierSaidA = S.age;
     } else if (said == null) S.tierSaid = t;
     S.tier = t;
   }
@@ -373,17 +381,18 @@ export function incomeLuckNow(v = (JOBS[S.job] || {} as any).v) {
 }
 // 第 n 回好年景按种子挑一句；说法用完了不再写
 const luckOfN = (id: string, xs: string[][]) => { const n = nth(id); return n <= xs.length ? seedSay(`${id}.${n}`, xs[n - 1]) : null; };
-// 收入运气特别好的一年：在这一年最后一个月写一条（w 是这个月按一年算的税前收入）
-function luckLog(v: number, w: number) {
+// 收入运气特别好的一年：在这一年最后一个月写一条
+function luckLog(v: number) {
   const k = incomeLuckNow(v);
   if (k < LUCK_LOG) return;
-  // 好年景一辈子会有几回：第二回起换个说法，三回以后不再写
-  const x = wan(w), r = k.toFixed(1);
+  // 好年景一辈子会有几回：第二回起换个说法，三回以后不再写。
+  // 不念「税前约X万元，是平常年份的2.1倍」（像念财报）：说成人话，赚的顶得上平常几年
+  const r = k >= 2.6 ? '顶得上平常两三年' : k >= 2.2 ? '顶得上平常两年还多' : '顶得上平常两年';
   const t = S.job === 'sales'
-    ? luckOfN('luckSales', [[`这一年业绩特别好，提成拿了不少，税前收入约${x}，差不多是平常年份的${r}倍。`, `这一年签下了好几个大单，提成拿了不少，税前收入约${x}，差不多是平常年份的${r}倍。年底你请组里的人吃了一顿火锅。`,
-      `这一年的业绩排进了公司前几名，税前收入约${x}，是平常年份的${r}倍。发奖金那天，你先给家里转了一笔。`], [`又是业绩好的一年，税前收入约${x}，是平常年份的${r}倍。年会上你上台领了奖。`], [`这一年单子一个接一个，税前收入约${x}，差不多是平常的${r}倍。`]])
-    : luckOfN('luckShop', [[`这一年生意特别好，税前赚了约${x}，差不多是平常年份的${r}倍。`, `这一年赶上了好时候，店里天天有人排队，税前赚了约${x}，差不多是平常年份的${r}倍。`,
-      `这一年生意出奇地好，税前赚了约${x}，是平常年份的${r}倍。年底对账的时候，你以为自己算错了。`], [`生意又好了一年，税前赚了约${x}，是平常年份的${r}倍。年底盘账的时候，你算了两遍。`], [`这一年运气好，税前赚了约${x}，差不多是平常年份的${r}倍。`]]);
+    ? luckOfN('luckSales', [[`这一年业绩特别好，提成拿了不少，一年挣的${r}。`, `这一年签下了好几个大单，挣的${r}。年底你请组里的人吃了一顿火锅。`,
+      `这一年的业绩排进了公司前几名。发奖金那天，你先给家里转了一笔。`], [`又是业绩好的一年。年会上你上台领了奖，奖状带回家，在柜子上摆了好几个月。`], [`这一年单子一个接一个，月月都有提成。年底一算，${r}。`]])
+    : luckOfN('luckShop', [[`这一年生意特别好，年底一算，赚的${r}。`, `这一年赶上了好时候，店里天天有人排队。年底一算，赚的${r}。`,
+      `这一年生意出奇地好。年底对账的时候，你以为自己算错了。`], [`生意又好了一年。年底盘账的时候，你算了两遍。`], [`这一年运气好，进货的钱刚压下去就卖空了，赚的${r}。`]]);
   if (t) log(t, 'good');
 }
 // 职工养老保险的缴费记录：交了几年（y）、每年工资相对当地城镇人均可支配收入的倍数之和（r）、其中在机关事业单位的年数（s）。

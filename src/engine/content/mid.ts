@@ -119,7 +119,11 @@ function finding(): string {
 const finding0 = (w: string) => w.startsWith('肺') ? '肺上那个结节' : w.startsWith('血压') ? '血压' : '血糖、血脂';
 /** 复查的结果：结节说「长没长」，血压、血糖说「降没降」 */
 const better = (w: string) => w.startsWith('肺') ? '肺上那个结节没再长，医生说可以一年查一次了' : `${finding0(w)}降下来了`;
-const worse = (w: string) => w.startsWith('肺') ? '肺上那个结节比上回大了一圈，医生让你下个月就去做增强CT' : `${finding0(w)}比上回又高了，报告上的箭头多了两个`;
+// 结节长大了要接着写完：增强CT做了没有、结果怎样（原来停在「下个月就去做增强CT」，之后再没下文）
+const worse = (w: string) => w.startsWith('肺') ? '肺上那个结节比上回大了一圈' : `${finding0(w)}比上回又高了，报告上的箭头多了两个`;
+const worseThen = (w: string) => w.startsWith('肺') ? '增强CT做完，等结果的那三天，你一根烟也没抽。结果出来，医生说还不像坏东西，让你半年以后再来。' : '';
+/** 体检查出了什么，说成时间线上的半句：选完以后那一条要先说查出了什么（原来只在弹窗里写，时间线上几年以后突然冒出「肺上那个结节没再长」） */
+const found = (w: string) => `体检查出来，${w.replace(/，医生让.*$/, '')}`;
 /** 健身、每年体检合起来一个月多少钱（和行动里那两项一样算） */
 const fixMo = () => {
   const g = PLANS.gym?.opts.find(o => o.k === 'gym')?.monthly?.() || 0, c = PLANS.checkup?.opts.find(o => o.k === 'yearly')?.monthly?.() || 0;
@@ -328,7 +332,7 @@ export const MID_DEC = {
       if (k === 'slow') {
         raise(0.85); eff({ hl: 3, h: 2 });
         const own = S.job === 'shop' || S.job === 'boss';
-        return { t: own ? '店里的事交出去一半。早上不用五点起来进货了，你还有点不习惯。' : JOBS[S.job]?.blue ? '跟领导说了，换到了轻省点的岗位，工资少了一截。下了班，你开始在小区里散步。' : '你推掉了一半的应酬，加班也不再抢着去。年底的评优没有你，工资少了一截。', small: 1 };
+        return { t: `${found(c.w)}。` + (own ? '店里的事交出去一半。早上不用五点起来进货了，你还有点不习惯。' : JOBS[S.job]?.blue ? '跟领导说了，换到了轻省点的岗位，工资少了一截。下了班，你开始在小区里散步。' : '你推掉了一半的应酬，加班也不再抢着去。年底的评优没有你，工资少了一截。'), small: 1 };
       }
       if (k === 'fix') {
         (S.plans ||= {}).gym = 'gym'; S.plans.checkup = 'yearly';
@@ -338,10 +342,10 @@ export const MID_DEC = {
           if (chance(fixQuitP())) { S.flags.smoke = 0; H.quit = 1; q = '烟也戒了：头一个月，你手里总得攥点什么。'; }
           else q = '烟戒了三个月，又抽上了，只是少了一半。';
         }
-        return { t: `办了张健身卡，每天晚饭后走一万步，还约好了明年的体检。${q}`, small: 1 };
+        return { t: `${found(c.w)}。办了张健身卡，每天晚饭后走一万步，还约好了明年的体检。${q}`, small: 1 };
       }
       eff({ h: -1 });
-      return { t: `药开回来了，吃了两个月，${c.w.startsWith('肺') ? '复查的事也忘了' : '自己就停了'}。日子照旧。`, small: 1 };
+      return { t: `${found(c.w)}。${c.w.startsWith('肺') ? '医生让半年以后再拍一次片子，你答应了，后来就忘了' : '药开回来了，吃了两个月，自己就停了'}。日子照旧。`, small: 1 };
     },
   },
 };
@@ -387,7 +391,7 @@ export const MID_EVENTS: any[] = [
   // 体检报告：几年以后复查
   { id: 'hcRe', a: [48, 70], once: 1, w: 8, c: () => { const H = HC(); return !!H && S.age - H.at >= 3 && !S.flags.ill; }, run: () => {
     const H = HC();
-    if (H.k === 'keep') { eff({ hl: -2 }); return `又到体检的时候。${worse(H.what)}。医生看了看你上回的报告，说：「当时就跟你说过。」`; }
+    if (H.k === 'keep') { eff({ hl: -2 }); return `又到体检的时候。${worse(H.what)}。医生看了看你上回的报告，说：「当时就跟你说过。」${worseThen(H.what)}`; }
     eff({ h: 3 });
     return H.k === 'slow' ? `复查，${better(H.what)}。那天你没坐车，一路走回了家。` : `复查，${better(H.what)}。${H.quit ? '烟戒了这几年，早上起来不咳了。' : ''}你把报告拍了照，发到了家里的群里。`;
   } },

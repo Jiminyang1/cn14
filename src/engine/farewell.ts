@@ -152,6 +152,10 @@ function echo(k: string, a: number): string {
   if (a < 30) return '';
   const born = bornAt(), here = S.loc.city === S.home.city && !S.flags.mig, nearHome = S.loc.p === S.home.p;
   const pal = S.ppl?.pal, carer = S.flags.lb === 'both' ? S.flags.carer : null;
+  // 几年前那张体检报告选了「开点药，照旧」（content/mid.ts 的 midhealth）、后来心梗中风突然走了的：接上那一回（原来猝死只有一句，和两年前那一问没关系）
+  const hc = S.mid?.hc;
+  if (ATTACK.has(k) && !(S.flags.ill && S.flags.ill.k === k) && hc?.k === 'keep' && a - hc.at <= 15)
+    return `收拾遗物的时候，${S.fam.married || kidsAlive().length || sibsAlive().length ? '家里人' : '来帮忙的人'}在抽屉最里面翻出了${a - hc.at <= 1 ? '去年' : `${['', '', '两', '三', '四', '五', '六', '七', '八', '九', '十'][a - hc.at] || a - hc.at}年前`}的那张体检报告。医生用红笔圈过的那几项，你后来再也没去查过。`;
   if (k === 'dementia' && carer) return `糊涂以后，你常常喊${carer}。那是小时候带你长大的人。`;
   if (k === 'dementia') return `你最后记得的，是${bornAt(true)}的老房子。`;
   // 一辈子的朋友前几年先走了：最后惦记的是 Ta

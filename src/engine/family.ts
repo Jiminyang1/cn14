@@ -83,6 +83,17 @@ const sibCanCome = () => {
   return f.mom.alive && !S.flags.parDiv && (f.dad.alive || f.dad.diedM != null && nowM() - f.dad.diedM <= PREG_MONTHS);
 };
 export const sibsAlive = () => S.fam.sibs.filter(s => s.alive);
+/** 你和这位兄弟姐妹两个人怎么说：兄弟俩、姐妹俩、姐弟俩、兄妹俩 */
+export const pairOf = (s: Sibling) => S.sex === s.sex ? (S.sex === 'M' ? '兄弟俩' : '姐妹俩') : ['姐姐', '弟弟'].includes(s.rel) ? '姐弟俩' : '兄妹俩';
+/** 你连同还在世的兄弟姐妹一共几个人，说成一个词：两个人说「兄妹俩」，都是男的说「兄弟三个」，都是女的说「姐妹三个」，
+ *  别的说「兄弟姐妹四个」（原来写「兄弟姐妹2人平分」） */
+export function sibsWord() {
+  const xs = sibsAlive(), n = xs.length + 1;
+  if (n === 2) return pairOf(xs[0]);
+  const cn = ['', '', '两', '三', '四', '五', '六', '七', '八', '九', '十'][n] || String(n);
+  const sx = new Set([S.sex, ...xs.map(x => x.sex)]);
+  return sx.size === 1 ? `${S.sex === 'M' ? '兄弟' : '姐妹'}${cn}个` : `兄弟姐妹${cn}个`;
+}
 /** 最大的孙辈几岁了（还没有孙辈是 -1） */
 export const gkAge = () => S.flags.gkAt != null ? S.age - S.flags.gkAt : -1;
 // 兄弟姐妹的去世：和你同一代人，用你出生地、城乡、对应性别的生命表（就是你自己的那张表，只是不乘健康、MORT_K 这些修正），按他们当年的年龄每月判定
@@ -92,7 +103,7 @@ function sibMonth(s: Sibling) {
   // 分量：配偶、父母、孩子 > 兄弟姐妹 > 别的。兄弟姐妹年轻时走是大事，爸妈还在的，是爸妈白发人送黑发人；
   // 八十五岁以后走的写得轻一些，不算大事：那个年纪，同辈的人一个个走，是常事
   const f = S.fam, pw = f.mom.alive && f.dad.alive ? '爸妈' : f.mom.alive ? '妈妈' : f.dad.alive ? '爸爸' : '', last = !sibsAlive().length && f.sibs.length > 0;
-  const pair = S.sex === s.sex ? (S.sex === 'M' ? '兄弟俩' : '姐妹俩') : ['姐姐', '弟弟'].includes(s.rel) ? '姐弟俩' : '兄妹俩';
+  const pair = pairOf(s);
   const alone = last ? `${f.sibs.length > 1 ? '兄弟姐妹里' : pair}，就剩你一个了。` : '';
   // 两个哥哥（姐姐）先后走的，第二个写「另一个」
   const rel = f.sibs.some(x => x !== s && x.rel === s.rel && !x.alive) ? `另一个${s.rel}` : s.rel;
@@ -395,10 +406,11 @@ export function conceive() {
   S.flags.preg = { due: S.age * MONTHS + S.month + PREG_MONTHS, pa: p.name, sur: p.sur };
   // 第二胎起写「又」，说是老几
   const n = S.fam.kids.length, who = S.sex === 'F' ? '你' : p.name;
-  // 第一胎按种子换几种说法（原来就是一句「怀孕了」）；第二胎起让大的那个也出场
+  // 第一胎按种子换几种说法（原来就是一句「怀孕了」）；第二胎起让大的那个也出场。收烟灰缸的是抽烟的人（原来六局里四局都收了烟灰缸）
   const pw = parW(), o = S.fam.kids.filter(x => x.alive && !x.ex && x.age >= 3).pop(), belly = S.sex === 'F' ? '你' : p.name;
   return { t: n === 0 ? `${who}怀孕了。` + seedSay('preg0', ['', '验孕棒上的两道杠，你们对着看了好几遍。', 'B超单上那一小团影子，你们拍了照，没事就翻出来看。', [S.sex === 'F', '头三个月吐得厉害，闻到油烟就想跑。'],
-      [S.sex === 'M', '你把家里的烟灰缸收了起来，又把楼道里堆的杂物清了一遍。'], [!!pw, `打电话告诉${pw}，电话那头高兴得说话都结巴了。`]])
+      [S.sex === 'M' && !!S.flags.smoke, '你把家里的烟灰缸收了起来，又把楼道里堆的杂物清了一遍。'], [!!pw, `打电话告诉${pw}，电话那头高兴得说话都结巴了。`],
+      [S.sex === 'M', `${p.name}说想吃酸的。你半夜跑了三条街，买回来一袋青杏，${p.sex === 'F' ? '她' : '他'}只吃了一个。`]])
     : `${who}又怀孕了，这一胎是老${['', '大', '二', '三', '四', '五', '六'][n + 1] || n + 1}。` + (o ? seedSay('preg' + n, ['', `${o.name}趴在${belly}的肚子上听了半天，说里面有人在敲门。`]) : ''), k: 'good' as const };
 }
 // 孩子出生那一句：几斤几两、在哪家医院、那天的样子（seedSay，按种子挑；原来只有「某出生了，是个男孩」）

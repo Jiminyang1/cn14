@@ -11,7 +11,7 @@ import { makeName } from '../names';
 import { eff } from '../stats';
 import { wan } from '../format';
 import { placeInc } from '../place';
-import { kidsAlive, sibsAlive } from '../family';
+import { gkAge, kidsAlive, sibsAlive, sibsWord } from '../family';
 import { moneyAround, nthOf, out, seedFresh, seedPick, seedSay, vary } from '../journal';
 import { nowM } from '../calendar';
 import { WHY_N, makePartner, type Love } from '../romance';
@@ -239,7 +239,10 @@ function palWedText(): string | null {
     return seedSay('palWedHome', [`${n}${from}当你的${role}，${hooked ? '说小时候拉过钩的，不能不算数。' : ''}敬酒的时候喝得比你还多。`,
       `${n}${away ? from + '，' : '头天晚上就来了，'}帮着贴喜字、扎气球，忙到半夜。第二天当你的${role}，堵门的时候比谁都卖力。${hooked ? '小时候拉过的钩，' + t + '记着呢。' : ''}`,
       `${n}当你的${role}。${hooked ? '小时候拉过钩的，' + t + '一直记着。' : ''}敬酒的时候${t}替你挡了一半，散场的时候，${t}先倒下了。`,
-      `${n}${from}当你的${role}。拍合影的时候，${t}非要站在你旁边，说这张照片要洗出来，挂在家里。`]);
+      `${n}${from}当你的${role}。拍合影的时候，${t}非要站在你旁边，说这张照片要洗出来，挂在家里。`,
+      `${n}${from}当你的${role}。司仪让${role}说两句，${t}拿着话筒说起你们小时候的事，说着说着自己先红了眼眶。${hooked ? '最后一句是：「小时候拉的钩，我来兑现了。」' : ''}`,
+      [S.sex === 'M' && p.sex === S.sex, `${n}${from}当你的${role}。接亲的时候${t}被堵在门外，唱了三首歌、塞了一把红包才进得去。${hooked ? '小时候拉过的钩，' + t + '记着呢。' : ''}`],
+      [S.sex === 'F' && p.sex === S.sex, `${n}${from}当你的${role}。接亲那天，${t}带着几个姐妹把门堵得死死的，红包塞了三回才放人进来。${hooked ? '小时候拉过的钩，' + t + '记着呢。' : ''}`]]);
   }
   eff({ h: -1 }); return seedSay('palWedFar', [`婚礼前给${n}发了请帖。${t}说实在走不开，转了一个大红包，附了一句「一定幸福」。`, `${n}没来，托老同学带来一个红包，信封上写着「百年好合」，字还是小时候那样歪歪扭扭的。`])
     + (hooked ? '小时候拉过钩的事，你没提。' : '');
@@ -340,6 +343,8 @@ function riteAgain(w: string, ta: string, rur: boolean, ow: string, div: boolean
     `灵棚搭在了上一回的位置。帮忙的还是那几个邻居，人都老了一截。`]);
   return seedSay('funC2', ['还是那家殡仪馆，告别厅换了一间小一点的。', `告别仪式比上一回短。来的人少了，${ta}那一辈的老同事，很多已经不在了。`, [!div, `主持的人念悼词，念到「${ta}和${ow}相濡以沫几十年」，你低下了头。`]]);
 }
+/** 爸妈的骨灰放进了公墓的格位（不是一块地）：记一笔，晚年去看身后事的那一回写格位，不写「在爸妈的坟边看好了一块地」（content/late.ts 的 graveBack） */
+const niche = (t: string) => { if (t.includes('格位')) S.done.parNiche ??= S.age; return t; };
 // 丧事砍短（原来一场八九句，「好几次拿起手机，想给妈妈打个电话」七成的人生都有）：你在哪、规矩一句，再加一两样这一场才有的
 // （来的人、Ta 留下的一样东西、那几天的天气），葬在哪、之后的日子。这一场才有的那几样一生只写一回（seedFresh），第二场挑剩下的
 function parFuneral(e: { who: 'dad' | 'mom' | 'pt'; c: number; apart?: number; wm?: number }) {
@@ -369,19 +374,19 @@ function parFuneral(e: { who: 'dad' | 'mom' | 'pt'; c: number; apart?: number; w
     S.done.palFuneral = S.age;
   } else if (P && S.done.palFuneral == null && S.age >= 18) {
     const t = taP(P.sex);
-    who = !P.alive ? '' : P.fate === 'fall' && P.fell != null && P.made == null ? `${P.name}没来。出殡那天，门口多了一个花圈，落款是${t}的名字。`
+    who = !P.alive ? '' : P.fate === 'fall' && P.fell != null && P.made == null ? seedSay('funFall', [`${P.name}没来。出殡那天，门口多了一个花圈，落款是${t}的名字。`, `${P.name}没来。后来听人说，出殡那天${t}在村口站了一会儿，没进门就走了。`, `${P.name}托人捎来一个白包，什么话也没带。你捏着那个信封，在灵前站了很久。`])
       : P.fate === 'rich' && P.close >= 40 ? `${P.name}在${P.city}赶不回来，花圈先到了，挽联上的字是${t}自己写的。`
       : P.fate === 'abroad' && P.close >= 30 ? `${P.name}隔着时差发来一大段话。你一直没顾上看，半夜${watch}的时候才点开。` : '';
     if (who) S.done.palFuneral = S.age;
   }
   if (who) out.push(who);
   // 兄弟姐妹：第二场接着第一场写（原来两场都是「你和哥哥轮流守灵，谁也没怎么说话」）
-  if (S.age >= 14 && prev && sibs.length) { if (!who) out.push(sibs.length === 1 ? `又是你和${sibs[0].rel}${watch}，一夜没怎么说话。` : `兄弟姐妹${sibs.length + 1}个又凑齐了，${S.age >= 50 ? '头发都白了' : '各自拖家带口'}。`); }
+  if (S.age >= 14 && prev && sibs.length) { if (!who) out.push(sibs.length === 1 ? `又是你和${sibs[0].rel}${watch}，一夜没怎么说话。` : `${sibsWord()}又凑齐了，${S.age >= 50 ? '头发都白了' : '各自拖家带口'}。`); }
   // 这一场才有的：一样，一生里每样只写一回。发小已经来过的、第二场有兄弟姐妹的，就不再加
   else if (S.age >= 14 && !who) {
     const cm = calMonth(), kid = kidsAlive().find(k => !k.ex && k.age >= 4 && k.age <= 12), han = R === 'han' || R === 'mongol';
     const d = seedFresh('funD', [
-      [first && sibs.length === 1, `你和${sibs[0]?.rel}轮流${watch}，谁也没怎么说话。`], [first && sibs.length > 1, `兄弟姐妹${sibs.length + 1}个轮流${watch}，好多年没有凑得这么齐了。`],
+      [first && sibs.length === 1, `你和${sibs[0]?.rel}轮流${watch}，谁也没怎么说话。`], [first && sibs.length > 1, `${sibsWord()}轮流${watch}，好多年没有凑得这么齐了。`],
       [!!kid, `${kid?.name}第一次见这种场面，一直紧紧拉着你的衣角。`],
       [isDad, `灵前摆着${w}用了几十年的那个搪瓷茶缸，里面还剩半缸茶叶。`], [isDad, `收拾遗物的时候，你在${ta}的枕头底下找到一包没拆的烟，是你过年给${ta}买的。`],
       [!isDad, `${ta}织了一半的毛衣还搭在椅背上，针插在线团里。`], [!isDad && rur, `灶房里那几坛咸菜是${ta}入冬前腌的，还没开坛。`],
@@ -398,7 +403,7 @@ function parFuneral(e: { who: 'dad' | 'mom' | 'pt'; c: number; apart?: number; w
   else if (R === 'mongol') out.push(rur ? `${w}葬在了家里的老坟地${beside ? `，挨着${ow}` : ''}。` : beside ? `骨灰和${ow}的葬在了一起。` : '骨灰送回了老家的坟地。');
   else if (R === 'han') out.push(rur ? (first ? `火化以后照老家的规矩入了棺，${w}葬在了${hill()}${beside ? `，挨着${ow}` : ''}。` : `出殡那天，${w}葬在了${hill()}${beside ? `，挨着${ow}` : ''}。`)
     : beside ? seedSay('funGrave2', [`骨灰和${ow}的放在了一起。`, `${w}和${ow}葬在了一起。碑是早些年立好的，这一回只是把${ta}名字上的红字描成了黑的。`])
-    : seedFresh('funGrave', ['骨灰安放在了城郊的公墓。', `墓地在城郊的一面山坡上，${ta}生前去看过一回，说那儿向阳。`, '骨灰盒放进了公墓的格位，一格一格的，像一面墙的抽屉。']));
+    : niche(seedFresh('funGrave', ['骨灰安放在了城郊的公墓。', `墓地在城郊的一面山坡上，${ta}生前去看过一回，说那儿向阳。`, '骨灰盒放进了公墓的格位，一格一格的，像一面墙的抽屉。'])));
   // 之后的日子：老伴还在的，写老伴；离了婚的、老伴也走了的，写你（一生里每句只写一回）
   if (other.alive && !div) out.push(R === 'muslim' ? (yard() === '坟园' ? `第七天，家里炸了油香，请${imam()}来念了经。四十天的时候，${ow}又请了一回。` : `第七天、第四十天，${ow}都${S.eth === '哈萨克族' ? '宰了羊' : '做了乃孜尔'}，请亲戚邻居来家里念经。`)
     : tibetan() ? `七七四十九天里，家里每七天请喇嘛来念一次经，${ow}每天早上给佛龛前的灯添一勺酥油。`
@@ -429,10 +434,14 @@ function ptFuneral() {
     S.age >= 50 ? '七七四十九天里，你每天早上给佛龛前的灯添一勺酥油。' : '你在佛龛前坐了很久，不知道以后的日子该怎么过。');
   else if (R === 'mongol') out.push(photo + '又请了喇嘛来念了三天经。', S.age >= 50 ? `你在${S.home.kind === 'rural' ? '家里的老坟地' : '墓地'}给自己也留了一块地方，就在${t}旁边。` : '你在墓前站了很久，不知道以后的日子该怎么过。');
   else {
-    // 第二回丧偶：你的名字早些年已经刻在了前一位的碑上
+    // 第二回丧偶：你的名字早些年已经刻在了前一位的碑上。
+    // 身后事早就定了别处的（content/late.ts 的 grave：回去葬在爸妈旁边、树葬）：碑上只刻 Ta 一个人，不在旁边留位置
+    // （原来同一年先选了葬在爸妈旁边，老伴的葬礼上又写「在 Ta 旁边给自己留了一个位置」）
+    const g = S.late?.grave?.k, elsewhere = g === 'par' || g === 'green';
     out.push(photo, S.age < 50 ? '你在墓前站了很久，不知道以后的日子该怎么过。' : S.done.redName != null ? '这一回你没有再买双人墓。你的名字，早些年已经刻在了另一块碑上。'
+      : elsewhere ? (g === 'par' ? `碑上只刻了${t}一个人的名字。你早就说好了，自己以后要回去，葬在爸妈旁边。站在墓前，你跟${t}说了一声对不起。` : `碑上只刻了${t}一个人的名字。你早就说好了，自己以后不立碑。你跟${t}说：「到时候，我去看你。」`)
       : seedSay('redName', ['你买了一块双人的墓地。立碑的时候，你的名字也先刻了上去，描的是红字。', `墓碑上刻了两个名字，${t}的是黑字，你的是红字。`, `你在${t}旁边给自己留了一个位置，碑上先刻了你的名字，描的是红字。`]));
-    if (S.age >= 50) S.done.redName ??= S.age;
+    if (S.age >= 50 && !elsewhere) S.done.redName ??= S.age;
   }
   // 之后的日子看住在哪儿：住养老院的、和孩子住在一起的，没有「家里的东西一样也没动」「孩子陪你住了一个月」。
   // 不写碗筷：「老伴走后的春节，多摆了一副碗筷」是日常里的（原来这里也写「习惯摆两副碗筷」，隔一年又读到一遍）
@@ -451,7 +460,7 @@ function ptFuneral() {
 // 生肖按公历年份算（出生那年 + 12、24……，不管春节落在几月）。每一轮记下是谁给的（S.flags.bmn，存的是称呼），后面几轮接着提：
 // 十二岁是妈妈或者带你的老人，二十四岁妈妈寄快递，三十六岁换成另一半，四十八岁孩子还回来，六十岁第一次没人买了……
 declare module '../types' {
-  interface Flags { bmn?: string[]; bmnY?: number; bmnKid?: string; bmnKidY?: number } // 每个本命年是谁给的（第 r 轮在 r − 1）；上一次是公历哪年；给哪个孩子买过、哪年
+  interface Flags { bmn?: string[]; bmnY?: number; bmnKid?: string; bmnKidY?: number; bmnGift?: string } // 每个本命年是谁给的（第 r 轮在 r − 1）；上一次是公历哪年；给哪个孩子买过、哪年；十二岁那年给的是什么（rope / belt / other，藏起来了的带 -hid）
 }
 /** 今年是你的第几个本命年（12 岁那年是 1），不是本命年是 0 */
 const bmnRound = () => { const d = calYear() - S.birthYear; return d > 0 && d % 12 === 0 ? d / 12 : 0; };
@@ -524,8 +533,11 @@ function bmnLine(r: number): { t: string; who: string } {
     return self(seedSay('bmn5s', ['花甲之年。你自己去超市买了一双红袜子，在那排红色的货架前站了很久。', `花甲之年。你一个人去${S.loc.city}的老字号吃了一碗面，跟老板说今天六十了。老板给你多加了一个蛋。`]) + momGone);
   }
   if (r === 6) {
-    if (S.flags.grandkids && kid) return { t: pick(['第六个本命年。孙辈画了一张画送你，画上的你系着一条大大的红腰带，比人还宽。', '第六个本命年。小孙子听说「本命年要穿红的」，把自己的红领巾解下来，系在了你的手腕上。',
-      '第六个本命年。孙辈用压岁钱给你买了一双红袜子，非要看着你穿上。你穿上了，在屋里走了两圈给他们看。', `第六个本命年。一家人在${S.loc.city}的饭店里给你过了七十二岁，孙辈抢着往你碗里夹菜，碗里堆成了小山。`]), who: '孙辈' };
+    // 孙辈多大了（最大的那个，family.ts 的 gkAge）：解下红领巾要上了小学、画画要四五岁，才一岁的只能被抱着来吃饭（原来外孙女才一岁，「小孙子」就解下了红领巾）
+    const ga = gkAge(), gs = (['第六个本命年。孙辈画了一张画送你，画上的你系着一条大大的红腰带，比人还宽。', '第六个本命年。上小学的孙辈听说「本命年要穿红的」，把自己的红领巾解下来，系在了你的手腕上。',
+      '第六个本命年。孙辈用压岁钱给你买了一双红袜子，非要看着你穿上。你穿上了，在屋里走了两圈给他们看。', `第六个本命年。一家人在${S.loc.city}的饭店里给你过了七十二岁，孙辈抢着往你碗里夹菜，碗里堆成了小山。`,
+      `第六个本命年。一家人在${S.loc.city}的饭店里给你过了七十二岁。最小的孙辈坐在你腿上，攥着你那条红腰带的穗子不撒手。`] as string[]).filter((_, i) => [ga >= 4, ga >= 7 && ga <= 13, ga >= 6, ga >= 3, ga <= 5][i]);
+    if (S.flags.grandkids && kid) return { t: pick(gs), who: '孙辈' };
     // 和子女住在一起的，没有「寄来」「回来过年」
     if (kid && S.flags.oldLive === 'kid') return { t: seedSay('bmn6k', [`第六个本命年。大年三十一早，${kid.name}把一条红腰带放在你枕头边，说是在网上挑了好久。你嘴上说「浪费钱」，当天就系上了。`, `第六个本命年。${kid.name}给你买了一件红毛衣，你说太艳了，穿出去让人笑话。过了几天，你穿着它去楼下晒了一下午太阳。`]), who: kid.name };
     if (kid) return { t: pick([`第六个本命年。${kid.name}寄来了红袜子，附了一句：「今年少出门，少操心。」`, `第六个本命年。${kid.name}回来过年，从包里掏出一条红腰带，说是在网上挑了好久。你嘴上说「浪费钱」，当天就系上了。`]), who: kid.name };
@@ -707,7 +719,9 @@ export const ECHO_EVENTS: any[] = [
     eff({ h: p.close >= PAL_KEPT ? -8 : -3, so: -2 });
     const big = S.age < 85 ? { x: 1 } : {}; // 一辈子的好朋友走了是大事；八十五岁以后，和兄弟姐妹一样写得轻一些（family.ts 的 sibMonth）
     if (p.fate === 'fall' && p.fell != null && p.made == null) return { t: seedSay('palGoneFall', [`听说${n}走了。你犹豫了很久，还是没去送。后来听人说，${t}最后那段日子提起过你，说当年那件事……后面的话，没人听清。`,
-      `${n}走了。出殡那天你去了，站在最后面，没让${t}家里人看见。往回走的时候你想，那么多年，谁先打一个电话就好了。`]), k: 'loss', ...big };
+      `${n}走了。出殡那天你去了，站在最后面，没让${t}家里人看见。往回走的时候你想，那么多年，谁先打一个电话就好了。`,
+      `${n}走了，是在老同学群里看到的。你打了一行字，又一个字一个字地删掉。那件事，到最后你们谁也没再提。`,
+      `听说${n}走了。${t}的孩子给你打了个电话，说${t}走之前交代过，一定要告诉你一声。你拿着电话，半天没说出话来。`]), k: 'loss', ...big };
     if ((p.fate === 'abroad' || p.fate === 'far') && p.close < PAL_KEPT) return { t: `${n}走了，是${t}的孩子在${t}的账号上发的消息。最后一张照片里，${t}坐在${p.city}的一个院子里晒太阳。你在下面打了一行字，又删掉了。`, k: 'loss' };
     const made = p.made != null ? '好在那年你们和好了。' : '';
     if (p.fate === 'rich' && p.close >= PAL_KEPT) return { t: `${n}走了。追悼会上来了很多你不认识的人，花圈从门口排到了马路上。你站在最后面，想起${t}${p.at}岁时的样子。${palVowTail(p)}`, k: 'loss', ...big };
@@ -830,7 +844,12 @@ export const ECHO_EVENTS: any[] = [
     if (k === 'stand') { eff({ h: 4, so: 3 }); return { t: `在${S.loc.city}办事，窗口里的人一直盯着你看：「你是不是${S.name}？当年在厕所门口……」${b.name}坚持请你吃了一顿饭，说那天${ta(b)}记了一辈子。`, k: 'good' }; }
     if (k === 'tell') { eff({ h: 1, so: 1 }); return `${b.name}在同学群里加了你，说一直记得那天老师来得那么快。你都快忘了这件事。`; }
     // 地铁只在大城市、省会写（永州没有地铁）
-    eff({ h: -3 }); return `${S.loc.kind === 'big' || S.loc.kind === 'capital' ? `在${S.loc.city}的地铁上` : `在${S.loc.city}的商场里`}，你好像看见了当年那个被堵在厕所门口的同学。${ta(b)}穿着西装在打电话。你没有上前。`;
+    // 几种说法按种子挑（原来四局都是「穿着西装在打电话」）
+    eff({ h: -3 }); const at = S.loc.kind === 'big' || S.loc.kind === 'capital' ? `在${S.loc.city}的地铁上` : `在${S.loc.city}的商场里`;
+    return seedSay('bulliedIgnore', [`${at}，你好像看见了当年那个被堵在厕所门口的同学。${ta(b)}穿着西装在打电话。你没有上前。`,
+      `同学群里有人发了一张聚会的照片。当年那个被堵在厕所门口的${b.name}站在最中间，笑得很开心。你盯着看了很久，没有点赞。`,
+      `${at}，有人叫了一声「${b.name}」。你回过头，那个人已经走远了。你想起那年课间，自己低着头从厕所门口走开的样子。`,
+      [kidsAlive().some(k => !k.ex && k.age >= 7 && k.age <= 15), `孩子放学回来，说班上有个同学总被欺负。你张了张嘴，想说「别像我那样」，最后只说了一句：「去告诉老师。」`]]);
   } },
 
   // ---- 童年的小选择 ----
@@ -976,6 +995,8 @@ export const ECHO_EVENTS: any[] = [
     // 孩子和你差 24 岁、同一个属相：同一年本命年，一起写
     const r = k && S.done.bmnKid == null ? bmnBoth(k) : bmnLine(n);
     S.flags.bmnY = calYear(); (S.flags.bmn ||= [])[n - 1] = r.who;
+    // 十二岁那年妈妈给的是什么、你是不是偷偷藏了起来：轮到你给孩子买的时候接着写（bmnKid）
+    if (n === 1) S.flags.bmnGift = (r.t.includes('红绳') ? 'rope' : r.t.includes('红腰带') ? 'belt' : 'other') + (/藏|塞进/.test(r.t) ? '-hid' : '');
     eff({ h: 1 });
     return r.t;
   } },
@@ -983,9 +1004,16 @@ export const ECHO_EVENTS: any[] = [
   { id: 'bmnKid', a: [20, 80], once: 1, mo: [1, 2], pm: () => 0.8, c: () => !!kidBmn() && bmnRound() === 0, run: () => {
     const k = kidBmn(), t = taP(k.sex);
     S.flags.bmnKid = k.name; S.flags.bmnKidY = calYear(); eff({ h: 1 });
-    const gm = S.sex === 'F' ? '外婆' : '奶奶';
-    if (S.flags.bmn?.[0] === '妈妈') return seedSay('bmnKid', [`${k.name}十二岁，第一个本命年。你去买了一条红腰带，非要${t}系上。${t}嫌土，第二天就塞进了书包最底下。你没拆穿：你十二岁那年，也是这么干的。`,
-      `${k.name}十二岁，第一个本命年。你学着当年妈妈的样子，给${t}系上了一根红绳。${t}说：「你怎么跟${gm}一样。」`,
+    const gm = S.sex === 'F' ? '外婆' : '奶奶', G = S.flags.bmnGift || '';
+    // 「你怎么跟奶奶一样」要孩子见过奶奶（你妈妈在孩子三岁以后还在）、当年妈妈给的也是红绳；「也是这么干的」要你当年真藏起来了
+    // （原来不看这些：十二岁那年妈妈给的是红秋衣秋裤、奶奶在孙女出生前就走了，照样写「学着当年妈妈的样子系红绳」）
+    const met = S.fam.mom.alive || (S.fam.mom.diedAt ?? -1) >= S.age - k.age + 3;
+    if (S.flags.bmn?.[0] === '妈妈') return seedSay('bmnKid', [[G.endsWith('-hid'), `${k.name}十二岁，第一个本命年。你去买了一条红腰带，非要${t}系上。${t}嫌土，第二天就塞进了书包最底下。你没拆穿：你十二岁那年，也是这么干的。`],
+      [G.startsWith('rope') && met, `${k.name}十二岁，第一个本命年。你学着当年妈妈的样子，给${t}系上了一根红绳。${t}说：「你怎么跟${gm}一样。」`],
+      [G.startsWith('rope') && !met, `${k.name}十二岁，第一个本命年。你学着当年妈妈的样子，给${t}系上了一根红绳，打了个死结。${t}问这是谁教你的，你说是${gm}。`],
+      [!G.endsWith('-hid'), `${k.name}十二岁，第一个本命年。你去买了一条红腰带，非要${t}系上。${t}嫌土，你说：「你${gm}当年也是这么逼我的。」`],
+      `${k.name}十二岁，第一个本命年。你翻出自己十二岁那年过年的照片给${t}看，说那是你的第一个本命年。照片上的你绷着脸。${t}笑得直不起腰，那天倒是乖乖系上了红腰带。`,
+      [G.startsWith('belt'), `${k.name}十二岁，第一个本命年。你挑了一条红腰带，和当年妈妈给你买的那条差不多。${t}嫌土，你没逼${t}，只是悄悄塞进了${t}的书包。`],
       [S.fam.mom.alive, `${k.name}十二岁，第一个本命年。你给妈妈打电话，问十二岁那年她给你的那些红东西是在哪儿买的。妈妈说：「你还记得啊。」第二天，${gm}的快递就到了。`]]);
     return pick([`${k.name}十二岁，第一个本命年。你去买了一条红腰带，非要${t}系上。${t}嫌土，第二天就塞进了书包最底下。`,
       `${k.name}十二岁，第一个本命年。你给${t}买了一根红绳。${t}戴着去上学，被同学笑了一天，回来就摘了，可也没扔。`]);
@@ -1084,9 +1112,9 @@ export const ECHO_DEC = {
       return {
         title: '借钱', body: `${p.name}说手头周转不开，想借${wan(amt)}，「最多两年就还」。你们${S.age - p.at}年的交情，这些年${ta(p)}过得一直不太顺。`,
         choices: [
-          // 几率是钱还不还得回来
-          { k: 'all', label: `借${wan(amt)}`, w: 1.5, tilt: { a: 0.5 }, p: PAL_REPAY },
-          { k: 'half', label: `借一半，${wan(amt / 2)}`, w: 1.5, tilt: { c: 0.3 }, p: PAL_REPAY },
+          // 不画几率：还不还得回来不是「借」这件事成不成，画在「借」上看不出是什么（规则照旧，PAL_REPAY）
+          { k: 'all', label: `借${wan(amt)}`, w: 1.5, tilt: { a: 0.5 } },
+          { k: 'half', label: `借一半，${wan(amt / 2)}`, w: 1.5, tilt: { c: 0.3 } },
           { k: 'no', label: '说自己手头也紧', sub: '这份交情就淡了', w: 1, tilt: { a: -0.5 } },
         ], ctx: { amt },
       };

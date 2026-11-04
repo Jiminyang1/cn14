@@ -596,7 +596,7 @@ export const KID_DEC = {
       choices: [
         { k: 'teacher', label: '交给老师', sub: '人际↑ 可能被全校表扬', w: 3, tilt: { c: 0.4, a: 0.3 } },
         { k: 'keep', label: '偷偷留下来', sub: '多了两百块零花钱 心里发慌（幸福↓）', w: 1, tilt: { c: -0.5, a: -0.3 }, noWhy: true },
-        { k: 'back', label: '站在原地等失主回来', sub: '等不来，回家晚了要挨骂', w: 1, tilt: { e: -0.3, a: 0.2 }, p: WALLET_BACK }, // 几率：失主回来了
+        { k: 'back', label: '站在原地等失主回来', sub: '等不来，回家晚了要挨骂', w: 1, tilt: { e: -0.3, a: 0.2 } }, // 失主回不回来（WALLET_BACK）不画成几率：画在「等」上看不出是什么
       ],
     }),
     apply: lead('kidWallet', () => '放学路上，你在路边捡到一个钱包，里面有两百块钱。', k => {
@@ -670,10 +670,10 @@ export const KID_DEC = {
     build: () => ({
       title: '喜欢的人', body: `你发现自己总是忍不住看班里的${meetCrush().name}。`,
       choices: [
-        // 几率：对方回了「我也是」（没回的，纸条落在班主任手里）；朋友替你保守了秘密（没保住的，第二天全班都知道）
+        // 几率：对方回了「我也是」（没回的，纸条落在班主任手里）。朋友替不替你保守秘密（CRUSH_FRIEND）不画：画在「告诉」上看不出是什么
         { k: 'note', label: '递一张纸条', w: 1, tilt: { r: 0.5, e: 0.3 }, p: CRUSH_NOTE },
         { k: 'secret', label: '藏在心里', sub: '谁也不知道', w: 3, tilt: { e: -0.3, n: 0.3 } },
-        { k: 'friend', label: '告诉最好的朋友', w: 1, tilt: { e: 0.4 }, p: CRUSH_FRIEND },
+        { k: 'friend', label: '告诉最好的朋友', w: 1, tilt: { e: 0.4 } },
       ],
     }),
     apply: k => {
@@ -690,12 +690,18 @@ export const KID_DEC = {
 // 每道题至少一条，落在 12–55 岁（60 岁以后的晚年回响在别处）。窄的窗口（孩子三岁、初一那年）权重高或者按月判定，宽的窗口权重低一些
 const pw0 = () => homeWord();
 const TOY_THAT: Record<string, string> = { 一套乐高: '那套乐高', 一个游戏机: '那个游戏机', 一双新球鞋: '那双球鞋', 一大堆漫画书: '那套漫画书' };
+/** 压岁钱当年买的是什么（kidMoney 选了 buy 的），说成「那套乐高」「那双球鞋」；没记下的是 null。晚年孙辈问起来也用它（content/late.ts） */
+export const toyThat = () => TOY_THAT[S.flags.kidX?.toy || ''] || null;
 const working = () => isWorking() && S.indep;
+/** 自己干、没有单位的：种地、开店、跑车、打零工、上工地 */
+const SOLO = new Set(['farmer', 'shop', 'boss', 'rider', 'driver', 'migrant', 'build']);
 export const KID_ECHOES: any[] = [
   { id: 'echoOut', a: [22, 45], once: 1, w: 2.5, c: () => !!kp('kidOut') && working(), run: () => {
     const k = kp('kidOut'), where = kx().out || '广场上';
-    if (k === 'run') { eff({ so: 2 }); return `公司团建，一屋子不认识的人，你第一个站起来拉人玩游戏。${pw0() ? `${pw0()}说你从小就这样：${atAge('kidOut')}岁那年在${where}，一挣开手就跑没影了。` : ''}`; }
-    if (k === 'hide') { eff({ so: 1 }); return `新单位第一次聚餐，你坐在角落里听了一晚上。快散的时候，有个同事端着杯子过来跟你碰了一下。小时候在${where}，你也是这样等到有人来拉你。`; }
+    // 没有单位的（种地、开店、跑车的）没有团建、没有「新单位」「同事」：换成村里的酒席、同行的饭局
+    const solo = SOLO.has(S.job), feast = S.job === 'farmer' ? '村里有人办酒席' : S.job === 'migrant' || S.job === 'build' ? '换了个新的活，头一回和工友们一起喝酒' : '跟着人去了一回同行的饭局';
+    if (k === 'run') { eff({ so: 2 }); return `${solo ? `${feast}，一桌子不认识的人，你第一个站起来敬酒` : '公司团建，一屋子不认识的人，你第一个站起来拉人玩游戏'}。${pw0() ? `${pw0()}说你从小就这样：${atAge('kidOut')}岁那年在${where}，一挣开手就跑没影了。` : ''}`; }
+    if (k === 'hide') { eff({ so: 1 }); return `${solo ? `${feast}，你坐在角落里听了一晚上。快散的时候，有个人端着杯子过来跟你碰了一下` : '新单位第一次聚餐，你坐在角落里听了一晚上。快散的时候，有个同事端着杯子过来跟你碰了一下'}。小时候在${where}，你也是这样等到有人来拉你。`; }
     eff({ h: -1 }); return `你还是怕狗。${pt() ? pt().name + '家' : '朋友家'}的狗一开门就扑上来，你僵在门口不敢动，一屋子人都笑了。你说这是${atAge('kidOut')}岁那年落下的毛病。`;
   } },
   // 自己的孩子上幼儿园（窗口窄，权重高）；没有孩子的，上大学那年、上第一份班那年
@@ -738,7 +744,7 @@ export const KID_ECHOES: any[] = [
     (kp('kidMoney') !== 'give' || !pw0() || S.age <= 26), run: () => {
     const k = kp('kidMoney');
     if (k === 'save') return '你办了人生第一张定期存单。柜员问你存多久，你说先存三年。你从小就这样，钱存着才踏实。小时候那个小猪存钱罐，一直没舍得砸。';
-    if (k === 'buy') return `在二手平台上刷到当年用压岁钱买的${TOY_THAT[kx().toy] || '那套乐高'}，同一款，标价比当年还贵。你看了很久，没有买。`;
+    if (k === 'buy') return `在二手平台上刷到当年用压岁钱买的${toyThat() || '那套乐高'}，同一款，标价比当年还贵。你看了很久，没有买。`;
     // 交给的是爸爸或妈妈：还在世的那一位还给你；交给的是带你的老人：老人包好了托爸妈转交
     const g = kx().gave, w = g && isPar(g) ? (g === '爸妈' ? pw0() : (g === '妈妈' ? S.fam.mom : S.fam.dad).alive ? g : null) : pw0(), x = S.q >= 4 ? 8000 : S.q >= 2 ? 3000 : 1200;
     if (w && g && !isPar(g)) { eff({ money: x, h: 3 }); return { t: `${w}转交给你一个手绢包，是${g}让带来的：「你小时候交给${g}的压岁钱，${ta(g)}一分没动。」里面是${wan(x)}，一沓一沓用皮筋扎着。`, k: 'good' }; }
@@ -749,7 +755,8 @@ export const KID_ECHOES: any[] = [
   { id: 'echoCopy', a: [21, 42], once: 1, w: 2.5, c: () => !!kp('kidCopy') && working(), run: () => {
     const k = kp('kidCopy'), j = S.job, blue = !!JOBS[j]?.blue, self = ['farmer', 'shop', 'boss', 'rider', 'driver'].includes(j);
     if (k === 'copy') return j === 'farmer' ? '村里要报种植面积，你照着邻居家那张表抄了一份，改了改数字就交了。你想起小时候抄的那些作业，一道题也没记住。'
-      : j === 'shop' || j === 'boss' ? '店里的账，你照着去年的本子抄了一遍，改了改数字就交给了会计。你想起小时候抄的那些作业，一道题也没记住。'
+      : j === 'boss' ? '店里的账，你照着去年的本子抄了一遍，改了改数字就交给了会计。你想起小时候抄的那些作业，一道题也没记住。'
+      : j === 'shop' ? '报税的时候，你照着去年那张表抄了一遍，改了改数字就交了上去。你想起小时候抄的那些作业，一道题也没记住。' // 个体户没有会计
       : j === 'rider' || j === 'driver' ? '平台的安全考试，群里有人发了答案，你照着点完就过了。你想起小时候抄的那些作业，一道题也没记住。'
       : blue ? '班组长让你照着上个月的记录把表填了：「抄一份就行。」你抄完交了上去，没人细看。你想起小时候抄的那些作业，一道题也没记住。'
       : `同事把一份去年的${j === 'teacher' ? '教案' : j === 'civil' ? '材料' : '报告'}发过来：「照着改改就行。」你改了改日期就交了上去，领导说写得不错。你想起小时候抄的那些作业，一道题也没记住。`;

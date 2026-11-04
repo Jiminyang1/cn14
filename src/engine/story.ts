@@ -240,7 +240,9 @@ export const MOMENTS: MomentDef[] = [
   { k: 'house', w: 2, p: 0.36, at: evAt('dec_house', e => /在\S+?买了/.test(e.t)), t: (L, he, a) => `${a}岁那年，${he}在${entry(L, 'dec_house', e => /在\S+?买了/.test(e.t)).t.match(/在(\S+?)买了/)[1]}买了房。` },
   { k: 'kidHouse', w: 2, p: 0.095, at: L => kidHouse(L)?.a, t: (L, he, a) => `${a}岁那年，${kidHouse(L).t.split('结婚了')[0]}结婚，婚房的首付${he}全出了。` },
   { k: 'sibLoan', w: 2, p: 0.001, at: L => L.flags.sibLoan && L.flags.sibLoan.back == null ? L.flags.sibLoan.at : null, t: (L, he, a) => `${a}岁那年借给${L.flags.sibLoan.rel}的${wan(L.flags.sibLoan.amt)}，一直没有还回来。` },
-  { k: 'palLoan', w: 2, p: 0.056, at: L => L.ppl?.pal?.loan && L.ppl.pal.loan.back == null ? L.ppl.pal.loan.at : null, t: (L, he, a) => `${a}岁那年借给发小${L.ppl.pal.name}的${wan(L.ppl.pal.loan.amt)}，${he}后来再也没提过。` },
+  { k: 'palLoan', w: 2, p: 0.056, at: L => L.ppl?.pal?.loan && L.ppl.pal.loan.back == null ? L.ppl.pal.loan.at : null, t: (L, he, a) => { const P = L.ppl.pal, x = `${a}岁那年借给发小${P.name}的${wan(P.loan.amt)}，一直没有还回来`;
+    // 为了这笔钱闹翻的（content/echoes.ts 的 palFall：是你开口问了一句才闹翻的），不说「后来再也没提过」
+    return P.fell != null ? `${x}。${he}问了一句，两个人从此不再来往${P.made != null ? '，过了很多年才和好' : ''}。` : `${x}，${he}后来再也没提过。`; } },
   { k: 'snow', w: 2, p: 0.098, at: evAt('dec_retireplan', e => e.t.includes('海南')), t: (L, he, a) => `${a}岁退休以后，${he}每年冬天都去海南过冬。` },
   { k: 'oldHome', w: 2, p: 0.13, at: L => L.flags.oldLive === 'home' ? L.done.dec_oldcare : null, t: (L, he, a) => `${a}岁那年，${he}住进了养老院。` },
 ];

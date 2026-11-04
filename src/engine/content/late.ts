@@ -28,7 +28,8 @@ import { calYear } from '../monthly';
 import { goHomeOld } from '../turns';
 import { liquidBalance } from '../accounts';
 import { PAL_KEPT, hill, rite, tibetan, yard } from './echoes';
-import { seedSay } from '../journal';
+import { seedPick, seedSay } from '../journal';
+import { toyThat } from './kid';
 
 declare module '../types' {
   interface Life { late?: Late }
@@ -420,6 +421,8 @@ function kinOpt(): Mate | null {
 /** 托付过的老朋友还在不在：发小（echoes.ts 的 S.ppl.pal）或者搭伙的老同学（mate） */
 const frAlive = (w: Mate) => S.ppl?.pal?.name === w.name ? S.ppl.pal.alive : late().mate?.name === w.name ? late().mate.alive : false;
 const DECADE = ['', '', '', '', '', '', '六', '七', '八', '九', '一百'];
+/** 碑上的照片是几岁拍的：发小和你同岁，走的那年你几岁（S.done.palGone），照片就是那之前几年的样子（原来一律写「五十来岁」，二十八岁就走了的也是） */
+const photoAge = (a: number) => { const x = Math.max(16, a - 3); return x < 20 ? '十几岁' : `${['', '', '二', '三', '四', '五', '六', '七', '八', '九'][Math.min(9, Math.floor(x / 10))]}十来岁`; };
 
 /** 老伴的碑上先刻了你的名字（echoes.ts 的 ptFuneral，汉族的规矩）：双人墓那时候就买好了。
  *  刻名字的是这一位（丧偶的那一年就是刻名字的那一年）：再婚以后又送走一位的，你的名字刻在前一位的碑上 */
@@ -438,9 +441,10 @@ function graveOpts() {
   const cv = carved();
   // 自动抉择的权重：夫妻多半葬在一起，老伴已经葬下了的更是；碑上刻了你名字的，几乎一定（这时一般也不会问，见 grave 的 quiet）
   if (wed) o.push({ k: 'pt', label: `和${p.name}葬在一起`, sub: p.alive ? (R === 'muslim' ? `${yard()}里两块挨着的地` : '买一块双人墓') : cv ? '墓地早就买好了，碑上已经刻了你的名字' : `${p.name}的墓在${S.loc.city}`, w: cv ? 20 : p.alive ? 4 : 5, tilt: { a: 0.2 } });
+  // 自动抉择：有老伴的（在世的、葬下了的）很少撇下 Ta 回去葬在爸妈旁边（原来乡下的权重是 2，五局里一局八十一岁自动选了「离老伴远了」）
   if (!F.mom.alive && !F.dad.alive) {
     const at = R === 'muslim' ? `${yard()}里，挨着老辈人` : R === 'mongol' && r ? '家里的老坟地，挨着老辈人' : r ? (plainHome() ? '村外的祖坟地里，挨着老辈人' : '后山上，挨着祖坟') : '和爸妈在一个公墓';
-    o.push({ k: 'par', label: away ? `回${S.home.city}，葬在爸妈旁边` : '葬在爸妈旁边', sub: `${wed ? `离${p.name}远了 · ` : ''}${away ? (kidsAlive().length ? `孩子们清明得回一趟${S.home.city}` : `回到${S.home.city}，离开了几十年的地方`) : at}`, w: r ? 2 : 1.2, tilt: { r: -0.2 } });
+    o.push({ k: 'par', label: away ? `回${S.home.city}，葬在爸妈旁边` : '葬在爸妈旁边', sub: `${wed ? `离${p.name}远了 · ` : ''}${away ? (kidsAlive().length ? `孩子们清明得回一趟${S.home.city}` : `回到${S.home.city}，离开了几十年的地方`) : at}`, w: wed ? 0.3 : r ? 2 : 1.2, tilt: { r: -0.2 } });
   }
   if (R !== 'muslim') o.push({ k: 'green', label: '树葬，不立碑', sub: kidsAlive().length ? '不给孩子添麻烦 · 以后清明没有坟可上' : '不给谁添麻烦 · 世上不再有一块刻着你名字的碑', w: 0.8, tilt: { r: 0.3, a: 0.2 } });
   return o;
@@ -491,7 +495,9 @@ function kidTales(n: string): string[] {
   if (K.kidWallet === 'teacher') o.push(`${n}捡到一块橡皮交给了老师，回来找你邀功。你说你小时候捡到过一个钱包，也交给了老师。${n}问里面有多少钱，你说两百。${n}说：「才两百啊。」`);
   if (K.kidWallet === 'keep') o.push(`${n}问你小时候有没有做过坏事。你想了很久，说捡到过一个钱包，没交。${n}睁大眼睛看着你，你说：「所以你别学。」`);
   if (K.kidCopy === 'copy') o.push(`${n}写作业偷偷抄答案，被你看见了。你没告诉${n}的爸妈。你小时候也抄过同桌的作业。`);
-  if (K.kidMoney === 'buy') o.push(`过年，${n}拿着压岁钱问你小时候都买了什么。你想起了那套乐高，比划了半天，${n}也没听明白。`);
+  // 买的是什么按当年记下的说（kid.ts 的 toyThat）：原来一律是「那套乐高」，九岁那年买的明明是漫画书
+  const toy = toyThat();
+  if (K.kidMoney === 'buy' && toy) o.push(`过年，${n}拿着压岁钱问你小时候都买了什么。你想起了${toy}，比划了半天，${n}也没听明白。`);
   if (K.kidCrush === 'note') o.push(`${n}问你有没有给人递过纸条。你说递过，被班主任没收了。${n}笑得在沙发上打滚。`);
   if (K.kidClass === 'draw' || K.kidClass === 'piano') o.push(`${n}去上${K.kidClass === 'draw' ? '画画' : '钢琴'}课，不想去，哭了一路。你说你小时候也学过，${n}不信，你${K.kidClass === 'draw' ? '拿起笔画了一只小鸡' : '在琴上弹了半首曲子'}。`);
   if (!o.length) o.push(`${n}翻出你小时候的照片，问这个瘦瘦的小孩是谁。你说是你，${n}怎么也不信。`);
@@ -603,7 +609,7 @@ export const LATE_EVENTS: any[] = [
     if (S.flags.oldLive === 'home') return pick([`${ptNow() ? '隔壁屋' : '同屋'}的老人夜里走了。第二天一早，那张床就换上了新床单。`, '养老院里又办了一回后事。护工收拾遗物的时候，你在门口看了很久：一个人一辈子，装了两个纸箱。']);
     if (pl && !pl.alive && pl.fell != null && pl.made == null) return `清明，你第一次去给${pl.name}上坟。${ta(pl.sex)}走的时候，你没去送。你在碑前站了很久，说：「那件事，早就不怪你了。」`;
     return pl && !pl.alive && S.done.palGone != null ? `清明去给${pl.name}上坟。` + seedSay('palGrave', [`${ta(pl.sex)}的墓碑上落满了灰，你用袖子擦了擦，在旁边坐了很久。`, `你带了一瓶${ta(pl.sex)}以前爱喝的酒，倒了一半在碑前，剩下的自己喝了。`,
-      `碑上的照片是${ta(pl.sex)}五十来岁时候拍的。你看着那张照片，想，自己现在比${ta(pl.sex)}那时候老多了。`]) : pick([tibetan() ? '去寺里给爸妈点灯，回来的路上腿软，歇了三回。' : `${rite() === 'han' ? '清明' : ''}去给爸妈上坟，${S.home.kind === 'rural' && !plainHome() ? '下山的时候' : '回来的路上'}腿软，歇了三回。`, '老同学群里又少了一个人。你翻着群成员，数了数还剩几个。']);
+      `碑上的照片是${ta(pl.sex)}${photoAge(S.done.palGone)}时候拍的。你看着那张照片，想，自己现在比${ta(pl.sex)}那时候老多了。`]) : pick([tibetan() ? '去寺里给爸妈点灯，回来的路上腿软，歇了三回。' : `${rite() === 'han' ? '清明' : ''}去给爸妈上坟，${S.home.kind === 'rural' && !plainHome() ? '下山的时候' : '回来的路上'}腿软，歇了三回。`, '老同学群里又少了一个人。你翻着群成员，数了数还剩几个。']);
   } },
   { id: 'graveBack', a: [82, 110], once: 1, w: 5, c: () => { const G = late().grave; return !!G && G.k !== 'none' && S.age - G.at >= 2; }, run: () => {
     const G = late().grave, p = S.fam.partner, k = closest();
@@ -611,23 +617,29 @@ export const LATE_EVENTS: any[] = [
     if (G.k === 'rite' || G.k === 'here') return `${k ? `${k.name}陪你` : '你'}去了一趟寺里，给自己点了一盏灯。喇嘛问你还有什么放不下的，你想了想，说没有了。`;
     if (G.k === 'pt' && p) return p.alive ? (R === 'muslim' ? `你和${p.name}去${yard()}看好了两块挨着的地。${p.name}说：「这儿安静。」` : `你和${p.name}去公墓挑了一块双人墓，朝南。${p.name}嫌贵，你说：「一辈子就买这一回。」`)
       : R === 'han' && S.done.redName != null ? `去${p.name}的墓前坐了一下午，把碑上你自己名字的红字，又描了一遍。` : `去${p.name}的坟前坐了一下午，跟${ta(p.sex)}说：「再等等。」`;
-    if (G.k === 'par') return `${k ? `${k.name}陪你` : '你'}${awayFromHome() ? `回了一趟${S.home.city}` : R === 'muslim' ? `去了一趟${yard()}` : S.home.kind === 'rural' ? `去了一趟${R === 'mongol' ? '家里的老坟地' : hill()}` : '去了一趟公墓'}，在爸妈的坟边看好了一块地。你在那儿站了很久，说：「这儿向阳。」`;
+    // 爸妈的骨灰放的是公墓的格位（echoes.ts 的 parFuneral）：订的是旁边那一格，不是「坟边的一块地」
+    if (G.k === 'par') return `${k ? `${k.name}陪你` : '你'}${awayFromHome() ? `回了一趟${S.home.city}` : R === 'muslim' ? `去了一趟${yard()}` : S.home.kind === 'rural' ? `去了一趟${R === 'mongol' ? '家里的老坟地' : hill()}` : '去了一趟公墓'}，`
+      + (S.done.parNiche != null && S.home.kind !== 'rural' && R === 'han' ? '在爸妈那一格的旁边，订下了一个格位。你伸手摸了摸那块小小的石板，说：「挨着就好。」' : '在爸妈的坟边看好了一块地。你在那儿站了很久，说：「这儿向阳。」');
     return k ? `${k.name}说以后清明不知道去哪儿看你。你说：「想我了，就去那棵树底下站一会儿。」` : null;
   } },
 
   // ---- 发小、初恋、小时候的同学：五十年以后的同学会 ----
-  { id: 'oldReunion', a: [64, 76], once: 1, w: 4, c: () => S.edu >= 1 && !S.flags.disabled && S.flags.oldLive !== 'home' && !!(S.ppl?.crush || S.ppl?.pal), run: () => {
+  // 哪一年聚按种子定（64 到 74 岁之间）：原来一满 64 岁就聚，三局的初恋都是 64 岁那年在同学会上见到
+  { id: 'oldReunion', a: [64, 76], once: 1, w: 4, c: () => S.age >= seedPick('reunionA', [[64, 1], [66, 1], [68, 1], [70, 1], [72, 1]]) && S.edu >= 1 && !S.flags.disabled && S.flags.oldLive !== 'home' && !!(S.ppl?.crush || S.ppl?.pal), run: () => {
     const P = S.ppl, c = P.crush, p = P.pal, K = S.flags.kid || {}, out: string[] = [];
     // 谁张罗的、怎么聚的，换几种说法（原来十局里八局都是同一桌「毕业五十年」，后来六局里三局是「体育委员一个一个打电话约的」）；
     // 按种子挑（不耗随机数），只读完小学的是小学同学
     const sch = S.edu >= 2 ? '初中' : '小学', home = S.home.city;
-    out.push(seedSay('oldReunion', [`${sch}同学聚会，班长张罗的，说是「毕业五十年」。全班四十几个人，来了${ri(17, 25)}个，有${ri(4, 9)}个已经不在了。`,
+    const intro = seedSay('oldReunion', [`${sch}同学聚会，班长张罗的，说是「毕业五十年」。全班四十几个人，来了${ri(17, 25)}个，有${ri(4, 9)}个已经不在了。`,
       `一个在老家开饭店的老同学，把能找到的${sch}同学都拉进了一个群，说今年无论如何要聚一回。那天来了${ri(14, 22)}个，包间挤得满满的。`,
       `${sch}同学聚会，是当年的体育委员一个一个打电话约的。有几个电话打过去，接的是家里人，说人已经走了好几年了。来的人里，有一半你得看胸前的名牌才认得出。`,
       `一个老同学的孙女帮着建了个群，${sch}的同学一个一个被找了回来。聚会那天，大家先在母校门口拍了张合照。学校早就翻修过了，只有门口那棵树还是原来那棵。`,
       `母校办校庆，请老校友回去。你们那一届来了十几个，被安排坐在操场边上的第一排，听台上的小学生朗诵。散了以后，几个人溜到当年的教室门口，往里看了半天。`,
       `当年的班主任过八十大寿，学生们凑钱在${home}订了两桌。老师耳朵背了，却一个一个叫得出名字，叫到你的时候，还说起你当年${seedSay('teacher80', ['上课偷看小说', '把粉笔头扔进了墨水瓶', '期末考了全班第一'])}。`,
-      `有个老同学在${home}的老城区开了一家茶馆，说给大家留了个包间，每月第一个星期六，谁有空谁来。你第一次去，一屋子人，有一半你叫不出名字。`]));
+      `有个老同学在${home}的老城区开了一家茶馆，说给大家留了个包间，每月第一个星期六，谁有空谁来。你第一次去，一屋子人，有一半你叫不出名字。`]);
+    out.push(intro);
+    // 散场站在哪儿门口：茶馆的是茶馆，回母校的是校门口（原来一律「站在饭店门口」）
+    const door = intro.includes('茶馆') ? '茶馆门口' : intro.includes('母校') ? '校门口' : '饭店门口';
     // 发小：各条命运到了这一桌上也不一样（echoes.ts 的 palFate）
     if (p && p.alive) {
       const t = p.sex === 'M' ? '他' : '她';
@@ -644,11 +656,15 @@ export const LATE_EVENTS: any[] = [
       const t = ta(c.sex);
       if (K.kidCrush === 'note' && S.flags.crushOk) out.push(`${c.name}拄着拐杖进来，坐下第一句话就问你：「那张纸条，你还留着没有？」`);
       else if (K.kidCrush === 'note') out.push(`有人又提起当年那张被班主任没收的纸条，${c.name}笑得直拍桌子。`);
-      else if (K.kidCrush === 'secret') out.push(`${c.name}坐在你斜对面，满头白发。你想起十三岁那年，在作业本背面写过${t}的名字，又用橡皮擦掉了。`);
+      // 藏在心里的那一位：几种说法按种子挑（原来三局都是同一句「坐在你斜对面，满头白发」）
+      else if (K.kidCrush === 'secret') out.push(seedSay('reunionCrush', [`${c.name}坐在你斜对面，满头白发。你想起十三岁那年，在作业本背面写过${t}的名字，又用橡皮擦掉了。`,
+        `合影的时候，${c.name}正好站在你前面。你看着${t}的白头发，想起那年写在作业本背面、又用橡皮擦掉的名字。这件事，到今天也没人知道。`,
+        `有人说起当年班上谁喜欢谁，一桌人哄笑。说来说去，没人提到你。你看了一眼${c.name}，${t}正低头给旁边的人夹菜。`,
+        `${c.name}也来了，跟你握了握手，问你身体怎么样。你说挺好。几十年了，你还是不太敢看${t}的眼睛。`]));
       else out.push(`${c.name}也来了，${pick(c.sex === 'F' ? ['笑起来眼睛还是弯弯的。', '头发全白了，说话还是那么快，一桌人都插不上嘴。'] : ['头发白了，嗓门还是那么大。', '背有点驼了，跟你握手的时候，还是有点不好意思。'])}`);
     }
     if (K.kidBully === 'stand') out.push('当年被堵在厕所门口的那个同学，端着酒杯走过来，敬了你一杯，什么也没说。');
-    out.push(pick(['散场的时候，大家说好五年以后再聚。谁都没说出口：下一回，不知道还能来几个。', '散场的时候天已经黑了。一群老人站在饭店门口，谁也不先走，最后是被孩子们一个一个接回家的。', '临走前，有人提议唱一首当年的歌。唱到一半好几个人忘了词，就那么哼着唱完了。']));
+    out.push(pick(['散场的时候，大家说好五年以后再聚。谁都没说出口：下一回，不知道还能来几个。', `散场的时候天已经黑了。一群老人站在${door}，谁也不先走，最后是被孩子们一个一个接回家的。`, '临走前，有人提议唱一首当年的歌。唱到一半好几个人忘了词，就那么哼着唱完了。']));
     eff({ h: 3, so: 2 });
     return out.join('');
   } },

@@ -7,7 +7,7 @@ import { chance, ri, rnd, wpick } from './rng';
 import { log, major, seedSay } from './journal';
 import { dn, primarySchool } from './docs';
 import { PBY } from './data';
-import { EVENTS, EV_DOM } from './content/events';
+import { EVENTS, EV_DOM, recall } from './content/events';
 import { huntMonth, monthDecisions, schoolDecision, yearDecisions } from './content/decisions';
 import { planDaily } from './content/daily';
 import { countyMid, inDeck } from './content/kid';
@@ -20,6 +20,7 @@ import { plainHome } from './place';
 import { MONTHS, calMonth, calYear, monthStart, posIn } from './monthly';
 import { entryYear, nowM } from './calendar';
 import { reportCard } from './personality';
+import { demDx } from './health';
 
 declare module './types' {
   interface Life {
@@ -60,6 +61,8 @@ function evOK(ev, cm: number) {
   if (ev.max && (S.evN?.[ev.id] || 0) >= ev.max) return false; // 一生最多几次：说法用完了就不再发生（见 AGENTS.md「不重复」）
   if ((S.evN?.[ev.id] || 0) >= evCap(ev)) return false;         // 这一生手里的牌（content/deck.ts）：小事件不是每一生都有，会反复发生的也只来几回
   if (ev.mo && !ev.mo.includes(cm)) return false;
+  // 认知症的那几年（health.ts）：回想从前的事不再来；确诊以后，随机事件也不再来，只剩状态事件（灾害、家里人的事）
+  if (S.flags.dem && (recall(ev.id) || !ev.pm && demDx())) return false;
   return !ev.c || !!ev.c();
 }
 // 孩子走后的一年里（family.ts 的 kidGone），聚会、玩乐、恋爱这类轻快的事很少再有：家里还在难过，读起来也不该紧接着「吃火锅吃到半夜」

@@ -36,6 +36,13 @@ export const bothParents = () => S.fam.mom.alive && S.fam.dad.alive;
 export const anyParent = () => S.fam.mom.alive || S.fam.dad.alive;
 /** 还在世的父母怎么称呼：「爸妈」「爸爸」「妈妈」，都不在了是 null。
  *  父母离了婚、两人都在世的，是你跟着的那一位（原来离婚二十年了还写「回去看爸妈」「爸妈打来电话」「找爸妈要钱」） */
+/** 送回老家的孩子是谁带大的：你的爸妈里，孩子出生以后还在的那几位（born：孩子出生那年你几岁）。
+ *  你是儿子说爷爷奶奶，是女儿说外公外婆；一位也不在的（不该发生）说「老人」。原来一律「爷爷奶奶带大的」，奶奶在孙子出生前七年就走了 */
+export function gpRaised(born: number) {
+  const f = S.fam, up = (p: { alive: boolean; diedAt?: number }) => p.alive || (p.diedAt ?? -1) > born;
+  const d = up(f.dad), m = up(f.mom), M = S.sex === 'M';
+  return d && m ? (M ? '爷爷奶奶' : '外公外婆') : d ? (M ? '爷爷' : '外公') : m ? (M ? '奶奶' : '外婆') : '老人';
+}
 export const parentsWord = () => bothParents() ? (S.flags.parDiv ? (S.flags.parDivWith === 'dad' ? '爸爸' : '妈妈') : '爸妈') : momAlive() ? '妈妈' : dadAlive() ? '爸爸' : null;
 // 父母能拿出的钱：按家境对应的城乡收入五等份组人均可支配收入（统计年鉴 6-7 / 6-12，2024）× 积蓄年数（估计）
 // ===== 父母的家：收入、养老金、住房 =====
