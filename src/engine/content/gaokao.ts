@@ -2,7 +2,7 @@
 // 专业差不多定了以后做哪一行（career.ts 的 MAJOR_JOBS：学临床的多半当医生、学师范的多半当老师），这是一生最重的岔路口之一，所以先问专业：
 // · 第一张「想学什么」：分数够得着的专业里按出身、性别（education.ts 的 wishW，只是权重）列 5–6 个；热门的够不着好学校，冷门的能换一所好学校，
 //   两头至少各有一个。另有「先看学校」「复读一年」「不读了，去工作」。
-// · 第二张「去哪读」：这个专业能去的 1–4 所学校：冲、稳、保（本省的）、离家近。最后是「自己一个个填」（ui/Modal.tsx 的志愿表）。
+// · 第二张「去哪读」：这个专业能去的 3–4 所学校，每一所是一种取舍：冲、稳、公办便宜的、离家近、外省、保（schoolsFor）。最后是「自己一个个填」（ui/Modal.tsx 的志愿表）。
 // 选了以后照平行志愿投档（education.ts 的 gkResolve），把握不等于录取。
 // 两张单子上的选项不写备注：第一张只有专业名，第二张只有校名和城市；第二张每所学校带一个几率 p（gkOdds 算的录取把握：认准专业的是录到这个专业），
 // 界面上画成五个圆点加「约X%」（ui/Odds.tsx）。冲、稳、保不写字，几率本身就说明了。后果留到这一生里慢慢揭开（结局的「另一个你」）。
@@ -12,12 +12,12 @@
 // 岔路口记在第一张的那一项上（lifecycle.ts 的 resolveDec 用 DEC.gaokao.base），那一行写结果：「学了临床医学，去了武汉」。
 
 import { MAJOR_JOBS } from '../career';
-import { PBY, PROVS } from '../data';
-import { GK, MAJOR_LIST, NO_TIAOJI, gkLines, gkOdds, groupP, majorOrder, majorP, majorsOf, wishW } from '../education';
+import { BIG, PBY } from '../data';
+import { MAJOR_LIST, NEAR, gkLines, gkOdds, groupP, majorOrder, majorP, majorsOf, wishW } from '../education';
 import { autoPick } from '../lifecycle';
-import { clamp, gauss, wpick } from '../rng';
+import { wpick } from '../rng';
 import { S } from '../state';
-import type { Choice, PZ, Uni } from '../types';
+import type { Choice, PZ } from '../types';
 
 type Major = { n: string; heat: number; need?: string; lv?: 'ben' | 'zhuan' };
 type App = { i: number; major: string };
@@ -32,7 +32,8 @@ const tailOf = (k: string) => { const i = k.indexOf('|'); return i < 0 ? null : 
 export const gkWant = (k: string) => k.startsWith('mj:') ? gkBase(k).slice(3) : null;
 
 // ===== 学校的层次 =====
-const TIER_RANK: Record<string, number> = { '985': 6, '211': 5, ben1: 4, ben2: 3, minban: 2, zhuan: 1 };
+// 职业技术大学（公办的职业本科）和民办本科算一档：一个学费便宜、学的是手艺，一个学费贵
+const TIER_RANK: Record<string, number> = { '985': 6, '211': 5, ben1: 4, ben2: 3, minban: 2, zhiben: 2, zhuan: 1 };
 // 公办高职比民办高职好一点（学费低、线高）
 const rk = (u: any) => (TIER_RANK[u.tier] ?? 0) + (u.tier === 'zhuan' && !u.fee ? 0.5 : 0);
 const good = (u: any) => rk(u) * 1000 + u.line;
@@ -68,36 +69,81 @@ function anyMajor(score: number, u: any, order: string[]): Major {
   return ok.reduce((a, m) => at(m) < at(a) ? m : a);
 }
 // ===== 去哪读 =====
-/** 第二张：冲（外省好一点的，把握两成到六成）、稳（六成到九成；没有的话是够得着的最好的一所）、保（九成以上，本省的）、离家近（老家那座城市的）。
- *  每一项是一张志愿表：头一所是它，后面垫着更稳的几所；还有落空可能的，再垫一两所最稳的（专业服从调剂），免得一下子滑档 */
+// 离家多远：老家那座城市、本省的省城、本省别的城市、邻省、更远的地方
+const placeOf = (u: any, hp: string) => u.city === S.home.city ? 0 : u.prov !== hp ? (NEAR[hp]?.includes(u.prov) ? 3 : 4) : u.city === PBY[hp].cities[0] ? 1 : 2;
+/** 第二张：每一项都是一种真的取舍，至少三所（够得着的学校实在太少的除外），最多四所。按这个先后列：
+ *  · 冲：比稳的高一截（高一档：专科冲民办本科、民办本科冲公办本科；够不着高一档的，同一档里线高出一截的也算：小城的公办高职冲省城最好的那所），
+ *    把握一成半到七成；先找本省、邻省的（985、211 不论远近），再挑高一档的、把握大的（原来同一层次里专挑外省的，嘉兴的孩子冲贵阳的一所高职）；
+ *  · 稳：七成把握以上（先看学校的六成）里最好的一所；保：稳的还没有九成把握、或者在外省的，列一所本省九成把握以上的；
+ *  · 便宜：稳的是民办的（学费两三万），另列一所够得着的公办的（多半低一档：民办本科对公办高职，读本科还是省钱）；
+ *  · 离家近：老家那座城市的；外省：列的都在本省的，再列一所外省同一档的（先邻省）；省城：列的都在小城的，再列一所省城、大城市的；
+ *  · 还不到三所的，再列几所够得着的、和已经列的不一样的（远近不同、学费不同、层次不同），实在没有，同一种学校换一座城市。
+ *  比列过的一所又差、又贵、又没把握多少、还在差不多的地方的不列（临沂的公办高职稳稳的，就不再列临沂的民办高职；省城的省属重点稳稳的，就不再列外省的普通本科）。
+ *  单子上从最没把握的排到最稳的，冲、稳、保不写字，看几率就知道。
+ *  每一项是一张志愿表：头一所是它，后面垫着更稳的几所；还有落空可能的，再垫一两所最稳的（先挑本省的，专业服从调剂），免得一下子滑档 */
 function schoolsFor(score: number, hp: string, pool: any[], cands: any[], m: Major | null, order: string[]): GkSchool[] {
   const rows: Row[] = m ? rowsFor(score, pool, m) : pool.map(u => { const x = anyMajor(score, u, order); return { u, m: x, p: majorP(score, u, x), g: groupP(score, u, x) }; }).sort(byGood);
   const key = (r: Row) => m ? r.p : r.g; // 认准专业的看录到这个专业，先看学校的看进不进得去
-  const used = new Set<string>();
+  const L = gkLines(hp), used = new Set<string>();
   const take = (f: (r: Row) => boolean, pref?: (r: Row) => boolean) => {
     const xs = rows.filter(r => !used.has(r.u.name) && f(r));
-    // 同一层次里先挑 pref 的（冲的挑外省的，保的挑本省的）
+    // 同一层次里先挑 pref 的（保的挑本省的）
     const x = pref ? xs.find(r => pref(r) && rk(r.u) >= rk(xs[0].u)) || xs[0] : xs[0];
     if (x) used.add(x.u.name);
     return x || null;
   };
-  // 稳：六成把握以上里最好的一所（本省的学校线低，九成把握的常常比六成的还好，所以不按把握分档）；
-  // 冲：比稳的那所好、把握两成到六成的，同一层次里挑外省的；
-  // 保：稳的那所还没有九成把握，或者在外省的：本省九成把握以上的，层次最多低一档（再低就不是「保」，是另一种日子了，见离家近）
   // 认准专业的，「稳」要七成把握录到这个专业（六成的话，进了学校也常被调剂走）
   const sure = m ? 0.7 : 0.6;
+  // 稳：够得着的里最好的一所（本省的学校线低，九成把握的常常比六成的还好，所以不按把握分档）
   const steady = take(r => key(r) >= sure);
-  const rush = take(r => key(r) >= 0.15 && key(r) < sure && (!steady || good(r.u) > good(steady.u)), r => r.u.prov !== hp);
   const sk = steady ? rk(steady.u) : 0;
+  // 冲：高一截。先找高一档的；没有的（分数在专科里，够不着本科），同一档里线高出一截的也算（小城的公办高职冲省城最好的那所）；
+  // 985、211 之间，线更高的就算。同一档里要高出多少：专科线到本科线（本科是本科线到特控线）的 8%
+  const bigC = (u: any) => !!BIG[u.city] || PBY[u.prov]?.cities[0] === u.city;
+  const bump = (u: any) => named(u) ? 5 : (rk(u) < 2 ? L.benke - L.zhuanke : L.special - L.benke) * 0.08;
+  // 同一档的只在本省、邻省里找（同一档的冲到远处，换的只是地方）
+  const far = (r: Row) => named(r.u) ? 0 : Math.max(0, placeOf(r.u, hp) - 2); // 0 本省，1 邻省，2 更远
+  const above = (r: Row) => !steady || rk(r.u) > sk || (rk(r.u) === sk && r.u.line >= steady.u.line + bump(r.u) && far(r) <= 1);
+  // 先挑本省、邻省的，再挑高一档的（同一档的往后放），再挑本省的，层次低的（只高一档）、把握大的在前
+  const rc = rows.filter(r => !used.has(r.u.name) && key(r) >= 0.15 && key(r) < sure && above(r))
+    .sort((a, b) => +(far(a) > 1) - +(far(b) > 1) || +(rk(a.u) === sk) - +(rk(b.u) === sk) || far(a) - far(b) || rk(a.u) - rk(b.u) || key(b) - key(a));
+  const rush = rc[0] || null;
+  if (rush) used.add(rush.u.name);
+  // 保：稳的那所还没有九成把握，或者在外省的：本省九成把握以上的，层次最多低一档（再低就不是「保」，是另一种日子了，见离家近）
   const safe = !steady || key(steady) < 0.9 || steady.u.prov !== hp
     ? take(r => key(r) >= 0.9 && r.u.prov === hp && rk(r.u) >= sk - 1) || (!steady || key(steady) < 0.9 ? take(r => key(r) >= 0.9, r => r.u.prov === hp) : null) : null;
-  // 离家近：老家那座城市的学校，层次最多比稳的低一档
-  const near = ![steady, safe].some(r => r?.u.city === S.home.city) ? take(r => r.u.city === S.home.city && key(r) >= 0.5 && rk(r.u) >= sk - 1) : null;
-  // 垫底：九成把握以上的里最好的一所（没有的话是把握最大的那所），报它最稳的专业
+  const out: (GkSchool & { good: number })[] = [], got: Row[] = [];
+  // 比列过的一所又差、又贵、又没把握多少（九成以上就算稳了）、还在一样的地方（本省小城的比不过省城、老家的，外省远处的比不过邻省的）：不列；
+  // 比列过的一所低一档、又没它稳、又不比它便宜的，只有在老家那座城市的才列（为了留在家门口）
+  const placeOK = (py: number, px: number) => py === px || (px === 2 && py <= 1) || (px === 4 && py === 3);
+  const worse = (x: Row) => got.some(y => (y.u.fee || 0) <= (x.u.fee || 0) && (key(y) >= key(x) - 0.03 || key(y) >= 0.9)
+    && (rk(y.u) >= rk(x.u) && placeOK(placeOf(y.u, hp), placeOf(x.u, hp)) || rk(y.u) > rk(x.u) && placeOf(x.u, hp) !== 0));
+  // force：凑够三所时，同一种学校换一座城市也列
+  const add = (list: (Row | null)[], w: number, tilt?: Partial<PZ>, force = false) => {
+    const x = list[0];
+    if (!x || out.length >= 4 || (!force && worse(x))) return; // 没有这一档的学校（够不着冲的、本市没有学校），或者不值得列
+    const rs = list.filter(Boolean) as Row[];
+    let o = gkOdds(rs.map(r => ({ c: r.u, major: r.m.n })), score, true);
+    // 平行志愿能填好几所：还有落空的可能，就再垫一两所最稳的（只有一所的那一项，九成把握也会一下子滑档）
+    for (let n = 0; n < 2 && o.slip > 0.005; n++) { const b = back(rs); if (!b) break; rs.push(b); o = gkOdds(rs.map(r => ({ c: r.u, major: r.m.n })), score, true); }
+    if (o.slip + o.rej > 0.8) return; // 十有八九落空的不列
+    const u = x.u, f = o.r[0];
+    used.add(u.name); got.push(x);
+    // 比稳的那所低一层的（保底的是高职、离家近的是普通本科），为了离家近、图稳当、省钱才这么填：每低一层少一半多的人
+    const low = steady ? Math.max(0, sk - rk(u)) : 0;
+    // 认准专业的，自动挑的时候看这张表最后读到这个专业的把握（被调剂走的多，挑它的人就少）
+    const keep = m ? o.r.reduce((a, y) => a + y.ok, 0) : 1;
+    // 单子上只写校名和城市（普通院校的名字里已经有城市）。几率：认准专业的是这所学校录到这个专业的把握（进了学校、被调剂走的不算），
+    // 先看学校的是进这所学校的把握——冲、稳、保不写字，看几率就知道
+    // 没有校名的（「河南郑州的一所省属重点大学」）也写成「一所省属重点大学 · 郑州」，和有校名的一个格式
+    out.push({ label: named(u) ? `${u.name} · ${u.city}` : `${u.name.slice(u.name.lastIndexOf('的') + 1)} · ${u.city}`, name: u.name, p: m ? f.ok : f.p, apps: rs.map(r => ({ i: idx(cands, r.u), major: r.m.n })), w: w * 0.4 ** low * keep * keep, tilt, good: good(u) });
+  };
+  // 垫底：九成把握以上的里最好的一所，先挑本省的（没有的话是把握最大的那所），报它最稳的专业
   const best = (u: any) => (majorsOf(u) as Major[]).reduce((a, x) => groupP(score, u, x) > groupP(score, u, a) ? x : a);
   const back = (have: Row[]) => {
     let b: Row | null = null;
-    const better = (x: Row) => !b || (x.g >= 0.9 && b.g >= 0.9 ? good(x.u) > good(b.u) : x.g > b.g);
+    const home = (x: Row) => +(x.u.prov === hp);
+    const better = (x: Row) => !b || (x.g >= 0.9 && b.g >= 0.9 ? (home(x) - home(b) || good(x.u) - good(b.u)) > 0 : x.g > b.g);
     for (const u of pool) {
       if (have.some(r => r.u.name === u.name)) continue;
       const x = best(u), r = { u, m: x, p: majorP(score, u, x), g: groupP(score, u, x) };
@@ -105,38 +151,38 @@ function schoolsFor(score: number, hp: string, pool: any[], cands: any[], m: Maj
     }
     return b && b.g >= 0.3 ? b : null;
   };
-  const out: GkSchool[] = [];
-  const add = (_tag: string, list: (Row | null)[], w: number, tilt?: Partial<PZ>) => {
-    if (!list[0]) return; // 没有这一档的学校（够不着冲的、本市没有学校）
-    const rs = list.filter(Boolean) as Row[];
-    let o = gkOdds(rs.map(r => ({ c: r.u, major: r.m.n })), score, true);
-    // 平行志愿能填好几所：还有落空的可能，就再垫一两所最稳的（只有一所的那一项，九成把握也会一下子滑档）
-    for (let n = 0; n < 2 && o.slip > 0.005; n++) { const b = back(rs); if (!b) break; rs.push(b); o = gkOdds(rs.map(r => ({ c: r.u, major: r.m.n })), score, true); }
-    if (o.slip + o.rej > 0.8) return; // 十有八九落空的不列
-    const u = rs[0].u, f = o.r[0];
-    // 比稳的那所低一层的（保底的是高职、离家近的是普通本科），为了离家近、图稳当才这么填：每低一层少一半多的人
-    const low = steady ? Math.max(0, rk(steady.u) - rk(u)) : 0;
-    // 认准专业的，自动挑的时候看这张表最后读到这个专业的把握（被调剂走的多，挑它的人就少）
-    const keep = m ? o.r.reduce((a, x) => a + x.ok, 0) : 1;
-    // 单子上只写校名和城市（普通院校的名字里已经有城市）。几率：认准专业的是这所学校录到这个专业的把握（进了学校、被调剂走的不算），
-    // 先看学校的是进这所学校的把握——冲、稳、保不写字，看几率就知道
-    // 没有校名的（「河南郑州的一所省属重点大学」）也写成「一所省属重点大学 · 郑州」，和有校名的一个格式
-    out.push({ label: named(u) ? `${u.name} · ${u.city}` : `${u.name.slice(u.name.lastIndexOf('的') + 1)} · ${u.city}`, name: u.name, p: m ? f.ok : f.p, apps: rs.map(r => ({ i: idx(cands, r.u), major: r.m.n })), w: w * 0.4 ** low * keep * keep, tilt });
-  };
-  // 自动的人生挑哪一所：多半挑稳的；敢闯的冲，不爱折腾的、和家里亲的留在近处。先看学校的冲得多一些
+  // 自动的人生挑哪一所：多半挑稳的；敢闯的冲，不爱折腾的、和家里亲的留在近处；家里穷的多挑公办的（一年学费差两万多）。先看学校的冲得多一些
   // 冲的那所高出一截的（稳的是专科、冲的是本科；冲的是 985、211，稳的不是这一层）：冲的人多一倍
-  const leap = !!rush && !!steady && rk(rush.u) - rk(steady.u) >= 1 && (steady.u.tier === 'zhuan' && rush.u.tier !== 'zhuan' || named(rush.u));
-  add('冲', [rush, steady, safe], (m ? 1.6 : 2) * (leap ? 2 : 1), { r: 0.4 });
-  add('稳', [steady, safe], m ? 2.5 : 2);
-  add(safe && safe.u.prov === hp ? '保' : '保底', [safe], m ? 1.2 : 1, { r: -0.3 });
-  add('离家近', [near, safe], m ? 0.7 : 0.6, { a: 0.3, r: -0.3 });
-  // 只剩一两所的（最好的那所就在家门口、又很稳）：再列一两所差不多的，外省的先列，有得比
-  for (let n = 0; out.length < 3 && n < 2; n++) {
-    const x = take(r => key(r) >= sure && rk(r.u) >= sk - 1, r => r.u.prov !== hp);
+  const leap = !!rush && !!steady && rk(rush.u) - sk >= 1 && (steady.u.tier === 'zhuan' && rush.u.tier !== 'zhuan' || named(rush.u));
+  const poor = S.q <= 2 ? 2 : S.q >= 4 ? 0.5 : 1;
+  const here = (r: Row | null) => !!r && r.u.prov === hp;
+  add([rush, steady, safe], (m ? 1.6 : 2) * (leap ? 2 : 1), { r: 0.4 });
+  add([steady, safe], (m ? 2.5 : 2) * (steady?.u.fee ? 1 / Math.sqrt(poor) : 1));
+  // 保先列上（后面几项和它比：同一座城市有了公办的保底，就不再列那里的民办高职）
+  add([safe], m ? 1.2 : 1, { r: -0.3 });
+  const ok = (r: Row) => !worse(r);
+  // 便宜：稳的是民办的，另列一所够得着的公办的
+  if (steady?.u.fee) add([take(r => ok(r) && !r.u.fee && key(r) >= sure, r => r.u.prov === hp), safe], (m ? 1.2 : 1) * poor, { r: -0.2 });
+  // 离家近：老家那座城市的学校，层次最多比稳的低一档
+  if (!got.some(r => r.u.city === S.home.city)) add([take(r => ok(r) && r.u.city === S.home.city && key(r) >= 0.5 && rk(r.u) >= sk - 1), safe], m ? 0.7 : 0.6, { a: 0.3, r: -0.3 });
+  // 外省：列的都在本省的，再列一所外省的同一档的，先邻省（离开家，去另一个地方读书）
+  if (got.every(here)) add([take(r => ok(r) && r.u.prov !== hp && key(r) >= sure && rk(r.u) >= sk, r => placeOf(r.u, hp) === 3), safe || steady], m ? 0.6 : 0.5, { r: 0.3, e: 0.2 });
+  // 省城：列的都在小城的，再列一所省城、大城市的（多半是民办的：去大城市，学费贵）
+  if (!got.some(r => bigC(r.u))) add([take(r => ok(r) && bigC(r.u) && key(r) >= sure && rk(r.u) >= sk - 0.5, r => r.u.prov === hp), safe || steady], m ? 0.5 : 0.4, { e: 0.2 });
+  // 还不到三所的：够得着的里和已经列的不一样的（远近、学费、层次），本省、邻省的先挑；实在没有，同一种学校换一座城市；
+  // 再没有（分数刚过专科线），把握三成以上的也列
+  const nearFirst = (f: (r: Row) => boolean) => take(r => f(r) && far(r) === 0) || take(r => f(r) && far(r) === 1) || take(f);
+  for (let n = 0; out.length < 3 && n < 8; n++) {
+    const fresh = (r: Row) => !got.some(y => placeOf(y.u, hp) === placeOf(r.u, hp) && (y.u.fee || 0) === (r.u.fee || 0) && rk(y.u) === rk(r.u));
+    const lowOK = (r: Row) => rk(r.u) >= sk - 1.5, city = (r: Row) => lowOK(r) && !got.some(y => y.u.city === r.u.city);
+    const x = nearFirst(r => ok(r) && key(r) >= 0.5 && lowOK(r) && fresh(r)) || nearFirst(r => ok(r) && key(r) >= 0.5 && lowOK(r))
+      || nearFirst(r => key(r) >= 0.5 && city(r)) || nearFirst(r => key(r) >= 0.3 && city(r));
     if (!x) break;
-    add('稳', [x, safe || steady], (m ? 2.5 : 2) * 0.5);
+    add([x, safe || steady], (m ? 2.5 : 2) * 0.4, undefined, true);
   }
-  return out;
+  // 最上面是最没把握的（冲的），最下面是最稳的；把握差不多的，好学校在前
+  const bucket = (p: number) => Math.round(p * 20);
+  return out.sort((a, b) => bucket(a.p) - bucket(b.p) || b.good - a.good).map(({ good: _g, ...o }) => o);
 }
 /** 志愿表里的这所学校是候选表（cands）里的第几个；候选表里没有的补在后面（「自己一个个填」只列冲、稳、保三组） */
 function idx(cands: any[], u: any) {
@@ -145,26 +191,9 @@ function idx(cands: any[], u: any) {
   return i;
 }
 
-// ===== 分数不高的，多几所学校可挑 =====
-// genericUnis 里本科线附近、专科的学校只有本省的一所民办本科、两所高职：刚过本科线、只够专科的，第二张上常常只剩一所，没得挑。
-// 补上外省的一所民办本科、一所公办高职（在本省招得少，线高一点），老家那座城市没有高职的补一所：远近、学费、本科还是专科，有得取舍。
-// 只有考得不高（没过特控线）的才补，线的定法和 genericUnis 一样（GK.pos）
-export function gkMore(hp: string, score: number): Uni[] {
-  const L = gkLines(hp), P = PBY[hp], G = GK.pos, out: Uni[] = [];
-  if (score >= L.special) return out;
-  const ben = (x: number) => Math.round(L.benke + (L.special - L.benke) * Math.max(0, x + gauss(0, GK.posSd)));
-  const zhuan = (y: number) => Math.round(L.zhuanke + (L.benke - L.zhuanke) * clamp(y + gauss(0, GK.posSd), 0, 1.1));
-  const fp = wpick(PROVS.filter(p => p.id !== hp).map(p => [p, p.b])), fc = fp.cities[0], fn = fc.startsWith(fp.n) ? '' : fp.n;
-  out.push({ name: `${fn}${fc}的一所民办本科`, city: fc, prov: fp.id, tier: 'minban', line: ben(G.minban + 0.15), attr: '', fee: 1 });
-  out.push({ name: `${fn}${fc}的一所公办高职`, city: fc, prov: fp.id, tier: 'zhuan', line: zhuan(G.zhuanPub + 0.05), attr: '' });
-  // 老家那座城市（genericUnis 的高职在省城和第二座城市）
-  const hc = S.home.city;
-  if (P.cities.includes(hc) && hc !== P.cities[0] && hc !== P.cities[1]) out.push({ name: `${hc}的一所公办高职`, city: hc, prov: hp, tier: 'zhuan', line: zhuan(G.zhuanPub - 0.1), attr: '' });
-  return out;
-}
-
 // ===== 两张单子 =====
-export interface GkSheet { choices: Choice[]; opts: Record<string, GkSchool[]>; head: Record<string, string> }
+/** top、topRk：够得着（六成把握）的最好一所是哪一档（复读完再考，时间线上和这一回比） */
+export interface GkSheet { choices: Choice[]; opts: Record<string, GkSchool[]>; head: Record<string, string>; top: string; topRk: number }
 /** 第一张的几个专业和「先看学校」（复读、不读了由 decisions.ts 接在后面），连同每一项的第二张。
  *  plansW：这几项合起来的自动抉择权重（和原来的「填报志愿」一样多），先看学校的占三成多（考得好的占一半），其余是专业 */
 export function gkSheet(score: number, rank: number, hp: string, pool: any[], cands: any[], plansW: number): GkSheet {
@@ -174,8 +203,12 @@ export function gkSheet(score: number, rank: number, hp: string, pool: any[], ca
   // 考得不错的（本科线和特控线中间往上）不列只有高职才开的专业（汽修）：够得着本科的人不会为它去读专科
   const L = gkLines(hp), hi = score >= (L.benke + L.special) / 2;
   const cand = (MAJOR_LIST as Major[]).filter(m => !(hi && m.lv === 'zhuan')).map(m => ({ m, rows: rowsFor(score, pool, m) })).filter(x => mx(x.rows) >= 0.08);
-  const all = cand.filter(x => mx(x.rows) >= 0.3);
+  let all = cand.filter(x => mx(x.rows) >= 0.3);
   if (all.length < 3) all.push(...cand.filter(x => !all.includes(x)).sort((a, b) => mx(b.rows) - mx(a.rows)).slice(0, 3 - all.length));
+  // 第二张不到三所的专业（够得着的学校太少：新疆考 439 分想学临床，只有喀什一所四成把握）尽量不列：三所以上的专业够三个，就只从这些里抽
+  // （先数一遍，用候选表的副本：数的时候补进去的学校不留在「自己一个个填」上）
+  const nOf = (m: Major) => schoolsFor(score, hp, pool, cands.slice(), m, []).length;
+  for (const need of [3, 2]) { const ok = all.filter(x => nOf(x.m) >= need); if (ok.length >= 3) { all = ok; break; } }
   // 抽 5–6 个：一个热门的（够不着好学校）、一个冷门的（能换一所好学校），其余按想读的人多少抽；同一个去处（都是当老师）最多两个
   const n = zhuan ? 5 : 6, got: typeof all = [], jobs: Record<string, number> = {};
   const left = all.slice();
@@ -191,7 +224,7 @@ export function gkSheet(score: number, rank: number, hp: string, pool: any[], ca
   got.sort((a, b) => a.m.heat - b.m.heat);
   // 自动的人生：想读的人多少 × 这个分数读它亏不亏（为了专业掉一层学校的，少一些人这么选）
   const order = majorOrder(), allRows = pool.map(u => ({ u, p: groupP(score, u, anyMajor(score, u, order)) })).sort(byGood);
-  const topRk = rk(allRows.find(r => r.p >= 0.6)?.u || { tier: 'zhuan', fee: 1 });
+  const topU = allRows.find(r => r.p >= 0.6)?.u || { tier: 'zhuan', fee: 1 }, topRk = rk(topU);
   // 够得上本科、为了这个专业去读专科的，更少一些（学历差了一截）
   const fit = (rows: Row[]) => { const st = rows.find(r => r.p >= 0.6)?.u || { tier: 'zhuan', fee: 1 }; return 0.4 ** Math.max(0, topRk - rk(st)) * (topRk >= 2 && st.tier === 'zhuan' ? 0.35 : 1); };
   const choices: Choice[] = [], mw: number[] = [];
@@ -212,7 +245,7 @@ export function gkSheet(score: number, rank: number, hp: string, pool: any[], ca
     opts[GK_ANY] = sc; head[GK_ANY] = '先看学校，专业服从调剂。';
     choices.push({ k: GK_ANY, label: '先看学校', w: plansW * (choices.length ? anyW : 1), tilt: { a: 0.2 } });
   }
-  return { choices, opts, head };
+  return { choices, opts, head, top: allRows.length ? tierWord(topU) : '', topRk: allRows.length ? topRk : 0 };
 }
 
 /** 选的这一项填的是哪张志愿表：第二张选了第几所的照那一所；自己填的照那张表；只定了第一张的，按稳妥的填法挑一所（多半是稳的，见 schoolsFor 的权重） */
@@ -241,11 +274,33 @@ export function gkLabel(k: string, d: any) {
   return o ? `${head}，第一志愿${o.name}` : head;
 }
 
-/** 结局页岔路口那一行：学了什么、去了哪（「学了临床医学，去了武汉」）；调剂、退档、滑档的说清楚 */
+/** 结局页岔路口那一行：学了什么、去了哪（「学了临床医学，去了武汉」）；调剂、退档、滑档的说清楚（第一志愿没够上的，写在下面那一条原话里：gkMiss） */
 export function gkPick(k: string, r: { ok: boolean; c?: any; major?: string; adjusted?: boolean; rejected?: any }) {
   const want = gkWant(k);
   if (!r.ok) return `${want ? `报了${want}，` : ''}${r.rejected ? '被退档了' : '滑档了'}`;
   const go = r.c.city === S.home.city ? `留在${r.c.city}读` : `去了${r.c.city}`;
   if (r.adjusted && want && want !== r.major) return `报了${want}，调剂到了${r.major}，${go}`;
   return `学了${r.major}，${go}`;
+}
+/** 说起一所学校：有校名的说校名，没有的说「贵阳那所公办高职」 */
+const gkCall = (u: any) => named(u) ? u.name : `${u.city}那所${u.name.slice(u.name.lastIndexOf('所') + 1)}`;
+/** 志愿落空、按后面垫着的学校走了：录取那一行前面写一句（「第一志愿贵阳那所公办高职没够上，」） */
+export const gkMiss = (first: any, r: { ok: boolean; c?: any }) => r.ok && first && first.name !== r.c.name ? `第一志愿${gkCall(first)}没够上，` : '';
+
+// ===== 复读完再考 =====
+// 够得着的最好一所是哪一档（说给人听的）
+function tierWord(u: any) {
+  if (named(u)) return u.tier === '985' ? '985' : '211';
+  return ({ ben1: '省属重点', ben2: '公办本科', minban: '民办本科', zhiben: '职业本科' } as Record<string, string>)[u.tier] || (u.fee ? '民办高职' : '公办高职');
+}
+/** 复读这一年值不值：多考了几分，够得着的学校换没换一档。分数没变、考砸了的照直说；
+ *  benke：本省本科线（两年都在专科里的，说「还是没过本科线」）；work：考完不读了（只说分数，不说值不值） */
+export function gkAgain(last: { score: number; top: string; rk?: number }, score: number, top: string, topRk: number, benke: number, work = false) {
+  const d = score - last.score;
+  if (d <= -8) return `复读这一年反而考砸了，比去年少了${-d}分。`;
+  if (d < 10) return `复读了一年，分数和去年差不多（去年${last.score}分）。`;
+  if (work) return `复读一年，比去年多考了${d}分。`;
+  if (top && last.top && topRk > (last.rk ?? 0)) return `复读这一年没白熬，比去年多考了${d}分：去年只够得上${last.top}，今年够得上${top}了。`;
+  if (score < benke) return `复读一年，比去年多考了${d}分，还是没过本科线。`;
+  return `复读一年，比去年多考了${d}分，能上的学校还是和去年一个档次。`;
 }
