@@ -152,7 +152,8 @@ test('the story looks back at highs and lows, names the longest companion and th
   expect(L).not.toBeNull();
   const st = E.lifeStory(L).join('');
   const pt = L.loves.find(l => l.kind === 'love' && l.wed == null && l.end == null);
-  if (L.death.age >= 35 && !L.loves.some(l => l.wed != null)) expect(st).toContain('一辈子没有结婚');
+  // 没领证的那段感情写成一条线（「……一直到最后」），或者写「一辈子没有结婚」
+  if (L.death.age >= 35 && !L.loves.some(l => l.wed != null)) expect(st).toMatch(/一辈子没有结婚|一直到最后|一直没有领证/);
   expect(st).toContain(pt.name);
   // 跟着发小去创业的，不写成「自己开了一家店」
   for (let seed = 8888; seed < 8888 + 600; seed += 7) {

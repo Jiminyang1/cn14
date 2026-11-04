@@ -76,7 +76,7 @@ export const TAGS: [Tag, (L: Life) => boolean][] = [
   [{ k: 'careback', n: '回到了爸妈身边', d: '在外面多年，辞了工作回老家照顾爸妈', r: 2, fill: 1, x: 1 }, L => !!careBack(L)],
   [{ k: 'back', n: '落叶归根', d: '在外面漂了多年，最后回到了家乡', r: 1, fill: 1 }, L => !!L.death && L.places.length >= 2 && L.loc?.city === L.home.city],
   // 真的没换过单位：一辈子只有一段有工资的工作（同一行换了三家公司、被裁了两回的，原来也算「一辈子一份工作」）
-  [{ k: 'onejob', n: '一辈子一份工作', d: '一个单位干到了退休，二十五年以上', r: 3, fill: 1 }, L => { const js = L.jobs.filter(j => JOBS[j.job]?.m > 0); return js.length === 1 && L.age >= 50 && (L.docs || []).some(d => d.k === 'retire' && d.a - js[0].age >= 25); }],
+  [{ k: 'onejob', n: '一辈子一份工作', d: '一个单位干到了退休，二十五年以上', r: 2, fill: 1 }, L => { const js = L.jobs.filter(j => JOBS[j.job]?.m > 0); return js.length === 1 && L.age >= 50 && (L.docs || []).some(d => d.k === 'retire' && d.a - js[0].age >= 25); }],
   [{ k: 'earlywed', n: '早早成了家', d: '二十二岁以前就结了婚', r: 2, fill: 1 }, L => (firstWedAt(L) ?? 99) <= 22],
   [{ k: 'latewed', n: '四十岁才成家', d: '四十岁以后才结婚', r: 3, fill: 1 }, L => { const a = firstWedAt(L); return a != null && a >= 40 && a < 60; }],
   [{ k: 'latekid', n: '四十岁才有孩子', d: '四十岁以后才有了第一个孩子', r: 3, fill: 1 }, L => L.fam.kids.length > 0 && Math.min(...L.fam.kids.map(k => k.bornAt)) >= 40],
