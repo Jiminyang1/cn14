@@ -5,7 +5,9 @@ import type { Kid, Partner, Sex, Sibling } from './types';
 import { JOBS, PEN_MIN_YEARS, PEN_YEARS, RESID_PENSION, RESID_PENSION_JOBS, isWorking, retireAgeOf } from './career';
 import { PBY } from './data';
 import { S } from './state';
-import { log, major, seedSay } from './journal';
+import { log, major, seedRoll, seedSay } from './journal';
+import { wan } from './format';
+import { liquidBalance } from './accounts';
 import { chance, clamp, gauss, pick, wpick } from './rng';
 import { MONTHS, calMonth, calYear, perMonth } from './monthly';
 import { nowM } from './calendar';
@@ -23,7 +25,7 @@ declare module './types' {
     // 先你而去的孩子：名字、性别、走时几岁、你几岁、出生后第几个月（nowM）、有没有留下孩子。回响（content/echoes.ts「孩子先走」）和幸福的目标值（stats.ts 的 griefH）用
     kidLost?: { name: string; sex: Sex; age: number; at: number; m: number; gk?: number }[];
   }
-  interface Kid { diedAt?: number } // 走的时候你几岁
+  interface Kid { diedAt?: number; rt?: number } // diedAt：走的时候你几岁；rt：高考复读，1 这一年在复读、2 复读过了
 }
 
 // ===== 兄弟姐妹 =====
@@ -252,6 +254,8 @@ function kidGone(k: Kid) {
     const ma = S.sex === 'M' ? '爸' : '妈';
     out.push(`${n}走了，才${a}岁。${ta}${how}。`);
     if (k.ex) out.push(`离婚以后，${ta}一直跟着对方生活，你们一年见不了几面。`);
+    // 和你吵翻了、还没和好的（content/grown.ts 的 Kid.feud）：到最后也没说上话
+    else if (k.feud != null && k.mend == null) out.push(pick([`你们已经${Math.max(2, me - k.feud)}年没说过话了。你一直想，等${ta}先开口。`, `那一架以后，你们${Math.max(2, me - k.feud)}年没见过面。${ta}的电话号码，你存着，一直没打。`]));
     else if (slow) out.push(pick([`最后那几个月，你一直守在病床边，看着${ta}一天天瘦下去。`, `${ta}走的那天，拉着你的手说：「${ma}，别哭。」`]));
     else out.push(pick([`出事前几天，${ta}还打电话来，说周末回来吃饭。`, `${ta}手机里存着你的号码，备注是「${ma}」，一直置顶。`]));
     out.push(me >= 60 ? `白发人送黑发人。你${me}岁了，一直以为，会是${ta}送你走。` : '白发人送黑发人。葬礼上你站不住，是被人扶着的。');
@@ -330,8 +334,29 @@ export function sibYearStart() {
 // 年龄按孩子自己的生日算：出生后满几个 12 个月，在孩子的生日那个月长一岁（原来按你的生日长，0 岁那一年平均只有约 5.5 个月）。
 // 上小学和你本人同一条线（calendar.ts）：9 月 1 日前满 6 岁的当年 9 月入学，也就是 9 月时出生满 73–84 个月的那一次；
 // 高考在入学后第 12 年的 6 月，也就是 6 月时出生满 214–225 个月
-const KID_SCHOOL_MO: [number, number] = [73, 84], KID_GAOKAO_MO: [number, number] = [214, 225];
+const KID_SCHOOL_MO: [number, number] = [73, 84], KID_GAOKAO_MO: [number, number] = [214, 225], KID_RETAKE_MO: [number, number] = [226, 237];
 const inR = (x: number, r: [number, number]) => x >= r[0] && x <= r[1];
+// 孩子自己的性子（0–1，按种子和名字定，不耗随机数）：一辈子不变，长大以后去哪儿、走哪条路都看它（content/grown.ts）。
+// out：想不想往外走（去外地读书、去大城市、出国）；grit：倔不倔、要不要强（复读、创业、和你吵起来不低头）
+export const kidOut = (k: Kid) => seedRoll('kidOut|' + k.name);
+export const kidGrit = (k: Kid) => seedRoll('kidGrit|' + k.name);
+/** 考砸了要不要复读：只考上大专、没考上的，要强的孩子（没考上的更要强才肯），家里拿得出复读的钱 */
+const wantRetake = (k: Kid, t: string) => !k.ex && !k.rt && (t.includes('大专') ? kidGrit(k) >= 0.8 : t.startsWith('没有') && kidGrit(k) >= 0.9 && S.q >= 2)
+  && (S.q >= 3 || liquidBalance() >= placeInc() * 0.4);
+function retakeLine(k: Kid, t: string, fee: number) {
+  const ta = k.sex === 'M' ? '他' : '她', x = t.includes('大专') ? '只考上了大专' : '没考上';
+  return seedSay('krt' + k.name, [`${k.name}参加了高考，${x}。分数出来那天，${ta}把自己关在屋里，第二天早上出来说：「我要复读。」`,
+    `${k.name}参加了高考，${x}。${ta}说不甘心，要再考一年。你托人找了一所复读学校，一年${wan(fee)}。`,
+    `${k.name}参加了高考，离本科线差了二十来分。${ta}班上考砸了的几个同学都去复读了，${ta}也去了。`,
+    `${k.name}参加了高考，${x}。${ta}在饭桌上说：「再给我一年。」你看着${ta}，点了点头。`]);
+}
+function retakeDone(k: Kid, t: string) {
+  const ta = k.sex === 'M' ? '他' : '她';
+  return t.includes('本科') ? seedSay('krt2' + k.name, [`复读了一年，${k.name}又进了一回考场。这回考上了一所本科。查完分，${ta}给复读班的班主任打了个电话，说着说着哭了。`,
+    `${k.name}复读的那一年，瘦了十几斤。第二年考上了本科，${ta}把去年的那张成绩单撕了。`, `复读了一年，${k.name}考上了本科，比去年多了六十多分。你在家里的群里发了个红包，谁也没说为什么。`])
+    : seedSay('krt2' + k.name, [`复读了一年，${k.name}还是只考上了大专，比去年多了十几分。${ta}没再说什么，去报了到。`, `${k.name}复读完又考了一回，${t.includes('大专') ? '还是大专' : '还是没考上'}。${ta}说认了，那一年就当是多读了一年书。`,
+      `第二年高考，${k.name}考得比去年还差一点。${ta}在屋里坐了一下午，出来说：「不考了。」`]);
+}
 // 老大上小学、高考：原来「某上小学了。」八成的局里都有。按你小时候是谁送去上学的、你在哪、干什么挑一句接在后面（seedSay）
 function kidSchoolLine(k: Kid) {
   const t = k.sex === 'M' ? '他' : '她', pt = S.fam.married && S.fam.partner?.alive && S.fam.partner.city === S.loc.city ? S.fam.partner.name : '';
@@ -356,10 +381,14 @@ function kidsMonth(m: number) {
     const big = S.fam.kids.find(x => x !== k && x.alive && !x.ex && !x.away && x.bornM < k.bornM && x.age >= 7);
     // 送回老家的孩子上小学，content/kids.ts 在这个月开始时写（是老人送去的，不是你一手牵一个）
     if (cm === 9 && inR(mo, KID_SCHOOL_MO) && !k.away) log(!big ? kidSchoolLine(k) : big.age <= 12 ? `${k.name}也上小学了，和${big.name}在同一所学校。早上你一手牵一个送去。` : `${k.name}也上小学了。${big.name}当年的书包，${k.sex === 'M' ? '他' : '她'}嫌旧，不肯背。`, 'ev');
-    if (cm === 6 && inR(mo, KID_GAOKAO_MO)) {
-      // edge：小时候在不在身边、上初中那一问（content/kids.ts）留下的一点倾斜
-      const e = k.edge || 0;
-      const t = wpick([['考上了一所不错的本科', Math.max(0.05, 0.25 + S.q * 0.06 + (S.edu >= 6 ? 0.2 : 0) + e)], ['考上了大专', 0.5], ['没有继续读书，出去工作了', Math.max(0.02, 0.25 - S.q * 0.03 - e / 2)]]);
+    const re = k.rt === 1 && inR(mo, KID_RETAKE_MO);
+    if (cm === 6 && (inR(mo, KID_GAOKAO_MO) && !k.rt || re)) {
+      // edge：小时候在不在身边、上初中那一问（content/kids.ts）留下的一点倾斜；复读了一年的，考上本科的机会大一些，至少能上个大专
+      const e = (k.edge || 0) + (re ? 0.15 : 0);
+      const t = wpick([['考上了一所不错的本科', Math.max(0.05, 0.25 + S.q * 0.06 + (S.edu >= 6 ? 0.2 : 0) + e)], ['考上了大专', 0.5], ['没有继续读书，出去工作了', re ? 0.03 : Math.max(0.02, 0.25 - S.q * 0.03 - e / 2)]]);
+      if (re) { k.rt = 2; k.path = t; log(retakeDone(k, t), t.includes('本科') ? 'good' : 'ev'); continue; }
+      // 考砸了、要强的孩子：复读一年（这一年不填志愿，content/mid.ts 的 kidcollege 等明年）
+      if (wantRetake(k, t)) { const fee = Math.round(placeInc() * 0.2 / 1e3) * 1e3; k.rt = 1; eff({ money: -fee }); log(retakeLine(k, t, fee), 'ev'); continue; }
       const was = S.fam.kids.find(x => x !== k && x.path && x.bornM < k.bornM);
       k.path = t; log(was ? `轮到${k.name}高考了，${t}${was.path === t ? `，和${was.name}当年一样` : ''}。` : `${k.name}参加了高考，${t}。` + kidGkTail(k, t), 'ev');
     }
@@ -367,7 +396,8 @@ function kidsMonth(m: number) {
 }
 // 孩子的生日那个月：每年一次的结婚、生孩子判定
 function kidBirthday(k: Kid) {
-  if (k.age >= 23 && k.age <= 38 && !k.married && !k.wed && chance(0.11)) k.wed = 1; // 今年要结婚：先由抉择 kidhome 定家里出多少钱
+  // 今年要结婚：先由抉择 kidhome 定家里出多少钱。不打算结婚的、离过婚的（再婚在 content/grown.ts 写）不走这一步
+  if (k.age >= 23 && k.age <= 38 && !k.married && !k.wed && k.ln !== 'single' && k.div == null && k.rt !== 1 && chance(0.11)) k.wed = 1;
   if (k.married && (k.gk || 0) < 2 && k.age <= 42 && chance(0.12)) {
     k.gk = (k.gk || 0) + 1; S.flags.grandkids = (S.flags.grandkids || 0) + 1; S.flags.gkAt ??= S.age;
     // 儿子的孩子叫你爷爷、奶奶，女儿的孩子叫你外公、外婆

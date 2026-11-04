@@ -1,8 +1,10 @@
 // 人到中年：四十到六十岁的三个岔路口，和它们几年、十几年以后的回响（见 AGENTS.md「少而重的选择」「回响」）。
 // 原来活得长的人，四十岁以后到退休几乎没有一个弹窗：孩子大了、工作定了，日子只剩日常片段。这里放三个一生只问一次的决定，
 // 每一个都按处境出现，代价写在选项下面，后果过几年、十几年才回来：
-// · 孩子去哪儿读大学（kidcollege）：老大考上大学的那个暑假。留在身边读 / 去大城市 / 家里拿得出的，送出国。
-//   钱（一年多花多少）、孩子以后离你多远：孩子落脚的城市（Kid.city）就是你老了以后带孙辈、搬去孩子家、住院时谁来的那座城市（late.ts）；
+// · 孩子去哪儿读大学（kidcollege）：老大考上大学的那个暑假。就在近处读 / 去不远的省城、邻省 / 去很远的地方 / 家里拿得出的，送出国。
+//   钱（一年多花多少）、孩子以后离你多远。弟弟妹妹考上大学不再问（quiet），按处境自动定。自动的人生不再永远留在身边：
+//   看孩子的分数、想不想往外走（种子定）、和你亲不亲、家里拿不拿得出钱（grown.ts 的 colPull、colDef）。
+//   毕业以后落在哪座城市、长大以后走哪条路，在 grown.ts（Kid.city、Kid.dist、Kid.ln）；
 // · 换一行？（midjob）：四十出头到五十多，手上的活越来越难。学一门手艺、考个证换一行 / 拿出积蓄开个小店 / 守着现在的工作。
 //   考没考下来一年以后知道，店开得怎么样两三年以后知道，十几年以后还会被提起；
 // · 体检报告（midhealth）：四十七到五十九岁，体检查出了毛病。少干点、少挣点 / 把身体当回事（健身、每年体检、戒烟）/ 开点药，照旧。
@@ -15,10 +17,11 @@ import { S } from '../state';
 import { chance, ri, wpick } from '../rng';
 import { eff } from '../stats';
 import { wan } from '../format';
-import { log, major, noteMoney, seedSay, vary } from '../journal';
+import { evTimes, log, major, noteMoney, seedFresh, seedSay, vary, type SayOpt } from '../journal';
 import { nowM } from '../calendar';
 import { calMonth, perMonth } from '../monthly';
 import { kidsAlive } from '../family';
+import { kidClose } from '../actions';
 import { PBY } from '../data';
 import { placeInc } from '../place';
 import { JOBS, hire, isWorking, quitJob, raise, retireAge } from '../career';
@@ -28,18 +31,24 @@ import { marryKid } from '../kin';
 import { UNI_YEARS, uniFee } from '../finance';
 import { pz } from '../personality';
 import { PLANS } from '../plans';
+import { GROWN_DEC, GROWN_DOM, GROWN_EVENTS, abroadOf, colDef, colPull, farCity, grownDecisions, grownMonth, midCity, mjOf, nearCity } from './grown';
 
 declare module '../types' {
   interface Kid {
-    go?: 'near' | 'far' | 'abroad';           // 去哪儿读的大学（抉择 kidcollege）
+    go?: 'near' | 'mid' | 'far' | 'abroad';    // 去哪儿读的大学（抉择 kidcollege）：近处 / 不远（省城、邻近几省）/ 很远 / 国外
+    gc?: string;                               // 读书的那座城市（国外的是城市名）
+    gl?: string;                               // 出国读书的：哪个国家
+    ent?: number;                              // 哪个月开学（nowM）
+    goOff?: number;                            // 开学那天写过了
+    goW?: number;                              // 孩子想往外走，留在了近处（志愿表的回响）
     goFee?: { y: number; until: number };      // 比在本省读多花的钱：每年 9 月交，交到出生后第几个月（你的 nowM）
-    abroad?: number;                           // 出国读书以后留在了国外
+    abroad?: number;                           // 人在国外：出国读书还没回来，或者毕业以后留在了那边（grown.ts 的 settle）
   }
   interface Life { mid?: Mid }
 }
 interface Mid {
-  /** 孩子去哪儿读大学：选了什么、几岁、哪个孩子、去的城市（国外的连国家）、本科还是大专、哪个月开学 */
-  col?: { k: 'near' | 'far' | 'abroad'; at: number; kid: string; city: string; land?: string; lv: string; entry: number; off?: number };
+  /** 孩子去哪儿读大学：头一回问的是哪个孩子、选了什么、你几岁（弟弟妹妹的不再问；每个孩子去了哪儿记在 Kid.go、Kid.gc） */
+  col?: { k: string; at: number; kid: string };
   /** 换一行？：选了什么、几岁、原来做什么、学的是什么（learn）、店的本钱（shop）、到哪个月见分晓、结果 */
   job?: { k: 'learn' | 'shop' | 'stay'; at: number; from: string; what: string; to?: string; p?: number; cap?: number; due?: number; res?: 'ok' | 'fail' | 'boom' | 'meh' | 'bust' };
   /** 体检报告：选了什么、几岁、查出了什么 */
@@ -60,7 +69,7 @@ const byDef = (ch: any[], sc: Record<string, number>) => {
   return ch;
 };
 // 这一年里有没有排过别的大抉择：两个中年的岔路口不挤在一年里，也不和裁员、婚姻、爸妈病了、分家挤在一起
-const BUSY = ['kidcollege', 'midjob', 'midhealth', 'homeback', 'crisis', 'split', 'heritage', 'parentcare', 'layofflist'];
+const BUSY = ['kidcollege', 'midjob', 'midhealth', 'homeback', 'crisis', 'split', 'heritage', 'parentcare', 'layofflist', 'kidmoney', 'kidback', 'kididle'];
 const calm = () => BUSY.every(id => nowM() - (S.decAt?.[id] ?? -Infinity) >= 12);
 // 每年概率 p，按月换算（和 decisions.ts 的 yearly 一样：同一个年龄年里最多一次）
 const PM = new Map<number, number>();
@@ -71,24 +80,16 @@ const yearly = (id: string, p: number) => {
 };
 
 // ===== 孩子去哪儿读大学 =====
-// 外地的城市、国外的城市：按这一生的种子挑（seedSay，不耗随机数）。在外面读书多半就留在了那边（估计）
-const FAR_BEN = ['北京', '上海', '广州', '深圳', '杭州', '南京', '武汉', '成都', '西安'];
-const FAR_ZHUAN = ['深圳', '广州', '苏州', '杭州', '东莞'];
-const ABROAD: [string, string][] = [['英国', '伦敦'], ['澳大利亚', '墨尔本'], ['加拿大', '多伦多'], ['美国', '洛杉矶'], ['新加坡', '新加坡'], ['日本', '东京']];
+// 外地、国外的城市按这一生的种子挑（grown.ts 的 midCity、farCity、abroadOf，不耗随机数）
 // 出国读本科一年的学费加生活费（英、澳、加、美大致 25–45 万，估计取 30 万）
 const ABROAD_Y = 300000;
-/** 这个孩子今年考上了大学、还没开学：老大（离婚判给对方的不算） */
-const freshKid = () => kidsAlive().filter(k => !k.ex && k.age <= 19 && k.uni == null && !!k.path && (k.path.includes('本科') || k.path.includes('大专')))
+/** 这个孩子今年考上了大学、还没定去哪儿读：年纪最大的那个（离婚判给对方的不算；复读过的晚一岁） */
+const freshKid = () => kidsAlive().filter(k => !k.ex && k.age <= (k.rt ? 20 : 19) && k.uni == null && !k.go && !!k.path && (k.path.includes('本科') || k.path.includes('大专')))
   .sort((a, b) => a.bornM - b.bornM)[0];
 const lvOf = (k: Kid) => k.path.includes('本科') ? '本科' : '大专';
-/** 离家近的那座城市：住在村里的是省城 */
-const nearCity = () => S.loc.kind === 'rural' ? PBY[S.loc.p].cities[0] : S.loc.city;
-function farCity(lv: string, k: Kid) {
-  const xs = (lv === '本科' ? FAR_BEN : FAR_ZHUAN).filter(c => c !== S.loc.city && c !== nearCity());
-  return seedSay('kcFar' + k.name, xs);
-}
-const abroadOf = (k: Kid) => { const i = ABROAD.findIndex(x => x[1] === seedSay('kcAb' + k.name, ABROAD.map(y => y[1]))); return ABROAD[Math.max(0, i)]; };
-const colKid = () => { const c = M().col; return c ? kidsAlive().find(k => k.name === c.kid) : undefined; };
+const we = () => pt() ? '你们' : '你';
+/** 一句话按种子挑，同一局里另一个孩子写过的不再用（和 grown.ts 的 sayK 一样） */
+const sayK = (key: string, k: Kid, xs: SayOpt[]) => seedFresh('gw.' + key, xs) || seedSay('gw.' + key + '.' + k.name, xs);
 
 // ===== 换一行？ =====
 // 按干的是什么活分几类：为什么是现在、学什么、开什么店、守着是什么样子。to：学成了换成哪一行（没有的就是同一行里涨一截）
@@ -127,35 +128,47 @@ const fixMo = () => {
 };
 
 // ===== 每个月开始时（decisions.ts 的 monthDecisions 最先调用） =====
-/** 结算到期的事：孩子开学、多交的学费、出国的孩子在那边结婚、考没考下来、店开得怎么样、少干点的那几年 */
+/** 结算到期的事：孩子长大以后的那条线（grown.ts）、孩子开学、多交的学费、在国外的孩子在那边结婚、考没考下来、店开得怎么样、少干点的那几年 */
 export function midMonth() {
-  const G = S.mid; if (!G) return;
+  grownMonth();
   const now = nowM(), cm = calMonth();
   // 留在国外的孩子在那边结婚：不问婚房陪嫁（kidhome 问的是这座城市的房子），飞过去参加婚礼
   for (const k of kidsAlive()) if (k.abroad && k.wed === 1) {
     const x = r1000(placeInc() * 0.3);
     marryKid(k, x, 0);
-    log(`${k.name}在${k.city}结婚了，对方是在那边认识的。婚礼${pt() ? '你们' : '你'}是飞过去参加的：在一块草坪上，没有酒席，也没有人闹洞房。你包的红包，${ta(k)}说那边不兴这个，还是收下了。`, 'good');
+    log(sayK('kcWedA', k, [`${k.name}在${k.city}结婚了，对方是在那边认识的。婚礼${pt() ? '你们' : '你'}是飞过去参加的：在一块草坪上，没有酒席，也没有人闹洞房。你包的红包，${ta(k)}说那边不兴这个，还是收下了。`,
+      `${k.name}在${k.city}结婚了。${pt() ? '你们' : '你'}办了签证飞过去，在一间小教堂里坐了半个钟头。回来的飞机上，你翻着手机里的照片，一张也舍不得删。`,
+      `${k.name}发来视频，说领证了，对方是同一个实验室的。婚礼说等回国再补办，后来也没补办。`]), 'good');
   }
-  const C = G.col, kd = colKid();
-  if (C && kd && cm === 9) {
-    // 开学那天
-    if (!C.off && now >= C.entry) { C.off = 1; log(colOff(C, kd), 'ev'); }
-    // 比在本省读多花的钱（在本省读的那一份 finance.ts 的 uniMonth 照常交）
-    if (kd.goFee && now < kd.goFee.until) { changeMoney(-kd.goFee.y); noteMoney(`${kd.name}${C.k === 'abroad' ? '在国外' : '在外地'}读书多花的钱`, -kd.goFee.y); }
+  // 开学那天、比在本省读多花的钱（在本省读的那一份 finance.ts 的 uniMonth 照常交）
+  if (cm === 9) for (const k of kidsAlive()) if (k.go && k.ent != null) {
+    if (!k.goOff && now >= k.ent) { k.goOff = 1; log(colOff(k), 'ev'); }
+    if (k.goFee && now < k.goFee.until) { changeMoney(-k.goFee.y); noteMoney(`${k.name}${k.go === 'abroad' ? '在国外' : '在外地'}读书多花的钱`, -k.goFee.y); }
   }
+  const G = S.mid; if (!G) return;
   const J = G.job;
   if (J && J.due != null && now >= J.due && !J.res) jobDue(J);
   // 少干点的那几年：不加班、不熬夜，身体一年年养回来一点（和常去健身差不多，估计）；退了休、换了工作就不算了
   const H = G.hc;
   if (H && H.k === 'slow' && isWorking()) S.st.hl = Math.min(100, S.st.hl + 0.1);
 }
-function colOff(C: NonNullable<Mid['col']>, k: Kid) {
-  const t = ta(k), p = pt();
-  if (C.k === 'near') return C.city === S.loc.city ? `${k.name}开学了。学校离家坐公交四十分钟，住校，周五晚上就背着一大包脏衣服回来了。` : `送${k.name}去${C.city}报到。大巴开了两个多小时，${t}的宿舍在六楼，你一口气扛了上去。周末${t}说不回来了，下周再回。`;
-  if (C.k === 'far') return seedSay('kcOff', [`送${k.name}去${C.city}报到。铺好床、买好脸盆暖壶，${t}催你们早点回去。回来的高铁上，${p ? `${p.name}一直看着窗外` : '你一直看着窗外'}，谁也没说话。`,
-    `${k.name}一个人拖着箱子去的${C.city}，不让送。晚上发来一张照片：宿舍的窗户外面，是一大片你没见过的楼。`]);
-  return `在机场送${k.name}去${C.land}。过了安检，${t}回头挥了挥手，就看不见了。${p ? `${p.name}在停车场的车里坐了很久，才把车开出去。` : '你在机场大厅坐了很久，才去坐车。'}`;
+/** 开学那天：近处的、坐大巴去省城的、坐高铁去不远的、去很远的、出国的，各几种说法 */
+function colOff(k: Kid) {
+  const t = ta(k), p = pt(), c = k.gc || '';
+  if (k.go === 'near' && c === S.loc.city) return sayK('kcOffH', k, [`${k.name}开学了。学校离家坐公交四十分钟，住校，周五晚上就背着一大包脏衣服回来了。`,
+    `开学那天你开车送${k.name}去的，后备箱塞满了被褥、脸盆、一箱牛奶。宿舍在五楼，你上下跑了五趟。`, `${k.name}不让送，自己拖着箱子坐地铁去的学校。晚上发来一张照片：宿舍的上铺，床帘已经挂好了。`,
+    `报到那天下着雨。你帮${k.name}铺好床，在食堂吃了一顿饭才走。走到校门口回头看，${t}已经和室友有说有笑了。`,
+    `开学那天，${k.name}只让你送到校门口。你看着${t}拖着箱子走进去，混进一群穿军训服的孩子里，一下子就找不着了。`, `${k.name}住校了，学校离家不过几站地。头一个星期，${t}天天晚上打电话回来，问家里的菜是怎么做的。`,
+    `${k.name}的室友是外地来的，开学那天就跟着${t}回家吃了顿饭。你做了一桌菜，两个孩子吃得一点不剩。`]);
+  if (k.go === 'near') return sayK('kcOffN', k, [`送${k.name}去${c}报到。大巴开了两个多小时，${t}的宿舍在六楼，你一口气扛了上去。周末${t}说不回来了，下周再回。`,
+    `${k.name}去${c}报到，是坐早上第一班大巴走的。${t}在车上给你发消息：「到了，人好多。」`, `送${k.name}去${c}上学，你头一回进了大学的校门。${t}在前面带路，你在后面拎着箱子，觉得${t}一下子长大了。`]);
+  if (k.go === 'mid') return sayK('kcOffM', k, [`送${k.name}去${c}报到，高铁一个多钟头。安顿好了，${t}送你到地铁口，挥了挥手就回去了。`,
+    `${k.name}去${c}读书了。你送到车站，${t}说：「又不远，放假就回来。」车开了，你在站台上站了一会儿。`, `开学那天，${p ? `你和${p.name}` : '你'}陪${k.name}去了${c}。逛了一圈校园，${t}嫌你们走得慢，让你们早点回去。`]);
+  if (k.go === 'far') return sayK('kcOffF', k, [`送${k.name}去${c}报到。铺好床、买好脸盆暖壶，${t}催你们早点回去。回来的路上，${p ? `${p.name}一直看着窗外` : '你一直看着窗外'}，谁也没说话。`,
+    `${k.name}一个人拖着箱子去的${c}，不让送。晚上发来一张照片：宿舍的窗户外面，是一大片你没见过的楼。`, `去${c}的火车坐了一整夜。${k.name}在上铺睡得很香，你在下铺一夜没合眼。`,
+    `${k.name}去${c}上学了。走的那天早上，你煮了一锅鸡蛋，${t}只带走了四个。`]);
+  return sayK('kcOffA', k, [`在机场送${k.name}去${k.gl}。过了安检，${t}回头挥了挥手，就看不见了。${p ? `${p.name}在停车场的车里坐了很久，才把车开出去。` : '你在机场大厅坐了很久，才去坐车。'}`,
+    `${k.name}飞去${k.gl}的那天，你一直跟到安检口。${t}的箱子里塞着你装的两包榨菜和一瓶辣椒酱，过安检的时候被拿出来了一瓶。`, `${k.name}到了${c}，发来一句「落地了」。那边是早上，这边是半夜。你看了一眼，又睡不着了。`]);
 }
 function jobDue(J: NonNullable<Mid['job']>) {
   if (J.k === 'learn') {
@@ -199,7 +212,9 @@ export function midDecisions(): string[] {
   if (!S.indep || S.flags.disabled) return d;
   // 老大考上了大学的那个暑假（7、8 月；6 月底才出分）：一生只问这一次
   const cm = calMonth();
-  if (a >= 36 && once('kidcollege') && (cm === 7 || cm === 8) && freshKid()) d.push('kidcollege');
+  if (a >= 34 && (cm === 7 || cm === 8) && freshKid()) d.push('kidcollege');
+  // 孩子长大以后来问你的事（grown.ts）：创业要钱、离了婚要回来住、在家待着
+  d.push(...grownDecisions());
   if (!calm()) return d;
   const J = JOBS[S.job];
   // 离退休不到四年的不问（干体力活的女性五十五岁退休：五十三岁问换一行说不通）
@@ -210,49 +225,68 @@ export function midDecisions(): string[] {
 
 // ===== 抉择 =====
 export const MID_DEC = {
+  ...GROWN_DEC, // 孩子长大以后来问你的事（grown.ts）
   kidcollege: {
     fork: true,
+    // 弟弟妹妹考上大学不再问：按处境自动定（同一个问题不反复问）
+    quiet: () => !!M().col,
     build: () => {
       const k = freshKid(); if (!k) return null;
       const lv = lvOf(k), t = ta(k), Y = UNI_YEARS[lv], base = uniFee(lv), cash = Math.max(0, liquidBalance());
-      const nc = nearCity(), fc = farCity(lv, k), [land, ac] = abroadOf(k);
-      const extra = r1000(base * 0.4), abY = Math.max(0, ABROAD_Y - base);
+      const nc = nearCity(), mc = midCity(k, lv), fc = farCity(k, lv), [land, ac] = abroadOf(k);
+      const extraM = r1000(base * 0.25), extra = r1000(base * 0.4), abY = Math.max(0, ABROAD_Y - base);
       const nearL = S.loc.kind === 'rural' ? `报${nc}的学校，离家近` : nc === PBY[S.loc.p].cities[0] || lv === '大专' ? `就在${nc}读` : `留在${PBY[S.loc.p].n}，报离家近的学校`;
       const ch: any[] = [
-        { k: 'near', label: nearL, sub: `一年约${wan(base)} · 周末能回家 · 毕业多半回到${nc === S.loc.city ? '你身边' : nc}` },
-        { k: 'far', label: `去${fc}读`, sub: `一年多花约${wan(extra)} · 毕业多半留在${fc}，一年回来一两趟` },
+        { k: 'near', label: nearL, sub: `一年约${wan(base)} · 周末能回家` },
+        ...(mc ? [{ k: 'mid', label: `去${mc}读`, sub: `一年多花约${wan(extraM)} · 节假日回来` }] : []),
+        { k: 'far', label: `去${fc}读`, sub: `一年多花约${wan(extra)} · 一年回来一两趟，毕业多半留在那边` },
       ];
       // 送出国：手上的钱够付一年半的才说得上（不然不是一条路，不列出来）
       const canAb = lv === '本科' && cash >= ABROAD_Y * 1.5;
       if (canAb) ch.push({ k: 'abroad', label: `送${t}去${land}读书`, sub: `一年约${wan(ABROAD_Y)}，${Y}年约${wan(ABROAD_Y * Y)} · 多半留在国外，一年见一面` });
-      // 自动的人生：家里紧的、只有这一个孩子的、自己年纪大了的留在身边；自己读过大学、敢闯的让孩子出去；出过国的、钱多的送出国
-      const one = kidsAlive().filter(x => !x.ex).length === 1;
-      byDef(ch, {
-        near: 1 + (S.q <= 2 ? 0.5 : 0) + (one ? 0.3 : 0) + (S.age >= 50 ? 0.3 : 0) + 0.3 * pz('a') - 0.3 * pz('r'),
-        far: 1 + (S.edu >= 6 ? 0.4 : 0) + (S.loc.kind === 'rural' ? 0.2 : 0) + (S.q >= 4 ? 0.2 : 0) + 0.3 * pz('r') + 0.2 * pz('e') - (cash < extra * Y ? 0.6 : 0),
-        abroad: 0.6 + (S.q >= 5 ? 0.4 : 0) + (S.flags.abroad ? 0.8 : 0) + 0.4 * pz('r') + (cash >= ABROAD_Y * Y * 1.5 ? 0.4 : -0.3),
-      });
-      const wants = seedSay('kcWant' + k.name, [`${t}自己想去${fc}，说那边机会多。`, `${t}嘴上说「都行」，可志愿书翻得最多的那几页，都是${fc}的学校。`, `${t}班上考得好的，大半都报了外省。`]);
-      const pw = pt() ? `${pt().name}想让${t}留在身边。` : '';
+      // 自动的人生：孩子自己想走多远（种子定）、分数、和你亲不亲、家里拿不拿得出外地多花的那份钱（grown.ts 的 colPull）
+      const v = colPull(k, cash < extra * Y), def = colDef(v, new Set(ch.map(c => c.k)), cash >= ABROAD_Y * Y);
+      for (const c of ch) c.w = c.k === def ? 1 : 0;
+      // 孩子自己怎么想：想走远的、想去不远的、想留在近处的
+      const wants = v >= 1.1 ? seedSay('kcWant' + k.name, [`${t}自己想去${fc}，说那边机会多。`, `${t}嘴上说「都行」，可志愿书翻得最多的那几页，都是${fc}的学校。`, `${t}班上考得好的，大半都报了外省。`])
+        : v >= 0.8 && mc ? seedSay('kcWantM' + k.name, [`${t}说想去${mc}，不远不近，放假能回来。`, `${t}问你：「${mc}的学校怎么样？」问了好几回。`, `${t}的同桌报了${mc}，${t}也想去。`])
+        : seedSay('kcWantN' + k.name, [`${t}说想离家近一点，周末能回来吃饭。`, `${t}说不想跑太远，「外面哪有家里好」。`, `${t}翻了半天志愿书，最后说：「我就在家门口读吧。」`]);
+      const pw = pt() ? seedSay('kcPw' + k.name, [`${pt().name}想让${t}留在身边。`, `${pt().name}说孩子大了，让${t}自己定。`, `${pt().name}一晚上没说话，最后说了一句：「别走太远。」`]) : '';
+      const sib = S.fam.kids.find(x => x !== k && x.go && x.gc);
       return {
-        title: '去哪儿读大学', body: `${k.name}${lv === '本科' ? '考上了本科' : '考上了大专'}。填志愿那几天，一家人对着志愿书研究到半夜。${wants}${pw}${canAb ? `${t}的同学里，有几个已经在办出国了。` : ''}`,
-        choices: ch, ctx: { kid: k.name, lv, nc, fc, land, ac, extra, abY, Y },
+        title: '去哪儿读大学', body: `${k.name}${lv === '本科' ? '考上了本科' : '考上了大专'}。${sib ? `${sib.name}当年去的是${sib.gc}。` : '填志愿那几天，一家人对着志愿书研究到半夜。'}${wants}${pw}${canAb ? `${t}的同学里，有几个已经在办出国了。` : ''}`,
+        choices: ch, ctx: { kid: k.name, lv, nc, mc, fc, land, ac, extra, extraM, abY, Y, v },
       };
     },
     apply: (k: string, c: any) => {
       const kd = kidsAlive().find(x => x.name === c.kid); if (!kd) return null;
       const t = ta(kd), now = nowM(), entry = now + ((9 - calMonth() + 12) % 12), until = entry + c.Y * 12;
-      const city = k === 'near' ? c.nc : k === 'far' ? c.fc : c.ac;
-      kd.go = k as any; kd.city = city;
-      M().col = { k: k as any, at: S.age, kid: kd.name, city, lv: c.lv, entry, ...(k === 'abroad' ? { land: c.land } : {}) };
+      const city = k === 'near' ? c.nc : k === 'mid' ? c.mc : k === 'far' ? c.fc : c.ac;
+      kd.go = k as any; kd.gc = city; kd.ent = entry; if (k === 'abroad') kd.gl = c.land;
+      M().col ||= { k, at: S.age, kid: kd.name };
+      const mj = mjOf(kd), pw = pt() ? pt().name : '';
+      const mjW = seedSay('kcMj' + kd.name, ['', `专业挑的是${mj}。`, `专业是${t}自己挑的：${mj}。`, `专业报的是${mj}，你说这个好找工作。`]);
       // 孩子长大以后和你的亲疏（actions.ts 的 closeYear）：留在身边的近一些，去了外地、国外的远一些
-      if (k === 'near') { kd.tie = (kd.tie || 0) + 4; eff({ h: 1 }); return { t: `${kd.name}的志愿填的都是${c.nc}的学校。${t}有点不甘心，填完那天一个人在屋里坐了一晚上。你心里松了一口气。`, small: 1 }; }
+      if (k === 'near') {
+        kd.tie = (kd.tie || 0) + 4; eff({ h: 1 }); if (c.v >= 0.9) kd.goW = 1;
+        return { t: sayK('kcNear', kd, [[c.v >= 0.9, `${kd.name}的志愿填的都是${c.nc}的学校。${t}有点不甘心，填完那天一个人在屋里坐了一晚上。你心里松了一口气。`],
+          `${kd.name}报了${c.nc}的学校，说离家近，周末能回来吃饭。你嘴上说「没出息」，转身就去菜市场买了条鱼。`, `志愿表交上去那天，${kd.name}说：「我就在${c.nc}读，你们放心。」你说：「谁不放心了。」`,
+          `${kd.name}的志愿一个也没出${PBY[S.loc.p].n}。${pw ? `${pw}高兴了好几天，` : ''}逢人就说孩子懂事。`, `${kd.name}说外面的学校看了一圈，还是${c.nc}的好，吃得惯。你没说什么，那天晚上多喝了两杯。`,
+          `填志愿那天，${kd.name}把${c.nc}的几所学校排在了最前面。${t}说：「离家近，有事好照应。」你听着，觉得${t}像个大人了。`]) + mjW, small: 1 };
+      }
+      if (k === 'mid') {
+        kd.goFee = { y: c.extraM, until };
+        return { t: sayK('kcMid', kd, [`${kd.name}报了${c.mc}的学校。${t}说不远，高铁一个多钟头，想回来就回来。`, `${kd.name}的志愿填在了${c.mc}。你在地图上量了量：比你想的近，也比你想的远。`,
+          `${kd.name}最后挑了${c.mc}的一所学校，说那边的专业好一点。你说：「放假就回来。」`]) + mjW, small: 1 };
+      }
       if (k === 'far') {
         kd.tie = (kd.tie || 0) - 3; kd.goFee = { y: c.extra, until };
-        return { t: `${kd.name}的志愿全填在了${c.fc}。你嘴上说「去吧，趁年轻」，夜里翻来覆去睡不着。`, small: 1 };
+        return { t: sayK('kcFar', kd, [`${kd.name}的志愿全填在了${c.fc}。你嘴上说「去吧，趁年轻」，夜里翻来覆去睡不着。`, `${kd.name}报了${c.fc}的学校。你查了查，路上要大半天。`,
+          `${kd.name}说要去${c.fc}，越远越好。你听了心里一沉，嘴上说：「去看看也好。」`, `${kd.name}的志愿书上，${c.fc}那几页画满了圈。${pw ? `${pw}劝了两回` : '你劝了两回'}，没劝住。`]) + mjW, small: 1 };
       }
       kd.tie = (kd.tie || 0) - 8; kd.abroad = 1; kd.goFee = { y: c.abY, until };
-      return `托中介办了${c.land}的学校，一年${wan(ABROAD_Y)}。签证下来那天，你把${kd.name}的护照翻来覆去看了好几遍。${S.flags.abroad ? `你自己当年出国读书，${S.flags.abroad.city}的冬天有多冷，你还记得。` : ''}`;
+      return sayK('kcAbr', kd, [`托中介办了${c.land}的学校，一年${wan(ABROAD_Y)}。签证下来那天，你把${kd.name}的护照翻来覆去看了好几遍。`, `${kd.name}要去${c.land}读书了。办签证、买机票、换外币，你跑了一个暑假，比${t}还忙。`,
+        `送${kd.name}出国的钱，是${we()}攒了半辈子的。${t}说以后挣了钱都还你，你说先把书读好。`]) + (S.flags.abroad ? `你自己当年出国读书，${S.flags.abroad.city}的冬天有多冷，你还记得。` : '');
     },
   },
 
@@ -348,28 +382,39 @@ export const MID_DEC = {
 
 // ===== 回响 =====
 // 几年、十几年以后，当年的那个决定又被提起来
-const HC = () => S.mid?.hc, MJ = () => S.mid?.job, COL = () => S.mid?.col;
+const HC = () => S.mid?.hc, MJ = () => S.mid?.job;
+/** 在国外的孩子（离婚判给对方的不算） */
+const abKid = () => kidsAlive().find(k => !k.ex && k.abroad && k.age >= 20);
+/** 老了以后写孩子在哪儿的那一个：落了脚、三十五岁以上、没和你住在一起、没吵翻（离得最近的那个） */
+const DIST_N: Record<string, number> = { here: 0, near: 1, far: 2, abroad: 3 };
+// 留守长大、和你生分的那个，kids.ts 的 kdOld 写过了（一个月打一次电话）：这里不再写
+const oldKid = () => S.flags.oldLive || S.flags.grandHelp ? undefined : kidsAlive().filter(k => !k.ex && k.set != null && k.age >= 35 && !k.live && !k.rent && !(k.feud != null && k.mend == null) && !(S.done.kdOld != null && (k.awayY || 0) >= 5))
+  .sort((a, b) => DIST_N[a.dist || 'here'] - DIST_N[b.dist || 'here'])[0];
 export const MID_EVENTS: any[] = [
-  // 孩子毕业了：留在了哪儿
-  { id: 'kcGrad', a: [40, 80], once: 1, w: 8, c: () => { const C = COL(), k = colKid(); return !!C && !!k && S.age - C.at >= (C.lv === '本科' ? 4 : 3) && k.age >= 21; }, run: () => {
-    const C = COL(), k = colKid(), t = ta(k);
-    if (C.k === 'near') return `${k.name}毕业了，回了${C.city === S.loc.city ? '家' : C.city}，${seedSay('kcGradN', ['在一家单位上班', '考进了一家事业单位', '进了一家公司'])}。每个周末回来吃饭，进门先打开冰箱。`;
-    if (C.k === 'far') return seedSay('kcGradF', [`${k.name}毕业以后留在了${C.city}。你去看过一次：${t}和人合租，房间只放得下一张床和一张桌子。${t}说挺好，你没说什么，回来的路上一直在算那边的房价。`,
-      `${k.name}在${C.city}找到了工作，打电话回来说不回去了。你说「挺好」，挂了电话，在阳台上站了很久。`]);
-    return `${k.name}在${C.city}找到了工作，说想留下来。视频里，${t}身后是一扇大窗户，外面在下雨。你说「挺好」。挂了电话，你一个人坐了很久。`;
+  ...GROWN_EVENTS, // 孩子长大以后的回响（grown.ts）
+  // 孩子毕业以后落在哪儿、长大以后走的那条路：grown.ts（每个孩子一条线）
+  // 在国外的孩子：隔着时差打电话、飞过去看。第二回接着第一回写
+  { id: 'kcCall', a: [44, 100], gap: 8, max: 2, w: 3, c: () => !!abKid(), run: () => {
+    const k = abKid(), t = ta(k);
+    return evTimes('kcCall') <= 1 ? sayK('kcCall1', k, [`${k.name}从${k.city}打来视频。那边是早上，这边是晚上。${t}在吃早饭，你在洗碗，两个人隔着手机，各忙各的，说了半个钟头。`,
+      `${k.name}的视频总是在你快睡的时候打来。${t}那边天刚亮，你这边已经关了灯，又摸黑坐起来接。`, `${k.name}在视频里给你看${t}住的地方：窗外是一片草坪，有人在遛狗。你看了半天，说：「挺好，就是太冷清。」`])
+      : sayK('kcCall2', k, [`飞去${k.city}看${k.name}，住了一个月。听不懂话，不认得路，每天在小区里转一圈，等${t}下班。回来的飞机上，你睡得特别香。`,
+        `${k.name}说给你办好了签证，让你过去住一阵。你去了，住了二十天，天天在${t}家做饭。走的那天，${t}冰箱里冻满了你包的饺子。`]);
   } },
-  // 出国的孩子：隔着时差打电话
-  { id: 'kcCall', a: [44, 100], gap: 8, max: 2, w: 3, c: () => { const C = COL(), k = colKid(); return C?.k === 'abroad' && !!k && S.age - C.at >= 2; }, run: () => {
-    const C = COL(), k = colKid();
-    return vary('kcCall', [`${k.name}从${C.city}打来视频。那边是早上，这边是晚上。${ta(k)}在吃早饭，你在洗碗，两个人隔着手机，各忙各的，说了半个钟头。`,
-      `飞去${C.city}看${k.name}，住了一个月。听不懂话，不认得路，每天在小区里转一圈，等${ta(k)}下班。回来的飞机上，你睡得特别香。`]);
-  } },
-  // 老了以后：孩子离你多远
-  { id: 'kcOld', a: [60, 100], once: 1, w: 5, c: () => { const C = COL(), k = colKid(); return !!C && !!k && S.age - C.at >= 14; }, run: () => {
-    const C = COL(), k = colKid(), t = ta(k);
-    if (C.k === 'near') return `${k.name}就住在${C.city === S.loc.city ? '两站路外' : C.city}，隔三岔五拎着菜过来。你的药吃完了，${t}比你先知道。当年那张志愿表，${t}没再提过。`;
-    if (C.k === 'far') return `过年${k.name}一家从${C.city}回来，住了五天。走的那天，你往后备箱里塞了两箱吃的。车开走了，屋里一下子空了。当年送${t}去${C.city}的时候，你就知道会是这样。`;
-    return `${k.name}在${C.city}待了快二十年了。${(k.gk || 0) > 0 ? `孙辈叫你的那一声，有点洋腔洋调。` : ''}${t}说接你过去住，你去过两回，住不惯，又回来了。`;
+  // 老了以后：孩子离你多远（和孩子住在一起的、住养老院的不写；和你吵翻了还没和好的不写）
+  { id: 'kcOld', a: [60, 100], once: 1, w: 5, c: () => !!oldKid(), run: () => {
+    const k = oldKid(), t = ta(k);
+    if (k.abroad) return sayK('kcOldA', k, [`${k.name}在${k.city}待了快二十年了。${(k.gk || 0) > 0 ? '孙辈叫你的那一声，有点洋腔洋调。' : ''}${t}说接你过去住，你去过两回，住不惯，又回来了。`,
+      `${k.name}在${k.land}入了籍。${t}说这样出入方便，你说：「你自己知道就行。」挂了电话，你在阳台上站了很久。`, `每年春节，${k.name}从${k.city}打来视频，隔着屏幕给你拜年。你把手机立在饭桌上，像是${t}也坐在那儿。`]);
+    if (k.dist === 'far') return sayK('kcOldF', k, [`过年${k.name}一家从${k.city}回来，住了五天。走的那天，你往后备箱里塞了两箱吃的。车开走了，屋里一下子空了。`,
+      `${k.name}在${k.city}，一年回来一趟。每回走，你都说「不用惦记我」，说完自己先转过身去。`, `${k.name}说等退休了就回来陪你。你算了算，那时候你都快九十了。`]);
+    if (k.dist === 'near') return sayK('kcOldN', k, [`${k.name}在${k.city}，开车两三个钟头。你过生日那天，${t}请了假回来，进门先去厨房看了看冰箱。`, `${k.name}说高铁一个钟头，想回就回。可一年下来，也就回来了五六趟。你不怪${t}，${t}忙。`,
+      `${k.name}每个月从${k.city}回来一趟，帮你把药分好，装进一个格子药盒里。`]);
+    // 同一座城市：亲的隔三岔五来，不亲的一个月来不了一回
+    S.done['kcOld.' + k.name] = S.age; // kids.ts 的 kdOld 不再写这个孩子
+    if (kidClose(k) < 60) return sayK('kcOldHc', k, [`${k.name}就住在城东，一个月也难得来一回。来了坐一会儿，看看手机，就说还有事。`, `${k.name}离你不过几站路，逢年过节才来。你有时候在超市碰见${t}，两个人都愣了一下。`]);
+    return sayK('kcOldH', k, [`${k.name}就住在两站路外，隔三岔五拎着菜过来。你的药吃完了，${t}比你先知道。${k.goW ? '当年那张志愿表，' + t + '没再提过。' : ''}`,
+      `${k.name}每天下了班绕过来一趟，坐不了十分钟就走。你知道${t}忙，也知道${t}是来看你的。`, `${k.name}家离你这儿骑车一刻钟。你包了饺子，打个电话，${t}就过来拿，顺手把你的垃圾带下楼。`]);
   } },
   // 换一行：十来年以后
   { id: 'mjLate', a: [52, 90], once: 1, w: 5, c: () => { const J = MJ(); return !!J && !!J.res && S.age - J.at >= 8; }, run: () => {
@@ -401,4 +446,4 @@ export const MID_EVENTS: any[] = [
     return H.k === 'slow' ? `你常说，${H.at}岁那年少挣的那些钱，换来了后来这些年。` : seedSay('hcOldF', [`每天晚饭后那一万步，你走了十几年。小区里一起走的人，换了好几拨。`, `${H.at}岁那年办的健身卡，你续了十几年。前台的小姑娘换了好几个，都认得你。`]);
   } },
 ];
-export const MID_DOM: Record<string, string> = { kcGrad: 'family', kcCall: 'family', kcOld: 'family', mjLate: 'work', mjStay: 'work', hcRe: 'health', hcIll: 'health', hcOld: 'health' };
+export const MID_DOM: Record<string, string> = { ...GROWN_DOM, kcCall: 'family', kcOld: 'family', mjLate: 'work', mjStay: 'work', hcRe: 'health', hcIll: 'health', hcOld: 'health' };

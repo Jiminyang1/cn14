@@ -51,7 +51,8 @@ test('the share card reads top to bottom like the file, and everything fits on i
     expect(card.w).toBe(CARD_W);
     expect(card.h).toBeGreaterThan(1400);
     const top = (role: string) => Math.min(...texts(card.ops, role).map(o => o.y));
-    const order = ['tab', 'name', 'born', 'died', 'scene', 'moment', 'tag', 'fork', 'alt', 'brand'];
+    // 一个标签也没拿到的一生也有（标签只给少见的事），那一行就不画
+    const order = ['tab', 'name', 'born', 'died', 'scene', 'moment', 'tag', 'fork', 'alt', 'brand'].filter(r => r !== 'tag' || info.tags.length);
     for (const r of order) expect(texts(card.ops, r).length, r).toBeGreaterThan(0);
     for (let i = 1; i < order.length; i++) expect(top(order[i - 1]), `${order[i - 1]} 在 ${order[i]} 上面`).toBeLessThan(top(order[i]));
     // 插画在生卒和离世那一句之间

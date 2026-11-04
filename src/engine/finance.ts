@@ -283,7 +283,7 @@ function uniMonth(m: number) {
     const lv = uniLv(k);
     if (!k.alive || k.ex || !lv) continue;
     const first = k.uni == null;
-    if (first) { if (k.age > 19) continue; k.uni = nowM() + UNI_YEARS[lv] * MONTHS; }
+    if (first) { if (k.age > (k.rt ? 20 : 19)) continue; k.uni = nowM() + UNI_YEARS[lv] * MONTHS; } // 复读过一年的晚一岁
     if (!kidAtUni(k)) continue;
     const fee = uniFee(lv), cash = Math.max(0, liquidBalance());
     const loan = Math.min(Math.max(0, fee - cash), STU_LOAN_CAP[lv]);
