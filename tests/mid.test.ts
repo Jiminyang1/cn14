@@ -15,11 +15,12 @@ const D = E.DEC as any;
 /** 按处境定下的默认：恰好一项权重为 1，别的为 0 */
 const defOf = (d: any) => d.choices.filter((c: any) => c.w === 1).map((c: any) => c.k);
 
-test('kid going to college: near / far (and abroad only when the family can pay), a fixed default, and where the kid ends up', () => {
+test('kid going to college: near / not far / far (and abroad only when the family can pay), a fixed default, and where the kid studies', () => {
   const L = adult();
   const k = E.haveKid0(); k.age = 18; k.bornM = nowM() - 18 * 12 - 1; k.path = '考上了一所不错的本科';
   const d = D.kidcollege.build();
-  expect(d.choices.map((c: any) => c.k)).toEqual(['near', 'far']); // 三十万存款，送不起出国
+  const ks = d.choices.map((c: any) => c.k);
+  expect(ks[0]).toBe('near'); expect(ks).toContain('far'); expect(ks).not.toContain('abroad'); // 三十万存款，送不起出国
   expect(defOf(d)).toHaveLength(1);
   for (const c of d.choices) expect(c.sub).toMatch(/一年/);
   L.money = 2e6;
@@ -27,9 +28,10 @@ test('kid going to college: near / far (and abroad only when the family can pay)
   expect(d2.choices.map((c: any) => c.k)).toContain('abroad');
   D.kidcollege.apply('far', d2.ctx);
   expect(k.go).toBe('far');
-  expect(k.city).toBe(d2.ctx.fc);
-  expect(k.city).not.toBe(L.loc.city);
+  expect(k.gc).toBe(d2.ctx.fc);
+  expect(k.gc).not.toBe(L.loc.city);
   expect(D.kidcollege.fork).toBe(true);
+  expect(D.kidcollege.quiet()).toBe(true); // 弟弟妹妹考上大学不再问
 });
 
 test('changing trade: learning a skill pays off (or not) a year later, through the monthly tick', () => {

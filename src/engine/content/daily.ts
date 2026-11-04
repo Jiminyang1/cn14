@@ -567,7 +567,8 @@ const MARKS: Record<string, DayItem> = {
   kidJunior: { ok: () => kidsAlive().some(k => k.age === 12 && withMe(k)), text: () => '孩子上初中了，个子快赶上你了。' },
   // 孩子考上了大学、大专，去学校报到（高考在 6 月，family.ts 的 kidsMonth 记下 k.path）
   // 在老家长大的（content/kids.ts 的 awayY）：是从老家直接去的学校，家里没有那间空下来的屋
-  kidAway: { ok: () => !!uniKid(), text: () => { const k = uniKid(), w = k.path.includes('大专') ? '读大专' : '上大学', t = k.sex === 'M' ? '他' : '她';
+  // 开学那天已经写过送 Ta 去报到的（content/mid.ts 的 colOff，Kid.goOff）不再写
+  kidAway: { ok: () => !!uniKid() && !uniKid().goOff, text: () => { const k = uniKid(), w = k.path.includes('大专') ? '读大专' : '上大学', t = k.sex === 'M' ? '他' : '她';
     return (k.awayY || 0) >= 2.5 ? `${k.name}去${w}了，是从老家直接去的学校。你赶过去送${t}，帮${t}铺好了床。${t}说：「你回去吧，我自己行。」` : `${k.name}去${w}了。送走那天，你在空荡荡的房间里坐了很久。`; } },
   // 退休第一天：干了一辈子的那一行还在身上（原来九成的人生都是同一句「六点就醒了」）
   firstRetired: { ok: () => retired(), text: () => { const w = S.jobs[S.jobs.length - 1]?.job; return markLine([
