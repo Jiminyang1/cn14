@@ -8,7 +8,7 @@
 
 import type { Kid } from '../types';
 import { divorceDoc, hospital, unitName } from '../docs';
-import { JOBS, RAISE, inDorm, isWorking, quitJob, raise, residPen, workInCity } from '../career';
+import { JOBS, RAISE, RESID_LOW, inDorm, isWorking, quitJob, raise, residPen, workInCity } from '../career';
 import { severance } from '../turns';
 import { MAJORS } from '../education';
 import { PBY } from '../data';

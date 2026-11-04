@@ -4,13 +4,14 @@
 // 和 daily.ts 的 FRAG 是一回事（并进 FRAG，一起挑）：一年挑一两类，同一类隔几年才再来，每一句一生只写一次。
 // 规矩同 daily.ts：只写字，不改状态，随机数只走第二条流（say 用的是 pick2）；条件里提到谁，就先看这个人在不在、在不在身边。
 import { S } from '../state';
-import { JOBS, isWorking, retireAge, retireAgeOf } from '../career';
+import { JOBS, RESID_LOW, isWorking, retireAge, retireAgeOf } from '../career';
 import { gkAge, kidsAlive, sibsAlive } from '../family';
 import { anyParent, bothParents, momAlive, parentsWord } from '../parents';
-import { awayFromHome, farFromParents } from '../place';
+import { awayFromHome, farFromParents, placeInc } from '../place';
 import { loanBal, loanYrsLeft } from '../housing';
 import { planOf } from '../plans';
 import { withMe } from './kids';
+import { wan } from '../format';
 
 type Line = string | [unknown, string];
 type Say = (...xs: Line[]) => string | null;
@@ -57,7 +58,13 @@ const soloKid = () => !married() && !S.fam.dating && kidAt(0, 17) && (S.flags.di
 const tier = () => S.indep ? S.tier ?? 2 : -1;
 const tight = () => S.indep && (tier() === 0 || (S.debt || 0) > S.money);
 const easy = () => tier() >= 3;
-const rich = () => tier() >= 4 || S.money > 300e4;
+// 有钱：这一年过的是富足，还得真攒下了钱（存款够当地十五年的人均收入）；或者存款上了三百万。
+// 原来只看档位：县城、村里的护士两口子，花的钱是当地人的三倍就算富足，「钱多了，烦心的事并没有少」「你不缺钱」几乎每个老了的人都读到
+const saved = () => S.money + (S.inv ? S.inv.w + S.inv.f : 0) - (S.debt || 0);
+const rich = () => (tier() >= 4 && saved() >= placeInc() * 15) || S.money > 300e4;
+// 晚年手头紧：这一年过得拮据；或者过得普通、存款不到当地两年的人均收入；或者只有城乡居民养老金那一点、存款也不多
+const oldPoor = () => S.indep && (tier() === 0 || (tier() <= 1 || (S.pension || 0) / 12 < RESID_LOW) && saved() < placeInc() * 2);
+const residPen = () => S.job === 'retired' && (S.pension || 0) / 12 < RESID_LOW || S.job === 'farmer' && !!S.pension;
 // 背着房贷、房子就在这座城市；刚买的头几年
 const owing = () => !!S.house && S.house.city === S.loc.city && loanBal() > 0;
 const newHome = () => owing() && S.age - S.house.at <= 3;
@@ -738,13 +745,28 @@ const L: Record<string, [() => boolean, () => Line[]]> = {
     '第一次失眠，是因为第二天要公布成绩。',
   ]],
   // 老了以后的钱
-  oldMoney: [() => oldHere() && S.indep && (tier() <= 1 || rich()), () => [
-    [tier() <= 1, '养老金每个月就那么一点。你把钱分成几份：药钱、菜钱，剩下的存着，说是留给孙辈的。'],
-    [tier() <= 1 && !rural(), '超市的鸡蛋打折，你排了半个钟头的队。排在你前面的那些老人，你都认识。'],
+  // 分三等写：手头紧的、过得去的、真有钱的，读到的不是同一套（原来只有拮据和富足两头，富足的条件又松，老了的人多半读到「你不缺钱」）
+  oldMoney: [() => oldHere() && S.indep, () => [
+    [oldPoor(), '养老金每个月就那么一点。你把钱分成几份：药钱、菜钱，剩下的存着，说是留给孙辈的。'],
+    [oldPoor() && !rural(), '超市的鸡蛋打折，你排了半个钟头的队。排在你前面的那些老人，你都认识。'],
+    [oldPoor(), `冬天舍不得开${north() ? '暖气' : '空调'}，你穿着两件毛衣在屋里坐着，手里捧着一杯热水。`],
+    [oldPoor(), '医生开的药，你问了价钱，让换成了便宜一点的国产药。医生看了你一眼，没再说什么。'],
+    [oldPoor() && !rural(), '楼道里的纸箱、塑料瓶，你一样一样攒着。攒够一捆，拉去废品站，换回来二三十块。'],
+    [oldPoor() && rural(), `${S.age >= 70 ? '七十多了' : '六十多了'}，屋后那两分菜地你还种着。吃不完的菜，逢集的时候挑到镇上去卖。`],
+    [oldPoor() && grown(), '每个月十号，孩子会打钱过来。到了那天，你一早就去银行，在门口等着开门。'],
+    [oldPoor(), '电视坏了，没舍得修。晚上开着收音机，新闻一样听。'],
+    [oldPoor(), '能在社区医院看的病，你不去大医院。挂号、检查，差着好几倍的钱。'],
+    [oldPoor() && residPen() && rural(), `养老金一个月${wan((S.pension || 0) / 12)}，你说够买米买油了，菜自己种，鸡自己养。`],
+    [oldPoor() && residPen() && !rural(), `养老金一个月${wan((S.pension || 0) / 12)}，交了水电燃气就剩不下多少。你算了算，买菜还得动存折。`],
+    [oldPoor(), '一件棉袄穿了十几个冬天，袖口磨破了，你找了块布，自己补上了。'],
+    [!oldPoor() && !rich() && !residPen(), '养老金够吃够喝。存折上的那点钱你不大动，说是留着看病的。'],
+    [!oldPoor() && !rich() && residPen(), `养老金一个月${wan((S.pension || 0) / 12)}，不够花。好在这些年攒了一点，每个月从存折上取一点贴补着。`],
+    [!oldPoor() && !rich() && S.job === 'retired', '养老金到账那天，你先去药店把这个月的药买齐，再去菜市场转一圈。'],
+    [!oldPoor() && !rich() && grown() && !residPen(), '孩子说要给你打钱，你说不用，养老金够花。挂了电话，你去把那件看了好几回的毛衣买了。'],
+    [!oldPoor() && !rich(), '买菜还是要讲讲价。不是为了那几毛钱，是习惯了。'],
     [rich() && grown(), '孩子们给你买的东西，很多你都没拆封，堆在柜子里。你说：「我什么都不缺。」'],
     [rich() && S.st.hl >= 60 && !rural(), '跟着老年团出了一趟国。回来以后逢人就说：那边的老头老太太跟咱们一样，也爱晒太阳。'],
     [rich(), '你不缺钱，缺的是说话的人。每天最盼的，是晚上的那个电话。'],
-    [tier() <= 1, `冬天舍不得开${north() ? '暖气' : '空调'}，你穿着两件毛衣在屋里坐着，手里捧着一杯热水。`],
   ]],
 };
 

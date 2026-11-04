@@ -120,6 +120,7 @@ export interface Flags {
   tier?: string; uni?: { name: string; city: string; prov: string; tier: string }; major?: string;
   zkRedo?: number; slip?: { score: number }; stuLoan?: number;
   civilRetry?: number; civilN?: number; lastJob?: string; empIns?: number; farmStop?: number;
+  noSI?: number;             // 这份工作不交职工养老保险（career.ts 的 siStart）：不算缴费年数，工资里也不扣
   badCredit?: number; heldOn?: number; widowed?: number; supportY?: number; inherited?: number; grandkids?: number;
   oldLive?: 'kid' | 'home';   // 晚年：和子女同住 / 住养老院
   parWithMe?: number;        // 爸妈和你住在一起（接来同住、回老家照顾）；你搬家他们跟着

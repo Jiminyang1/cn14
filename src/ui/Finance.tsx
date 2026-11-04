@@ -48,7 +48,7 @@ export function AccountStatement({ bill = S.statement }: { bill?: MonthlyStateme
   // 只留几行：收入、生活（按档位）、住房、还欠款，其余（事件、家里的往来、利息）合成「其他」；为零的不写
   const rows: [string, number][] = [
     ['到手收入', bill.income], [`生活开销（${tierName(bill.tier)}）`, -bill.living], ['持续的计划', -(bill.plans || 0)],
-    ['房租／养老院', -bill.rent], ['房贷', -bill.mortgage], ['还欠款', -bill.debtRepaid],
+    ['房租／养老院／保姆', -bill.rent], ['房贷', -bill.mortgage], ['还欠款', -bill.debtRepaid],
     ['其他（事件、往来、利息）', bill.events + bill.transfers + bill.depositInterest],
   ];
   const entries: [string, number][] = [['期初现金', bill.opening], ...rows.filter(([, v]) => Math.round(v) !== 0), ['期末现金', bill.closing]];
