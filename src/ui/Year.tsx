@@ -166,7 +166,7 @@ function PlanPage({ pm }: { pm: ReturnType<typeof perMonth> }) {
 }
 
 // ===== 一次性的行动：一类一页 =====
-// 有几率的（考证、戒烟）：几率画在效果那一行的最右边，和抉择单上的选项一样（Odds.tsx）
+// 有几率的（考证、戒烟）：几率画在右边价钱的下面，和抉择单上的选项一样靠右（Odds.tsx）
 export function ActRows({ keys }: { keys: string[] }) {
   const [said, setSaid] = useState<string | null>(null);
   const doIt = (k: string) => { const n0 = S.log.length; game.act(k); setSaid(S.log.length > n0 ? S.log[0].t : null); };
@@ -175,8 +175,8 @@ export function ActRows({ keys }: { keys: string[] }) {
       const A = ACTS[k], st = actState(k), short = st.why === '手头的钱不够' ? st.cost - liquidBalance() : 0;
       return <div key={k} className={'yr-act' + (st.ok ? '' : ' off')}>
         <div><b>{A.n}</b><span>{A.d()}</span>
-          {(A.fx || A.p) && <span className="yr-afx">{A.fx?.().map(t => <em key={t} className={/[+↑]/.test(t) ? 'up' : /[−↓]/.test(t) ? 'dn' : undefined}>{t}</em>)}{A.p && <Odds p={peek(A.p)} />}</span>}</div>
-        <div className="yr-am"><span className="mono">{st.cost > 0 ? '约 ' + wan(st.cost) : A.self ? '' : '不花钱'}</span>
+          {A.fx && <span className="yr-afx">{A.fx().map(t => <em key={t} className={/[+↑]/.test(t) ? 'up' : /[−↓]/.test(t) ? 'dn' : undefined}>{t}</em>)}</span>}</div>
+        <div className="yr-am"><span className="mono">{st.cost > 0 ? '约 ' + wan(st.cost) : A.self ? '' : '不花钱'}</span>{A.p && <Odds p={peek(A.p)} />}
           {!st.ok && <small className={short > 0 ? 'dn' : undefined}>{short > 0 ? `还差 ${wan(short)}` : st.why === '今年已经做过了' ? '今年做过了' : st.why}</small>}</div>
         <button type="button" className="yr-go" disabled={!st.ok} onClick={() => doIt(k)}>去做</button>
       </div>;
