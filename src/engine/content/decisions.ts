@@ -639,11 +639,15 @@ export const DEC = {
 
   // 考上大学的那个暑假（7–8 月，等开学）：办不办升学宴。花的钱和收的礼都走家里的账（开学时从里面交学费）；
   // 收下的礼，以后亲戚家的孩子考上了要还回去（回响 feastBack），自己的孩子考上时会想起这一回（kidFeast）
+  // 只在有意思的时候问（原来考上大学的八成人生都弹）：家里第一个读本科的、考得特别好的、家里欠着钱或者最穷、办不办得起都是事的。
+  // 别的顺其自然：农村照规矩摆酒，城里请几桌至亲（时间线上照样写那一顿饭，后来的人情、回响都接得上）
   feast: {
+    quiet: d => d.ctx.hot ? false : d.ctx.rur ? 'big' : 'small',
     build: () => {
       const T = S.flags.toSchool, u = S.flags.uni, rur = S.home.kind === 'rural', inc = placeInc(S.home), pw = homeWord();
       if (!T || !pw) return null;
       const good = !!u && ['985', '211', 'ben1'].includes(u.tier), zhuan = T.s === '大专', debt = (S.famDebt || 0) > inc * 0.5;
+      const firstGen = !zhuan && S.fam.dad.edu < 5 && S.fam.mom.edu < 5, hot = good || debt || firstGen || S.q <= 1;
       const n = rur ? ri(15, 30) : ri(6, 12);
       const k1000 = (x: number) => Math.round(x / 1e3) * 1e3;
       const big = { cost: k1000(inc * (rur ? 0.5 : 0.3)), gift: k1000(inc * (rur ? 1.1 : 0.55) * (good ? 1.2 : zhuan ? 0.7 : 1)) };
@@ -657,7 +661,7 @@ export const DEC = {
           { k: 'small', label: '只请几桌至亲，再请老师吃顿谢师宴', sub: `花约${wan(small.cost)}，收礼约${wan(small.gift)}`, w: rur ? 1.2 : 2 },
           { k: 'none', label: '不办了', sub: `不花钱，也不欠人情${rur ? '；村里会有人说闲话' : ''}`, w: (rur ? 0.4 : 1) * (debt ? 3 : 1), tilt: { e: -0.3, c: 0.2 } },
         ],
-        ctx: { n, rur, big, small, pw },
+        ctx: { n, rur, big, small, pw, hot },
       };
     },
     apply: (k, c) => {
@@ -680,7 +684,7 @@ export const DEC = {
         : '妈妈忙了一整天，散席以后一个人坐在门口数礼金，数着数着就哭了。';
       if (k === 'big') return { t: (c.rur ? `${calMonth() === 7 ? '七月底' : '八月初'}，在村里摆了${c.n}桌流水席。厨子是从镇上请的，院子里的大锅从早上烧到天黑。来的人里有一半你叫不上名字，每个人都拍着你的肩膀说「有出息」。`
         : `在饭店订了${c.n}桌，门口立着一块牌子，印着你的照片和录取的学校。亲戚、${pw}的同事、你的班主任都来了。`) + lb + drunk + `礼金一共${wan(m.gift)}，${pw}一笔一笔记在礼簿上，说这些都是以后要还的。`, k: 'good' };
-      return { t: `只请了几桌至亲，又请班主任和几个任课老师吃了顿谢师宴。${lb}班主任喝了两杯，拍着你的肩膀说：「到了大学，别忘了回来看看。」${host === 'dad' ? pick(['回家的路上，爸爸一直哼着歌。', '爸爸给每个老师都敬了酒，一句话说了好几遍：「孩子交给你们，我们放心。」', '那天爸爸穿了一件新衬衫，领子上的标签都没剪。']) : pick(['回家的路上，妈妈一直挽着你的胳膊。', '妈妈给每个老师都塞了一包喜糖，自己一口没吃。'])}`, k: 'good' };
+      return { t: `${seedSay('feastSmall', ['只请了几桌至亲，又请班主任和几个任课老师吃了顿谢师宴。', `在${S.loc.city}的一家小饭馆里订了两桌，请的是至亲和你的几个老师。`, '没大办，一家人请了几个亲戚和老师，在家门口的饭店里吃了一顿。'])}${lb}${seedSay('feastTeacher', ['班主任喝了两杯，拍着你的肩膀说：「到了大学，别忘了回来看看。」', '班主任把你叫到一边，塞给你一支钢笔，说是他当年考上大学时买的。', '数学老师喝多了，说你高二那年的数学差点没救回来，一桌人都笑了。'])}${host === 'dad' ? pick(['回家的路上，爸爸一直哼着歌。', '爸爸给每个老师都敬了酒，一句话说了好几遍：「孩子交给你们，我们放心。」', '那天爸爸穿了一件新衬衫，领子上的标签都没剪。']) : pick(['回家的路上，妈妈一直挽着你的胳膊。', '妈妈给每个老师都塞了一包喜糖，自己一口没吃。'])}`, k: 'good' };
     },
   },
 

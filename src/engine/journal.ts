@@ -116,6 +116,30 @@ export function seedSay(key: string, xs: SayOpt[]): string {
   for (const x of xs) if (typeof x === 'string') ok.push(x); else if (Array.isArray(x) && x[0]) ok.push(x[1]);
   return ok.length ? ok[seedHash(`${S.seed}|say|${key}`) % ok.length] : '';
 }
+/** 一生里会有好几回的事（几趟旅行、两场丧事）换着说：按种子从此刻说得通、这一生还没写过的几句里挑一句。
+ *  seedSay 同一个 key 永远挑同一句，第二回就一字不差；vary 要耗随机数。这里不耗随机数，一句一生只写一次
+ *  （记在 S.vary[key]，和 vary 共用一张表，key 别重名；最多 31 句），都写过了是 ''（宁可不写也不重复） */
+export function seedFresh(key: string, xs: SayOpt[]): string {
+  const V = (S.vary ||= {}), had = V[key] || 0, ok: number[] = [];
+  xs.forEach((x, i) => { if (i < 31 && !(had & (1 << i)) && (typeof x === 'string' ? x : Array.isArray(x) && x[0] && x[1])) ok.push(i); });
+  if (!ok.length) return '';
+  let n = 0; for (let b = had; b; b &= b - 1) n++; // 已经写过几句：第几回挑的不一样
+  const i = ok[seedHash(`${S.seed}|fresh|${key}|${n}`) % ok.length], x = xs[i];
+  V[key] = had | (1 << i);
+  return typeof x === 'string' ? x : (x as [unknown, string])[1];
+}
+/** 旅行里下雨的那一句（约会、旅游、带家人出去玩：「赶上下雨，在旅馆里打了一下午的牌」）一生只写一回：写过了就是 false */
+export const noRain = () => S.done.tripRain == null;
+/** 写下的这一句要是下雨的那一句，记一笔 */
+export const rainSaid = <T extends string | null>(t: T): T => { if (t && t.includes('雨')) S.done.tripRain ??= S.age; return t; };
+/** 按种子挑一项，带权重（[值, 权重]）：不耗随机数。出身定下的、一辈子的走向（发小后来怎么样、初恋哪年再见）用它，
+ *  同一个种子永远是同一条路（重放、「另一个你」都一样），改了别处的规则也不跟着变 */
+export function seedPick<T>(key: string, xs: [T, number][]): T {
+  const tot = xs.reduce((t, x) => t + Math.max(0, x[1]), 0);
+  let u = seedHash(`${S.seed}|pick|${key}`) / 0x100000000 * tot;
+  for (const [v, w] of xs) { if (w <= 0) continue; if ((u -= w) < 0) return v; }
+  return xs[xs.length - 1][0];
+}
 
 // ===== 大笔进出 =====
 // 年终小结写清楚这一年钱的大进大出是哪来的（公积金提取、继承、买房、陪嫁……），不然现金突然多了、少了一大块，看不出原因。

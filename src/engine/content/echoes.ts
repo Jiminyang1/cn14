@@ -4,7 +4,7 @@
 // 回响事件和一般的随机事件一样排进每年的位置（schedule.ts），权重高一些，到了年龄窗口多半会遇到。
 // 发小那条线里有两个真正的岔路口：拉你合伙创业（venture）、找你借钱（palloan），放在 ECHO_DEC 里，由 decisions.ts 并进 DEC。
 import type { Fork, Kid, Sex } from '../types';
-import { calYear } from '../monthly';
+import { calMonth, calYear } from '../monthly';
 import { S } from '../state';
 import { chance, clamp, pick, ri, wpick } from '../rng';
 import { makeName } from '../names';
@@ -12,7 +12,7 @@ import { eff } from '../stats';
 import { wan } from '../format';
 import { placeInc } from '../place';
 import { kidsAlive, sibsAlive } from '../family';
-import { moneyAround, out, seedSay, vary } from '../journal';
+import { moneyAround, nthOf, out, seedFresh, seedPick, seedSay, vary } from '../journal';
 import { nowM } from '../calendar';
 import { WHY_N, makePartner, type Love } from '../romance';
 import { hire, isWorking, quitJob } from '../career';
@@ -26,11 +26,16 @@ export const PAL_LIFE = 65, PAL_KEPT = 40;
 /** 一个反复出现的人。close：和你的亲疏（0–100）；fate：这个人这一生大概会怎么走 */
 export interface Pal {
   name: string; sex: Sex; at: number; close: number; alive: boolean;
-  fate?: 'home' | 'big' | 'rich' | 'down' | 'abroad';
-  city?: string; gao?: boolean;            // 发小去了哪座城市；中考上没上普通高中
-  single?: boolean;                        // 初恋：同学聚会时还是一个人
+  // 发小的命运（见 palFate）：home 一直在老家、rich 混出头了、early 早早没了、fall 闹翻了、abroad 出了国、far 远走他乡断了联系
+  fate?: 'home' | 'rich' | 'early' | 'fall' | 'abroad' | 'far';
+  city?: string; gao?: boolean;            // 发小去了哪座城市（出了国的是哪个国家）；中考上没上普通高中
+  single?: boolean;                        // 初恋：重逢时还是一个人（一直没结婚、离了婚）
+  st?: 'single' | 'div' | 'good' | 'hard' | 'plain'; // 初恋：重逢时 Ta 过得怎么样
   venture?: 'boom' | 'meh' | 'bust';       // 发小拉你创业，那家公司后来怎么样了（你去没去都一样）
   loan?: { amt: number; at: number; back: number | null }; // 借给发小的钱：几岁借的、几岁还（null 不还）
+  help?: { amt: number; at: number; back?: number }; // 混出头的发小在你难的时候给的钱：多少、几岁给的、几岁还上
+  why?: 'loan' | 'wed' | 'word' | 'biz';   // 闹翻的发小：为了什么（借钱、婚礼没来、一句话、合伙散伙）
+  fell?: number; made?: number;            // 几岁闹翻的、几岁和好的
   vow?: 'gao' | 'city' | 'base' | 'wed' | 'swap'; // 小时候的约定：考同一所高中、一起去大城市、秘密基地、给对方当伴郎伴娘、交换最宝贝的东西
 }
 declare module '../types' {
@@ -52,12 +57,30 @@ const fy = (k: string) => (S.fy && S.fy[k]) || 0;
 export const FY = { work: 32, family: 42, hobby: 25, health: 58, friends: 38 };
 
 // ===== 认识的人 =====
+// 发小的命运。原来五种里有一大半是「换了好几份工作」借钱、「从老家赶回来当伴郎」、陪你守灵、同学聚会、老了先走，
+// 第四局就知道发小会借钱。现在是几条完整的线，每条的婚礼、借钱、丧事、聚会、送别都不一样（不是每条都有借钱和伴郎）：
+// · home 一直在老家，平平淡淡，逢年过节见一面，爸妈的丧事陪你守灵，老了在河边下棋；
+// · rich 混出头了：拉你创业，你难的时候反过来帮你，追悼会上来了很多你不认识的人；
+// · early 早早没了（车祸、病、加班、救人）：二三十岁就走了，后来是你去看 Ta 的妈妈，你比 Ta 多活了几十年；
+// · fall 为了一件事闹翻（借钱不还、婚礼没来、一句话、合伙散伙），多年不说话，老了才和好，或者到死也没和好；
+// · abroad / far 出了国、远走他乡，断了联系，多年后在网上看到 Ta。
+// 按种子和出身定（不耗随机数，seedPick）：农村长大的多半留在老家，城里、家境好的更容易出国
+const FAR_PLACES = ['喀什', '拉萨', '三亚', '大理', '海拉尔', '西双版纳'];
+const LANDS = ['澳大利亚', '加拿大', '日本', '德国', '新西兰', '美国'];
+function palFate(): Pal['fate'] {
+  const rur = S.home.kind === 'rural', rich = S.q >= 4 || S.home.kind === 'big' || S.home.kind === 'capital';
+  return seedPick('palFate', [['home', rur ? 3.6 : 2.6], ['rich', rur ? 1.3 : 1.8], ['early', 1], ['fall', 1.9], ['abroad', rich ? 1.3 : 0.5], ['far', 1.1]]);
+}
 /** 交到最好的朋友（events.ts 的 bestie）：多半同性。这个人以后大概会怎么走，现在就定下 */
 export function meetPal() {
   const p = person(chance(0.85) ? S.sex : S.sex === 'M' ? 'F' : 'M');
   p.close = 55;
-  p.fate = wpick([['home', 3], ['big', 3], ['rich', 1.2], ['down', 1.5], ['abroad', 0.5]]);
-  p.city = p.fate === 'big' || p.fate === 'rich' ? pick(BIG_CITIES) : null;
+  p.fate = palFate();
+  // 去了哪：混出头的去大城市；闹翻的、早早没了的，一半留在老家、一半去了大城市；远走的去了很远的地方，出国的是哪个国家
+  const big = seedSay('palGoBig', ['0', '1']) === '1';
+  p.city = p.fate === 'rich' || (p.fate === 'fall' || p.fate === 'early') && big ? pick(BIG_CITIES)
+    : p.fate === 'far' ? seedSay('palFar', FAR_PLACES) : p.fate === 'abroad' ? seedSay('palLand', LANDS) : null;
+  if (p.fate === 'fall') p.why = seedPick('palWhy', [['loan', 1.3], ['wed', 1], ['word', 1], ['biz', big ? 1 : 0.5]]);
   p.gao = chance(0.62);
   // 小时候的约定（原来人人都是「约好考同一所高中」，葬礼上想起的也是这一句）：中考、婚礼、葬礼都接着它写
   p.vow = pick([...(S.age >= 9 ? ['gao', 'gao'] : []), 'city', ...(S.age <= 11 ? ['base'] : []), ...(p.sex === S.sex ? ['wed'] : []), 'swap']);
@@ -105,6 +128,15 @@ const exOut = () => (S.loves || []).find(l => l.kind === 'love' && l.end != null
 const missed = () => (S.loves || []).find(l => l.kind === 'missed' && S.age - l.at >= 5 && !(S.loves || []).some(x => x.kind === 'love' && x.name === l.name));
 // 一个人：离了婚、丧偶的，或者三十五岁以后一直没结婚的
 const alone = () => !S.fam.married && !S.fam.dating && !S.cand && (S.flags.divorced != null || S.flags.widowed != null || S.age >= 35 && !S.fam.partner);
+/** 回老家时一直在老家的发小怎么接你：[第一回, 第二回接着写]，按种子挑（palApart、palHome 是同一种） */
+const palPick = (t: string) => [['骑着电动车去车站接你', '还是骑着电动车来车站接你，车换过两回了，人还是那个人'],
+  ['在出站口等着，手里拎着两瓶水', `还是在出站口等你，手里还是两瓶水。${t}说习惯了`], ['提前一天就打电话来，问你几点到', '还是提前一天打电话来问你几点到。这么多年，一回也没落下']][+seedSay('palPick', ['0', '1', '2'])];
+/** 眼下难不难：正在治大病、没了工作（不是退休）、欠了一笔债。混出头的发小在这时候帮你（palHelp） */
+const hardTime = (): 'ill' | 'job' | 'debt' | null => S.flags.ill ? 'ill' : S.job === 'seeking' && !S.school ? 'job' : (S.debt || 0) > placeInc() * 0.5 ? 'debt' : null;
+/** 初恋哪一年再见（0 是这一辈子没再见过，只在老了的同学会上见到）：27–58 岁差不多一样多，按种子定 */
+const crushAt = () => +seedSay('crushAt', ['27', '29', '31', '33', '35', '37', '39', '41', '43', '45', '47', '49', '52', '55', '58', '0', '0', '0']);
+/** 闹翻了的发小，老了能不能和好：一半多一点能（按种子定，不耗随机数） */
+const palMakes = () => seedPick('palMakes', [[true, 0.55], [false, 0.45]]);
 /** 把一个抉择排在稍后：回响事件引出的岔路口。快到年底的就排在当下（不能排到现在之前：原来封顶 0.999，
  *  一年最后一刻发生的事会把抉择排进过去，真实游玩时马上弹出、重放时却停在它前面，重放对不上） */
 function soon(id: string) {
@@ -170,18 +202,47 @@ function forkThought(f: Fork, alt: string): string {
 }
 
 // ===== 你的婚礼上的发小 =====
-function palWedText() {
-  const p = pal(), role = p.sex === S.sex ? (S.sex === 'M' ? '伴郎' : '伴娘') : '证婚人';
+// 每条命运的婚礼不一样（原来六局里五局是「特意从老家赶回来当你的伴郎，敬酒的时候喝得比你还多」）：
+// 老家的发小当伴郎，说法按种子挑；混出头的开着车来、礼金最多；闹翻了的请帖没寄出去；出了国的发来一段视频；断了联系的号码打不通；
+// 早早没了的，婚礼上给 Ta 留了一个位子
+function palWedText(): string | null {
+  const P = S.ppl?.pal; if (!P) return null;
+  const n = P.name, t = ta(P), role = P.sex === S.sex ? (S.sex === 'M' ? '伴郎' : '伴娘') : '证婚人';
   // 小时候拉过钩当伴郎伴娘的（vow），婚礼上接着那一回写
-  const hooked = p.vow === 'wed' && p.sex === S.sex;
-  if (p.close >= 45) { p.close += 5; eff({ h: 2, so: 2 }); return `${p.name}特意从${p.fate === 'abroad' ? '国外' : p.city || '老家'}赶回来当你的${role}，${hooked ? `说小时候拉过钩的，不能不算数。` : ''}敬酒的时候喝得比你还多。`; } // 出了国的从国外回来
-  eff({ h: -1 }); return `婚礼前给${p.name}发了请帖。${ta(p)}说实在走不开，转了一个大红包，附了一句「一定幸福」。${hooked ? '小时候拉过钩的事，你没提。' : ''}`;
+  const hooked = P.vow === 'wed' && P.sex === S.sex;
+  if (!P.alive) {
+    if (P.fate !== 'early') return null;
+    eff({ h: -1 });
+    return hooked ? `婚礼上，你在主桌给${n}留了一个位子，摆了一副碗筷。小时候拉过钩，谁先结婚，另一个就当${role}。这个钩，${t}没能来兑现。`
+      : seedSay('palWedGone', [`婚礼上，你在主桌给${n}留了一个位子，摆了一副碗筷。敬酒敬到那儿，你停了一下。`, `婚礼前一天，你去${n}的坟上坐了一会儿，跟${t}说你要结婚了。`]);
+  }
+  const p = P, home = p.fate === 'home' || p.fate === 'early' && !p.city;
+  if (p.fate === 'fall' && p.fell != null && p.made == null) return `请帖写到最后一张，是${n}。你在桌前坐了很久，最后没有寄出去。${hooked ? '小时候拉过钩的事，你们俩谁也不会再提了。' : ''}`;
+  // 为了婚礼闹翻的那一条：Ta 答应了要来，最后没来（后来的事见 palFall）
+  if (p.fate === 'fall' && p.why === 'wed' && p.fell == null) { p.close -= 15; eff({ h: -2 }); return `${n}答应了要来当你的${role}。婚礼那天，${t}的位子一直空着，电话也打不通。${hooked ? '小时候拉过的钩，' + t + '没来兑现。' : ''}`; }
+  if (p.fate === 'abroad') { eff({ h: 1 }); return seedSay('palWedAbroad', [`${n}在${p.city}赶不回来。半夜发来一段视频：那边是早上，${t}举着一杯牛奶，说「干杯」。`, `${n}从${p.city}寄来一个包裹，到的时候婚礼已经办完了，里面是一对外国的瓷杯子。`]); }
+  if (p.fate === 'far' && p.close < 45) return `婚礼前你想给${n}发请帖，翻遍了通讯录，那个号码早就打不通了。${hooked ? '小时候拉过钩的事，你一直记着。' : ''}`;
+  if (p.close >= 45) {
+    p.close += 5; eff({ h: 2, so: 2 });
+    if (p.fate === 'rich') return `${n}从${p.city}赶回来，` + seedSay('palWedRich', ['开来的那辆车当了婚车的头车，车头扎着一朵大红花。', `随的礼金是全场最多的，你妈拿着礼簿看了好几遍。`,
+      `当你的${role}。致辞的时候说起你们小时候的事，把一桌老同学都说哭了。`]) + (hooked ? `${t}说小时候拉过钩的，不能不算数。` : '');
+    // 你们在不在一座城市：不在的才「特意赶回来」
+    const away = home ? awayFromHome() : !!p.city && p.city !== S.loc.city;
+    const from = away ? `特意从${home ? '老家' : p.city}赶回来` : '';
+    return seedSay('palWedHome', [`${n}${from}当你的${role}，${hooked ? '说小时候拉过钩的，不能不算数。' : ''}敬酒的时候喝得比你还多。`,
+      `${n}${away ? from + '，' : '头天晚上就来了，'}帮着贴喜字、扎气球，忙到半夜。第二天当你的${role}，堵门的时候比谁都卖力。${hooked ? '小时候拉过的钩，' + t + '记着呢。' : ''}`,
+      `${n}当你的${role}。${hooked ? '小时候拉过钩的，' + t + '一直记着。' : ''}敬酒的时候${t}替你挡了一半，散场的时候，${t}先倒下了。`,
+      `${n}${from}当你的${role}。拍合影的时候，${t}非要站在你旁边，说这张照片要洗出来，挂在家里。`]);
+  }
+  eff({ h: -1 }); return seedSay('palWedFar', [`婚礼前给${n}发了请帖。${t}说实在走不开，转了一个大红包，附了一句「一定幸福」。`, `${n}没来，托老同学带来一个红包，信封上写着「百年好合」，字还是小时候那样歪歪扭扭的。`])
+    + (hooked ? '小时候拉过钩的事，你没提。' : '');
 }
 /** 刚办完酒席：发小来没来（原来是排进以后某一年的事件，读着像婚礼过了一年才来当伴郎）。写过了，回响 palWed 就不再来 */
 export function palAtWed(): string | null {
-  if (!pal() || S.done.palWed != null || !married() || !['farm', 'hotel'].includes(S.fam.partner.wedHow)) return null;
+  if (!S.ppl?.pal || S.done.palWed != null || !married() || !['farm', 'hotel'].includes(S.fam.partner.wedHow)) return null;
+  const t = palWedText(); if (!t) return null;
   S.done.palWed = S.age; (S.evN ||= {}).palWed = 1;
-  return palWedText();
+  return t;
 }
 
 // ===== 白事 =====
@@ -231,6 +292,8 @@ export function funerals() {
 /** 这一场的仪式：几种说法。十四岁以前是大人带着你；first：这一生第一场丧事（才写「村里人都来帮忙」） */
 function riteLines(w: string, ta: string, rur: boolean, first: boolean): string {
   const R = rite();
+  // 第二场：只有一种说法的那几句不再写一遍（小时候连着送走两个人的、火葬水葬的、城里的蒙古族人家）
+  if (!first && S.age < 14) return `又是一屋子的人。这一回你明白了，${w}也不会再回来了。`;
   if (R === 'muslim') {
     if (S.age < 14) return `家里一下子来了很多人，大人们跟着${imam()}低声念经。你挤在后面，不太明白发生了什么，只知道${w}不会再回来了。`;
     const hui = yard() === '坟园';
@@ -245,61 +308,104 @@ function riteLines(w: string, ta: string, rur: boolean, first: boolean): string 
     const t = R === 'sky' ? vary('funeralSky', [
       `家里请来了喇嘛，日夜念经，酥油灯一直没有灭。按喇嘛算好的日子，天还没亮，${w}就被送去了天葬台。你没有跟上山，在佛龛前跪到了天亮。`,
       `${w}走后，家里停了几天，每天都有喇嘛来念经。出殡那天，亲戚们把${ta}送到${rur ? '村口' : '路口'}，按老家的规矩，送去了天葬台。`,
-    ]) : R === 'fire' ? `家里请来了喇嘛，念了几天经。${w}火化以后，骨灰一部分撒进了河里，一部分掺进泥里做成了擦擦，送到了寺里。`
-      : `家里请来了喇嘛，念了几天经。按老家的规矩，${w}是水葬的：天亮以前，喇嘛在河边念完了经，送${ta}走了。`;
+    ]) : R === 'fire' ? (first ? `家里请来了喇嘛，念了几天经。${w}火化以后，骨灰一部分撒进了河里，一部分掺进泥里做成了擦擦，送到了寺里。` : `又请了喇嘛来念经。${w}的擦擦，送到了上一回的那座寺里，和另一个摆在了一起。`)
+      : first ? `家里请来了喇嘛，念了几天经。按老家的规矩，${w}是水葬的：天亮以前，喇嘛在河边念完了经，送${ta}走了。` : `又是天亮以前，又是那条河。喇嘛念完了经，送${ta}走了。`;
     return t + (first && rur ? '村里的人都来了，有的送来一包酥油，有的送来一袋青稞，在灯前磕个头就走。' : '');
   }
   if (R === 'mongol') {
     if (S.age < 14) return `家里请了喇嘛来念经，灵前的佛灯一直亮着。你跟着大人跪在后面，不太明白发生了什么，只知道${w}不会再回来了。`;
-    if (!rur) return '在殡仪馆办了告别仪式，又请了喇嘛来家里念经。';
+    if (!rur) return first ? '在殡仪馆办了告别仪式，又请了喇嘛来家里念经。' : '告别仪式办完，还是请了上一回那位喇嘛来家里念经。喇嘛也老了。';
     return vary('funeralMg', ['请了喇嘛来念经，灵前的佛灯点了三天。出殡那天天还没亮，车往草原深处开了很远。', '亲戚们从各个嘎查赶来，院子外面停满了摩托车。喇嘛念了三天经，出殡选在了清早。'])
       + (first ? '邻居们都来帮忙，杀羊、熬茶、招呼来人，不用谁去请。' : '');
   }
   if (S.age < 14) return `大人让你跪在灵前，给每一个来的人磕头。你不太明白发生了什么，只知道${w}不会再起来了。`;
-  if (rur) return vary('funeralR', ['灵堂设在堂屋，请了吹打班子，唢呐吹了三天三夜。你披麻戴孝，跪在灵前，给每一个来吊唁的人磕头。', '堂屋里搭起了灵棚，长明灯三天三夜没有灭。你跪在灵前烧纸，一张接一张，膝盖跪得没了知觉。', `请先生看了日子，停灵三天。夜里守灵的人围着火盆打牌、说话，说的都是${w}年轻时候的事。`])
-    + (first ? '村里的人都来帮忙，搭棚、做饭、抬棺，不用谁去请。' : '');
-  return vary('funeralC', [`在殡仪馆办了告别仪式。${ta}的老同事来了几个，有人念了悼词，三分钟就念完了一辈子。`, '在殡仪馆办了告别仪式。来吊唁的人排着队鞠躬，很多人你都不认识，他们却都认得你。', `告别厅里放着${ta}生前爱听的歌。你站在门口，一个一个地给来的人回礼，一直回到嗓子哑了。`]);
+  // 汉族（和别的按城乡办的）：第一场写规矩，一句；第二场接着第一场写（见 riteAgain）。
+  // 原来规矩之外还要再加一句「村里的人都来帮忙，搭棚、做饭、抬棺」，下葬又是「火化以后照老家的规矩还是入了棺」，三成的人生读到、同一局两场都有
+  if (rur) return seedSay('funR', ['灵堂设在堂屋，请了吹打班子，唢呐吹了三天三夜。你披麻戴孝，跪在灵前给每一个来吊唁的人磕头。', '堂屋里搭起了灵棚，长明灯三天三夜没有灭。你跪在灵前烧纸，一张接一张，膝盖跪得没了知觉。',
+    `请先生看了日子，停灵三天。夜里守灵的人围着火盆打牌、说话，说的都是${w}年轻时候的事。`, '村里的人都来帮忙，搭棚、做饭、抬棺，不用谁去请。你只管跪在灵前，给每一个来的人磕头。']);
+  return seedSay('funC', [`在殡仪馆办了告别仪式。${ta}的老同事来了几个，有人念了悼词，三分钟就念完了一辈子。`, '在殡仪馆办了告别仪式。来吊唁的人排着队鞠躬，很多人你都不认识，他们却都认得你。', `告别厅里放着${ta}生前爱听的歌。你站在门口，一个一个地给来的人回礼，一直回到嗓子哑了。`]);
 }
+/** 第二场丧事的仪式：接着第一场写，不再把规矩讲一遍。ow：上一场送走的那一位 */
+function riteAgain(w: string, ta: string, rur: boolean, ow: string, div: boolean): string {
+  const R = rite();
+  if (R !== 'han' || S.age < 14) return riteLines(w, ta, rur, false); // 别的规矩本来就换着说（vary），一生不重样
+  if (rur) return seedSay('funR2', [`还是在堂屋设的灵堂，还是那个吹打班子。${ow}走的时候是怎么办的，这一回就怎么办。`, `这一回你知道该做什么了：跪在哪儿，什么时候磕头，给谁递烟。上一回送${ow}，是村里的老人一样一样教你的。`,
+    `灵棚搭在了上一回的位置。帮忙的还是那几个邻居，人都老了一截。`]);
+  return seedSay('funC2', ['还是那家殡仪馆，告别厅换了一间小一点的。', `告别仪式比上一回短。来的人少了，${ta}那一辈的老同事，很多已经不在了。`, [!div, `主持的人念悼词，念到「${ta}和${ow}相濡以沫几十年」，你低下了头。`]]);
+}
+// 丧事砍短（原来一场八九句，「好几次拿起手机，想给妈妈打个电话」七成的人生都有）：你在哪、规矩一句，再加一两样这一场才有的
+// （来的人、Ta 留下的一样东西、那几天的天气），葬在哪、之后的日子。这一场才有的那几样一生只写一回（seedFresh），第二场挑剩下的
 function parFuneral(e: { who: 'dad' | 'mom' | 'pt'; c: number; apart?: number; wm?: number }) {
   const F = S.flags, isDad = e.who === 'dad', w = isDad ? '爸爸' : '妈妈', ow = isDad ? '妈妈' : '爸爸', ta = isDad ? '他' : '她';
-  const other = isDad ? S.fam.mom : S.fam.dad, rur = S.home.kind === 'rural', sibs = sibsAlive(), p = pal(), R = rite();
+  const other = isDad ? S.fam.mom : S.fam.dad, rur = S.home.kind === 'rural', sibs = sibsAlive(), P = S.ppl?.pal, p = pal(), R = rite();
   if (S.age < 6) return { t: `${w}的葬礼，你还太小，只记得来了很多人，很吵，有人一直在哭。后来大人说，那几天你一直在问${w}去哪了。`, k: 'loss' };
   const out: string[] = [];
   // 父母离了婚的：另一位不是 Ta 的老伴，不写「头七那天妈妈留了一盏灯」「葬在一起」。apart：离婚后不跟着生活、也不亲的那一位
   // prev：前一场丧事送走的是谁（这是第二场）
   const div = !!F.parDiv, apart = !!e.apart, first = S.done.funeralOne == null, prev = first ? null : ow;
   S.done.funeralOne ??= S.age;
+  const home = S.home.city;
   if (apart) out.push(`爸妈离婚以后，你和${w}很少见面。葬礼上，你站在最后面，不知道自己该站在哪里。`);
-  else if (S.age >= 18 && S.loc.city !== S.home.city && e.c >= 35 && e.c < 75 && !e.wm) out.push(R === 'muslim' ? `你连夜赶回了${S.home.city}。按规矩，第二天就要下葬，你差一点没赶上。` : `你连夜赶回了${S.home.city}。`); // 很少回去的、一直在身边的，去世那一条已经写了
-  out.push(riteLines(w, ta, rur, first));
-  // 守灵、发小：第二场接着第一场写（原来两场都是「你和哥哥轮流守灵，谁也没怎么说话」「陪你守了一夜」）
+  else if (S.age >= 18 && S.loc.city !== home && e.c >= 35 && e.c < 75 && !e.wm) // 很少回去的、一直在身边的，去世那一条已经写了
+    out.push(R === 'muslim' ? (first ? `你连夜赶回了${home}，天亮前进了家门。` : `又是连夜赶回${home}。这一回，你赶上了。`)
+      : first ? seedSay('funGo', [`你连夜赶回了${home}。`, `你买了最早的一班车回${home}，一路上看着窗外，什么也没想。`, `你赶回${home}的时候，灵堂已经搭好了。`])
+      : seedSay('funGo2', [`又是连夜赶回${home}。`, `还是回${home}的那趟车。上一回你一路没合眼，这一回一上车就睡着了，醒来的时候脸上是湿的。`]));
+  out.push(first || !prev ? riteLines(w, ta, rur, first) : riteAgain(w, ta, rur, prev, div));
+  // 该在的人：老家的发小（一直在老家的那一条），第二场接着第一场写；不在老家的发小，第一场托人送个花圈、发一段话
   const watch = R === 'muslim' ? `守在${w}身边` : tibetan() ? '守在灯前' : '守灵';
-  if (S.age >= 14) {
-    if (sibs.length === 1) out.push(prev ? `又是你和${sibs[0].rel}${watch}。上一回，是${prev}走的时候。` : `你和${sibs[0].rel}轮流${watch}，谁也没怎么说话。`);
-    else if (sibs.length > 1) out.push(prev ? `兄弟姐妹${sibs.length + 1}个又凑齐了，上一回还是${prev}走的时候。` : `兄弟姐妹${sibs.length + 1}个轮流${watch}，好多年没有凑得这么齐了。`);
-  }
+  let who = '';
   if (p && p.fate === 'home' && p.close >= 40 && S.age >= 15) {
     p.close += 5;
-    const last = S.done.palFuneral, him = p.sex === 'M' ? '他' : '她';
-    out.push(last != null ? `${p.name}又来了。${S.age - last >= 5 ? `${S.age - last}年前送${prev}的那一回，也是${him}陪着你。` : `${him}什么都没说，帮着招呼了一天的人。`}`
-      : R === 'muslim' ? `${p.name}也来了，什么都没说，一直陪你站到最后。` : `${p.name}也来了，什么都没说，陪你守了一夜。`);
+    const last = S.done.palFuneral, him = taP(p.sex);
+    who = last != null ? `${p.name}又来了。${S.age - last >= 5 ? `${S.age - last}年前送${prev}的那一回，也是${him}陪着你。` : `${him}什么都没说，帮着招呼了一天的人。`}`
+      : R === 'muslim' ? `${p.name}也来了，什么都没说，一直陪你站到最后。` : `${p.name}也来了，什么都没说，陪你守了一夜。`;
     S.done.palFuneral = S.age;
+  } else if (P && S.done.palFuneral == null && S.age >= 18) {
+    const t = taP(P.sex);
+    who = !P.alive ? '' : P.fate === 'fall' && P.fell != null && P.made == null ? `${P.name}没来。出殡那天，门口多了一个花圈，落款是${t}的名字。`
+      : P.fate === 'rich' && P.close >= 40 ? `${P.name}在${P.city}赶不回来，花圈先到了，挽联上的字是${t}自己写的。`
+      : P.fate === 'abroad' && P.close >= 30 ? `${P.name}隔着时差发来一大段话。你一直没顾上看，半夜${watch}的时候才点开。` : '';
+    if (who) S.done.palFuneral = S.age;
   }
-  const kid = kidsAlive().find(k => !k.ex && k.age >= 4 && k.age <= 12);
-  if (kid) out.push(`${kid.name}第一次见这种场面，一直紧紧拉着你的衣角。`);
-  // 葬在哪：离了婚的不葬在一起
+  if (who) out.push(who);
+  // 兄弟姐妹：第二场接着第一场写（原来两场都是「你和哥哥轮流守灵，谁也没怎么说话」）
+  if (S.age >= 14 && prev && sibs.length) { if (!who) out.push(sibs.length === 1 ? `又是你和${sibs[0].rel}${watch}，一夜没怎么说话。` : `兄弟姐妹${sibs.length + 1}个又凑齐了，${S.age >= 50 ? '头发都白了' : '各自拖家带口'}。`); }
+  // 这一场才有的：一样，一生里每样只写一回。发小已经来过的、第二场有兄弟姐妹的，就不再加
+  else if (S.age >= 14 && !who) {
+    const cm = calMonth(), kid = kidsAlive().find(k => !k.ex && k.age >= 4 && k.age <= 12), han = R === 'han' || R === 'mongol';
+    const d = seedFresh('funD', [
+      [first && sibs.length === 1, `你和${sibs[0]?.rel}轮流${watch}，谁也没怎么说话。`], [first && sibs.length > 1, `兄弟姐妹${sibs.length + 1}个轮流${watch}，好多年没有凑得这么齐了。`],
+      [!!kid, `${kid?.name}第一次见这种场面，一直紧紧拉着你的衣角。`],
+      [isDad, `灵前摆着${w}用了几十年的那个搪瓷茶缸，里面还剩半缸茶叶。`], [isDad, `收拾遗物的时候，你在${ta}的枕头底下找到一包没拆的烟，是你过年给${ta}买的。`],
+      [!isDad, `${ta}织了一半的毛衣还搭在椅背上，针插在线团里。`], [!isDad && rur, `灶房里那几坛咸菜是${ta}入冬前腌的，还没开坛。`],
+      [!isDad, `${ta}的老花镜压在一个存折上。存折上写的是你的名字，钱不多，是一点一点存的。`],
+      [han && [12, 1, 2].includes(cm), '出殡那天出奇地冷，你的手冻得几乎捧不住遗像。'], [han && [6, 7, 8].includes(cm), '那几天热得厉害，灵堂里的电扇一直开着，吹得挽联哗哗地响。'],
+      [[3, 4, 5, 9, 10, 11].includes(cm), `那几天一直下着小雨，${rur ? '院子里' : '门口'}撑开的伞连成了一片。`],
+      [han, `遗像是你翻遍了手机才找到的一张，${ta}在照片里没有笑。`], [rur, `来了很多你不认识的人。有一个老人拉着你的手说，你小时候，${w}抱着你去过他家。`],
+    ]);
+    if (d) out.push(d);
+  }
+  // 葬在哪：离了婚的不葬在一起；第二场「挨着」上一场的那一位（原来两场都是「火化以后照老家的规矩还是入了棺」）
   const beside = !other.alive && !div;
   if (R === 'muslim') { if (beside) out.push(`${w}葬在了${ow}旁边。`); }
   else if (R === 'mongol') out.push(rur ? `${w}葬在了家里的老坟地${beside ? `，挨着${ow}` : ''}。` : beside ? `骨灰和${ow}的葬在了一起。` : '骨灰送回了老家的坟地。');
-  else if (R === 'han') out.push(rur ? `火化以后，照老家的规矩还是入了棺。出殡那天，${w}葬在了${hill()}${beside ? `，挨着${ow}` : ''}。` : beside ? `骨灰和${ow}的放在了一起。` : '骨灰安放在了城郊的公墓。');
-  // 之后的日子：老伴还在的，写老伴；离了婚的、老伴也走了的，写你
+  else if (R === 'han') out.push(rur ? (first ? `火化以后照老家的规矩入了棺，${w}葬在了${hill()}${beside ? `，挨着${ow}` : ''}。` : `出殡那天，${w}葬在了${hill()}${beside ? `，挨着${ow}` : ''}。`)
+    : beside ? seedSay('funGrave2', [`骨灰和${ow}的放在了一起。`, `${w}和${ow}葬在了一起。碑是早些年立好的，这一回只是把${ta}名字上的红字描成了黑的。`])
+    : seedFresh('funGrave', ['骨灰安放在了城郊的公墓。', `墓地在城郊的一面山坡上，${ta}生前去看过一回，说那儿向阳。`, '骨灰盒放进了公墓的格位，一格一格的，像一面墙的抽屉。']));
+  // 之后的日子：老伴还在的，写老伴；离了婚的、老伴也走了的，写你（一生里每句只写一回）
   if (other.alive && !div) out.push(R === 'muslim' ? (yard() === '坟园' ? `第七天，家里炸了油香，请${imam()}来念了经。四十天的时候，${ow}又请了一回。` : `第七天、第四十天，${ow}都${S.eth === '哈萨克族' ? '宰了羊' : '做了乃孜尔'}，请亲戚邻居来家里念经。`)
     : tibetan() ? `七七四十九天里，家里每七天请喇嘛来念一次经，${ow}每天早上给佛龛前的灯添一勺酥油。`
     : R === 'mongol' ? `四十九天里，家里的佛灯一直点着，${ow}每天早上都去添一回油。`
-    : pick([`头七那天晚上，${ow}在门口留了一盏灯，说怕${w}回来找不着家。`, `头七那天，${ow}一个人在${w}的房间里坐了一晚上，第二天早上照样起来做饭。`, `${ow}把${w}的衣服一件件叠好，说要烧过去，「那边冷」。`]));
+    : seedSay('funOw', [`头七那天晚上，${ow}在门口留了一盏灯，说怕${w}回来找不着家。`, `头七那天，${ow}一个人在${w}的房间里坐了一晚上，第二天早上照样起来做饭。`, `${ow}把${w}的衣服一件件叠好，说要烧过去，「那边冷」。`]));
   else {
     if (tibetan() && S.age >= 14) out.push(`七七四十九天里，你每隔七天去一趟寺里，给${w}点一盏灯。`);
-    if (S.age >= 18) out.push(`回去以后，你好几次拿起手机，想给${w}打个电话。`);
+    const both = !other.alive;
+    if (S.age >= 18) {
+      const a = seedFresh('funAfter', [`回去以后，你好几次拿起手机，想给${w}打个电话。`, `过了很久，你手机里${w}的号码还是没舍得删。`,
+        [both && S.age >= 25, `爸妈都不在了。以后回${home}，就只是回去看看了。`], [rur, '走之前，你一个人回老屋坐了一会儿。灶台是冷的。'],
+        [!rur, `头七过后，你回去收拾${w}的屋子，在抽屉里找到一沓你小时候的奖状，一张也没扔。`]]);
+      if (a) out.push(a);
+    }
   }
   const cost = placeInc(S.home) * (rur ? 0.6 : 0.5) * 0.5;
   eff({ money: -Math.round(cost / (1 + sibs.length) / 100) * 100, h: -2 });
@@ -308,7 +414,8 @@ function parFuneral(e: { who: 'dad' | 'mom' | 'pt'; c: number; apart?: number; w
 function ptFuneral() {
   const p = S.fam.partner; if (!p || p.alive) return null;
   const t = taP(p.sex), yrs = S.age - p.marriedAt, grown = kidsAlive().filter(k => !k.ex && k.age >= 18), small = kidsAlive().find(k => !k.ex && k.age < 12), R = rite();
-  const photo = `${p.name}的葬礼上，遗像是你挑的：${yrs >= 15 ? '你们结婚那年拍的，那时候' + t + '笑得最好看' : '去年过年拍的，' + t + '还嫌自己胖了'}。`;
+  const photo = seedFresh('ptPhoto', [`${p.name}的葬礼上，遗像是你挑的：${yrs >= 15 ? '你们结婚那年拍的，那时候' + t + '笑得最好看' : '去年过年拍的，' + t + '还嫌自己胖了'}。`,
+    `${p.name}的遗像，是你从手机里翻了一晚上才挑出来的一张：${t}站在${yrs >= 15 ? '孩子的毕业典礼上' : '你们第一次出去旅行的那座桥上'}，眯着眼睛笑。`, `${p.name}的葬礼上，来的人比你想的多。很多人你都不认识，一个一个地跟你说，${t}帮过他们什么。`]) || `${p.name}的葬礼上，你一直站在遗像旁边。`;
   const out: string[] = [];
   if (R === 'muslim') out.push(`${p.name}走后的第二天就下了葬。按规矩，没有遗像，也没有花圈，${yard()}里多了一个小小的土堆。`, S.age >= 50 ? `你托${imam()}在旁边给自己也留了一块地。` : '你在坟前站了很久，不知道以后的日子该怎么过。');
   else if (tibetan()) out.push(`${p.name}走后，家里请来了喇嘛，念了七天经。${R === 'sky' ? '按老家的规矩，送去了天葬台' : R === 'water' ? '按老家的规矩，是水葬的' : '火化以后，骨灰掺进泥里做成了擦擦，送到了寺里'}。`,
@@ -316,17 +423,19 @@ function ptFuneral() {
   else if (R === 'mongol') out.push(photo + '又请了喇嘛来念了三天经。', S.age >= 50 ? `你在${S.home.kind === 'rural' ? '家里的老坟地' : '墓地'}给自己也留了一块地方，就在${t}旁边。` : '你在墓前站了很久，不知道以后的日子该怎么过。');
   else {
     // 第二回丧偶：你的名字早些年已经刻在了前一位的碑上
-    out.push(photo, S.age < 50 ? '你在墓前站了很久，不知道以后的日子该怎么过。' : S.done.redName != null ? '这一回你没有再买双人墓。你的名字，早些年已经刻在了另一块碑上。' : '你买了一块双人的墓地。立碑的时候，你的名字也先刻了上去，描的是红字。');
+    out.push(photo, S.age < 50 ? '你在墓前站了很久，不知道以后的日子该怎么过。' : S.done.redName != null ? '这一回你没有再买双人墓。你的名字，早些年已经刻在了另一块碑上。'
+      : seedSay('redName', ['你买了一块双人的墓地。立碑的时候，你的名字也先刻了上去，描的是红字。', `墓碑上刻了两个名字，${t}的是黑字，你的是红字。`, `你在${t}旁边给自己留了一个位置，碑上先刻了你的名字，描的是红字。`]));
     if (S.age >= 50) S.done.redName ??= S.age;
   }
   // 之后的日子看住在哪儿：住养老院的、和孩子住在一起的，没有「家里的东西一样也没动」「孩子陪你住了一个月」。
   // 不写碗筷：「老伴走后的春节，多摆了一副碗筷」是日常里的（原来这里也写「习惯摆两副碗筷」，隔一年又读到一遍）
   const inHome = S.flags.oldLive === 'home', withKid = S.flags.oldLive === 'kid' || !!S.flags.grandHelp && !S.late?.gk?.same;
   if (small) out.push(`${small.name}还小，问你${t}什么时候回来。`);
-  else if (grown.length && !inHome && !withKid) out.push(`${grown.length >= 2 ? '孩子们轮流' : grown[0].name}陪你住了一个月。`);
-  if (inHome) out.push(pick([`养老院那间屋里，${t}的床空了出来。护工问要不要换个小一点的房间，你说不用。`, `${t}的床头柜你没让人收拾，老花镜、药盒，都还摆在原来的地方。`, `晚上你还是面朝${t}那张床睡，听不见${t}打呼噜，反倒睡不着。`]));
-  else if (withKid) out.push(pick(['那天晚上，你一个人在孩子家的阳台上坐到很晚。孩子们进进出出，说话都放轻了。', `${t}的老花镜你一直放在床头，孩子收拾屋子，你不让动。`, `晚上你一个人在屋里，把${t}的旧衣服叠了又拆、拆了又叠。`]));
-  else out.push(pick([`家里的东西你一样也没动，${t}的牙刷还插在杯子里。`, `${t}的拖鞋还摆在门口，你每天进门都要绕过去。`, `晚上你还是只睡床的一边，另一边留给${t}。`]));
+  else if (grown.length && !inHome && !withKid) out.push(seedFresh('ptStay', [`${grown.length >= 2 ? '孩子们轮流' : grown[0].name}陪你住了一个月。`, `${grown.length >= 2 ? '孩子们' : grown[0].name}说要接你过去住，你说不用，家里有你熟悉的东西。`]));
+  // 丧偶两回的，第二回不写同一句（seedFresh）
+  if (inHome) out.push(seedFresh('ptAfterHome', [`养老院那间屋里，${t}的床空了出来。护工问要不要换个小一点的房间，你说不用。`, `${t}的床头柜你没让人收拾，老花镜、药盒，都还摆在原来的地方。`, `晚上你还是面朝${t}那张床睡，听不见${t}打呼噜，反倒睡不着。`]));
+  else if (withKid) out.push(seedFresh('ptAfterKid', ['那天晚上，你一个人在孩子家的阳台上坐到很晚。孩子们进进出出，说话都放轻了。', `${t}的老花镜你一直放在床头，孩子收拾屋子，你不让动。`, `晚上你一个人在屋里，把${t}的旧衣服叠了又拆、拆了又叠。`]));
+  else out.push(seedFresh('ptAfterSelf', [`家里的东西你一样也没动，${t}的牙刷还插在杯子里。`, `${t}的拖鞋还摆在门口，你每天进门都要绕过去。`, `晚上你还是只睡床的一边，另一边留给${t}。`]));
   eff({ money: -Math.round(placeInc() * 0.3 / 100) * 100 });
   return { t: out.join(''), k: 'loss' };
 }
@@ -447,24 +556,39 @@ export const ECHO_EVENTS: any[] = [
     p.close += 5; return `你和${p.name}都没读高中。那个夏天，你们天天骑着车在${S.loc.kind === 'rural' ? '镇上' : '街上'}转，谁也不提以后。`;
   } },
   // 各奔东西
-  { id: 'palApart', a: [19, 27], once: 1, w: 3, c: () => !!pal() && (S.age >= 22 || !pal().gao || pal().fate === 'abroad' || pal().fate === 'big'), run: () => {
-    const p = pal();
+  { id: 'palApart', a: [19, 27], once: 1, w: 3, c: () => !!pal() && (S.age >= 22 || !pal().gao || !!pal().city), run: () => {
+    const p = pal(), n = p.name, t = ta(p);
     // 跟着爸妈在城里长大的：发小是在那座城市认识的，「回去」的是那里；城里长大的回的是那座城市
     const c = S.flags.mig && !S.flags.migBack ? (S.fam.dad.wloc || S.fam.mom.wloc)?.city : S.home.kind !== 'rural' ? S.home.city : null; // 城里长大的：没有县城和镇上
-    if (p.fate === 'home') {
-      p.close += 5;
-      const job = pick(c ? homeJobs(!!p.gao, c, c, c) : homeJobs(!!p.gao, '老家', '县城', '镇上'));
-      // 你也在那座城市：不是「回去」，是常见面
-      if (c ? S.loc.city === c : !awayFromHome()) return `${p.name}${job}。你们住得不远，隔一阵就约着吃顿饭，一坐就是一晚上。`;
-      return `${p.name}${job}。每次你回${c || '老家'}，${ta(p)}都骑着电动车去车站接你。`;
+    if (p.fate === 'abroad') { p.close -= 20; return `${n}出国了，去的是${p.city}。` + seedSay('palAbroad', ['时差八个小时，你们约好的视频总是对不上时间。', `走之前你去机场送${t}，${t}过了安检又回头挥了挥手。后来你们的聊天，一个月比一个月少。`]); }
+    if (p.fate === 'far') { p.close -= 25; return `${n}去了${p.city}，说要换个活法。` + seedSay('palFarGo', [`走之前你们喝了一顿酒。后来${t}换了号码，慢慢就联系不上了。`, `${t}发来过几张照片，天蓝得不像真的。再后来，${t}的头像就再也没亮过。`]); }
+    // 为了借钱闹翻的那一条：这些年一直不太顺（后来的借钱见 palBroke）
+    if (p.fate === 'fall' && p.why === 'loan') { p.close -= 5; return `${n}换了好几份工作，每份都干不长。你们喝酒的时候，${t}总说「再等等，机会就来了」。`; }
+    if (p.city) {
+      if (p.fate === 'rich') { p.close -= 6; return `${n}去了${p.city}，` + seedSay('palRichGo', ['进了一家电子厂，说干两年就自己出来干。', '跟着一个远房表叔跑业务，第一个月就给家里寄了钱。', [p.gao, '大学毕业就留在了那里，朋友圈里全是加班到半夜的照片。']])
+        + `过年回来，${t}请几个老同学吃饭，抢着把单买了。`; }
+      p.close -= 12;
+      return `${n}去了${p.city}。你们的聊天记录，从每天几十条，变成了逢年过节的一句「新年快乐」。`;
     }
-    if (p.fate === 'abroad') { p.close -= 20; return `${p.name}出国了。时差八个小时，你们约好的视频总是对不上时间。`; }
-    if (p.fate === 'down') { p.close -= 5; return `${p.name}换了好几份工作，每份都干不长。你们喝酒的时候，${ta(p)}总说「再等等，机会就来了」。`; }
-    p.close -= 12;
-    return `${p.name}去了${p.city}。你们的聊天记录，从每天几十条，变成了逢年过节的一句「新年快乐」。`;
+    p.close += 5;
+    const job = pick(c ? homeJobs(!!p.gao, c, c, c) : homeJobs(!!p.gao, '老家', '县城', '镇上'));
+    // 你也在那座城市：不是「回去」，是常见面
+    if (c ? S.loc.city === c : !awayFromHome()) return `${n}${job}。你们住得不远，隔一阵就约着吃顿饭，一坐就是一晚上。`;
+    return `${n}${job}。每次你回${c || '老家'}，${t}${palPick(t)[0]}。`;
   } },
   // 你的婚礼：婚礼那天就写（抉择 marry 办完酒席接着写，见 palAtWed）；这里只兜底
-  { id: 'palWed', a: [20, 60], once: 1, w: 12, c: () => !!pal() && justMarried() && ['farm', 'hotel'].includes(S.fam.partner.wedHow), run: () => palWedText() },
+  { id: 'palWed', a: [20, 60], once: 1, w: 12, c: () => !!S.ppl?.pal && S.done.palWed == null && justMarried() && ['farm', 'hotel'].includes(S.fam.partner.wedHow), run: () => palWedText() },
+  // 一直在老家的发小：逢年过节见一面，平平淡淡，一生两回（第二回接着第一回写）
+  { id: 'palHome', a: [28, 72], gap: 10, max: 2, w: 1.5, c: () => pal()?.fate === 'home' && pal().close >= 40, run: () => {
+    const p = pal(), n = p.name, t = ta(p), away = awayFromHome();
+    p.close += 2; eff({ h: 1 });
+    // 第一回按种子挑说法（一直在老家的发小是最常见的一条命运，不能条条都是同一顿饭）
+    return nthOf('palHome', [away ? seedSay('palHome1', [`过年回${S.home.city}，照例和${n}吃了一顿饭。${t}说的还是那几件事：${S.home.kind === 'rural' ? '地里的收成' : '单位里的人'}、${S.age >= 36 ? '孩子的成绩' : '家里催着结婚'}、${S.home.kind === 'rural' ? '谁家又盖了新房' : '哪条街又拆了'}。你听着，觉得很踏实。`,
+        `过年回${S.home.city}，${n}非拉你去${t}家吃饭。${t}${S.age >= 36 ? '的孩子' : '的爸妈'}管你叫「${S.sex === 'M' ? (S.age >= 36 ? '叔叔' : '小子') : (S.age >= 36 ? '阿姨' : '丫头')}」，一桌菜全是你小时候在${t}家吃过的。`,
+        `回${S.home.city}的第一天晚上，${n}就来了，拎着两瓶酒。你们在${S.home.kind === 'rural' ? '院子里' : '楼下的小馆子里'}坐到半夜，说的都是些没用的话，你却记了好久。`])
+      : seedSay('palHome1n', [`每年正月初二，你都和${n}聚一回，好些年了，雷打不动。`, `你和${n}住得不远，谁家有点什么事，一个电话就到。${t}说，这辈子就这样了，挺好。`]),
+      away ? `又是过年。${n}${palPick(t)[1]}。` : `今年正月初二，还是和${n}聚。${S.age >= 55 ? '两个人的头发都白了' : '两个人都发福了'}，说起小时候的事，还是笑得拍桌子。`]);
+  } },
   // 发小发达了：拉你一起干（引出抉择 venture）
   { id: 'palCall', a: [26, 45], once: 1, w: 4, c: () => !!pal() && pal().fate === 'rich' && isWorking() && S.indep, run: () => {
     const p = pal(); soon('venture');
@@ -477,46 +601,156 @@ export const ECHO_EVENTS: any[] = [
     if (p.venture === 'bust') { eff({ h: 1 }); return `${p.name}的公司倒了，听说欠了不少钱。你庆幸当年没去，心里又有点说不出的滋味。`; }
     return `${p.name}的公司不温不火地开着，前几年说要上市，后来再也没提。`;
   } },
-  // 发小过得不好：找你借钱（引出抉择 palloan）
-  { id: 'palBroke', a: [30, 58], once: 1, w: 3, c: () => !!pal() && pal().fate === 'down' && S.indep && S.money > placeInc() * 0.3, run: () => {
+  // 闹翻的那一条（为了借钱）：过得不好的发小找你借钱（引出抉择 palloan）。别的命运没有借钱
+  { id: 'palBroke', a: [30, 58], once: 1, w: 3, c: () => pal()?.fate === 'fall' && pal().why === 'loan' && pal().fell == null && S.indep && S.money > placeInc() * 0.3, run: () => {
     const p = pal(); soon('palloan');
     return seedSay('palBroke', [`${p.name}打来电话，东拉西扯了半天，最后吞吞吐吐地说出了来意。`, `${p.name}发来一条消息：「在吗？」隔了十分钟，又发来一大段。你看完，知道是什么事了。`,
       `过年回${S.home.city}，${p.name}请你喝酒。喝到第三杯，${ta(p)}才说出了来意。`, `${p.name}很多年没主动找过你了。那天${ta(p)}打来电话，先问你爸妈身体好不好，又问你孩子多大了，最后才说出了来意。`]);
   } },
-  // 借出去的钱
+  // 借出去的钱：还上了的，这份交情反倒更深了（这一条就不闹翻了）
   { id: 'palRepay', a: [30, 80], once: 1, w: 10, c: () => { const l = pal()?.loan; return !!l && l.back != null && S.age >= l.back; }, run: () => {
     const p = pal(), l = p.loan; eff({ money: l.amt, h: 3 }); p.close += 10;
     return { t: `${p.name}把当年借的${wan(l.amt)}还上了，还拎了两瓶酒来。「那时候要不是你……」${ta(p)}没说完，你们就碰了杯。`, k: 'good' };
   } },
-  { id: 'palNoRepay', a: [36, 85], once: 1, w: 4, c: () => { const l = pal()?.loan; return !!l && l.back == null && S.age - l.at >= 6; }, run: () => {
-    const p = pal(); p.close -= 10; eff({ h: -2 });
-    return `${p.name}再也没提过那笔钱。你也没再问。过年的时候${ta(p)}照样发来祝福，你照样回一句「同乐」。`;
+  // 闹翻：为了什么闹翻的，按这一条线前面发生过的事写（钱没还、你没借、婚礼没来）；前面的事没发生（没结婚、没借成），就是为了一句话
+  { id: 'palFall', a: [27, 52], once: 1, w: 3, c: () => { const p = pal(); return p?.fate === 'fall' && p.fell == null && (!p.loan || p.loan.back == null && S.age - p.loan.at >= 3) && (p.why !== 'loan' || !!p.loan || S.done.dec_palloan != null || S.age >= 40) && (p.why !== 'wed' || S.done.palWed != null || S.age >= 38); }, run: () => {
+    const p = pal(), n = p.name, t = ta(p), l = p.loan;
+    p.fell = S.age; p.close = Math.min(p.close, 12); eff({ h: -3, so: -1 });
+    if (l) return { t: `那${wan(l.amt)}，${n}一直没再提。有一回喝酒，你半开玩笑地问了一句，${t}把杯子往桌上一放：「你就这么信不过我？」那天以后，你们再没说过话。`, k: 'bad' };
+    if (p.why === 'loan' && S.done.dec_palloan != null) return { t: `那年没借钱给${n}的事，${t}一直记着。后来老同学聚会，${t}当着一桌人说你「混好了就不认人」。你站起来走了，从那以后，你们再没说过话。`, k: 'bad' };
+    if (p.why === 'wed' && S.done.palWed != null) return { t: `你结婚${n}没来的事，你一直没问，${t}也一直没说。后来${t}结婚，请帖寄到了，你也没去。一来一回，就这么断了。`, k: 'bad' };
+    if (p.why === 'biz') { eff({ money: -Math.round(placeInc() * 0.2 / 1e3) * 1e3 }); return { t: `你和${n}合伙开了一家${S.loc.kind === 'rural' ? '农家乐' : '小饭馆'}，开了两年，赔了。散伙那天，两个人为了一笔账吵到半夜。从那以后，你们再没说过话。`, k: 'bad' }; }
+    return { t: seedSay('palFallWord', [`喝多了酒，${n}说了一句你家里的事，你回了一句更难听的。第二天谁也没先打电话，后来就再也没打过。`,
+      `${n}托你帮${t}${S.age >= 36 ? '家孩子转学' : '弟弟找一份工作'}，你没办成。${t}说你是不肯帮，你说${t}不讲理。两个人在电话里吵完，各自把对方删了。`]), k: 'bad' };
   } },
-  // 中年
-  { id: 'palMid', a: [40, 62], once: 1, w: 2, c: () => !!pal(), run: () => {
-    const p = pal(), far = p.close < 35;
-    const news = p.fate === 'abroad' ? '回国了，说外面再好也不是家' : p.fate === 'home' ? '的孩子考上了大学，在朋友圈连发了九张图' : p.fate === 'down' ? '又换了一座城市，说这回一定能成' : chance(0.5) ? '离婚了' : '查出了高血压，开始每天早上跑步';
-    if (far) return `听老同学说，${p.name}${news}。你点开${ta(p)}的头像，想说点什么，又退了出来。`;
-    p.close += 3; return `${p.name}${news}。` + seedSay('palMid', ['那天晚上你们打了很久的电话，像小时候一样。', `你们约着回${S.home.city}的时候见一面，在小时候常去的那条街上喝到了半夜。`, '你们在微信上聊到半夜，聊着聊着，又说回了小时候那些事。']);
+  // 闹翻以后：老了才和好（班主任的葬礼、Ta 住院、老街上碰见），或者到死也没和好。哪一条按种子定
+  { id: 'palMake', a: [50, 80], once: 1, w: 3, c: () => { const p = pal(); return p?.fate === 'fall' && p.fell != null && p.made == null && S.age - p.fell >= 10 && palMakes(); }, run: () => {
+    const p = pal(), n = p.name, t = ta(p);
+    p.made = S.age; p.close = 50; eff({ h: 5, so: 2 });
+    return { t: seedSay('palMake', [`初中的班主任走了。葬礼上，你一抬头，看见了${n}。${t}也老了，头发白了一大半。出来的时候，${t}在门口等你，递过来一根烟：「当年那件事……」你说：「早忘了。」其实两个人都没忘。`,
+      `${n}住院了，是老同学在群里说的。你犹豫了好几天，还是去了。推开病房的门，${t}愣了一下，眼圈先红了。那天你们说了一下午的话，谁也没提当年。`,
+      `过年回${S.home.city}，在老街上碰见了${n}。两个人都站住了。最后是${t}先开的口：「回来了？」「回来了。」那天晚上，你们在小时候常去的那家店里喝到了半夜。`]), k: 'good' };
   } },
-  // 晚年：发小走了
+  { id: 'palNever', a: [55, 80], once: 1, w: 2, c: () => { const p = pal(); return p?.fate === 'fall' && p.fell != null && p.made == null && S.age - p.fell >= 12 && !palMakes(); }, run: () => {
+    const p = pal(), n = p.name, t = ta(p); eff({ h: -2 });
+    return seedSay('palNever', [`回${S.home.city}的时候，在街上远远看见了${n}，${t}也看见了你。两个人都站了一下，各自走开了。`,
+      `${n}的孩子结婚，请帖寄到了你家。你在请帖前站了很久，最后托人随了一份礼，人没去。`]);
+  } },
+  // 混出头的发小：你难的时候（没了工作、欠了债、生了大病）反过来帮你；没难过的，在新闻里看见 Ta
+  { id: 'palHelp', a: [28, 64], once: 1, w: 8, c: () => pal()?.fate === 'rich' && pal().close >= 30 && S.indep && !!hardTime(), run: () => {
+    const p = pal(), n = p.name, t = ta(p), h = hardTime(), x = Math.max(1e4, Math.round(placeInc() * 0.5 / 1e3) * 1e3);
+    p.help = { amt: x, at: S.age }; p.close += 12; eff({ money: x, h: 4 });
+    if (h === 'ill') return { t: `你住院的消息传到了${p.city}。${n}连夜赶回来，在病房里坐了一下午，走的时候在你枕头底下塞了一个信封，里面是${wan(x)}。`, k: 'good' };
+    if (h === 'job') return { t: `你没了工作的事，不知道怎么传到了${n}耳朵里。第二天${t}打来电话，什么也没问，只说：「给你转了${wan(x)}，先用着，不急。」`, k: 'good' };
+    return { t: `${n}听说你欠了一笔钱，转来${wan(x)}，备注写的是「不急」。你打电话过去，${t}说：「小时候你分我的零食，我还没还呢。」`, k: 'good' };
+  } },
+  { id: 'palHelpBack', a: [30, 80], once: 1, w: 4, c: () => { const H = pal()?.help; return !!H && H.back == null && S.age - H.at >= 3 && !hardTime() && S.money > H.amt * 3; }, run: () => {
+    const p = pal(), H = p.help; H.back = S.age; eff({ money: -H.amt, h: 2 }); p.close += 3;
+    return `你把${wan(H.amt)}还给了${p.name}。${ta(p)}推了半天才收下，转头订了一桌菜，说这顿必须${ta(p)}请。`;
+  } },
+  // 早早没了：二三十岁，车祸、病、加班、救人。人生大事；后面是你去看 Ta 的妈妈，你比 Ta 多活了几十年
+  { id: 'palEarly', a: [24, 45], once: 1, w: () => S.age >= 30 ? 4 : 1.5, c: () => pal()?.fate === 'early', run: () => {
+    const p = pal(), n = p.name, t = ta(p), a = S.age;
+    p.alive = false; S.done.palGone = a; eff({ h: -10, so: -2 });
+    const how = seedSay('palEarlyHow', [`半夜接到老同学的电话：${n}没了。骑摩托车回家的路上，和一辆拉沙子的货车撞上了，才${a}岁。`,
+      `${n}查出了白血病，从确诊到走，不到半年。最后一次去医院看${t}，${t}瘦得你差点没认出来，还跟你开玩笑，说等出了院要喝个痛快。`,
+      [!!p.city, `${n}在${p.city}加班到半夜，回到出租屋就再也没醒过来。是心梗，才${a}岁。${t}的同事打电话来，问你是不是${t}最好的朋友。`],
+      `${n}是为了救一个落水的孩子没的。孩子被推上了岸，${t}没上来。本地新闻播了${t}的名字，你一遍一遍地看。`]);
+    const after = p.vow === 'swap' ? `回家以后，你翻出了${SWAP[swapI()][2]}。` : p.vow === 'wed' && p.sex === S.sex && !married() ? `小时候拉过钩，谁先结婚，另一个就当${S.sex === 'M' ? '伴郎' : '伴娘'}。这个钩，${t}兑现不了了。`
+      : p.vow === 'city' ? '你们说好了长大一起去大城市的。' : `你赶回${S.home.city}。${t}妈妈拉着你的手，一直叫你的小名，叫一声，哭一声。`;
+    return { t: how + after, k: 'loss', x: 1 };
+  } },
+  { id: 'palEarlyMom', a: [28, 70], once: 1, w: 3, c: () => { const P = S.ppl?.pal; return P?.fate === 'early' && !P.alive && S.age - S.done.palGone >= 3; }, run: () => {
+    const P = S.ppl.pal, n = P.name; eff({ h: -1, so: 1 });
+    return seedSay('palEarlyMom', [`过年回${S.home.city}，你去看了${n}的妈妈。${ta(P)}的房间还是原来的样子，墙上贴着你们小时候的奖状。阿姨留你吃饭，一直往你碗里夹菜，夹着夹着，叫错了一回名字。`,
+      `中秋前，你拎了两盒月饼去看${n}的爸妈。两个老人坐在门口，看见你，高兴得手都不知道往哪儿放。走的时候，阿姨说：「你常来。」`]);
+  } },
+  { id: 'palEarlyOld', a: [55, 92], once: 1, w: 2, c: () => { const P = S.ppl?.pal; return P?.fate === 'early' && !P.alive && S.age - S.done.palGone >= 20; }, run: () => {
+    const P = S.ppl.pal, g = S.done.palGone; eff({ h: -1 });
+    return seedSay('palEarlyOld', [`清明给${P.name}烧纸。你算了算，已经比${ta(P)}多活了${S.age - g}年。「这些年的事，」你说，「我慢慢讲给你听。」`,
+      [S.flags.grandkids, `孙辈翻相册，问你照片上这个和你勾着肩膀的是谁。你说是你最好的朋友。${ta(P)}永远是${g}岁。`],
+      [!S.flags.grandkids, `整理旧相册，翻出一张你和${P.name}勾着肩膀的照片。照片里的两个人都年轻，${ta(P)}永远是${g}岁。`]]);
+  } },
+  // 出了国、远走他乡的：断了联系，多年后在网上看到 Ta（有的又联系上了）
+  { id: 'palNet', a: [32, 64], once: 1, w: 3, c: () => ['abroad', 'far'].includes(pal()?.fate), run: () => {
+    const p = pal(), n = p.name, t = ta(p);
+    const seen = p.fate === 'abroad' ? seedSay('palNetA', [`刷短视频的时候，刷到一个在${p.city}开中餐馆的人，对着镜头用外语招呼客人。你盯着看了半天：是${n}。${t}胖了，笑起来还是小时候的样子。`,
+      `老同学群里有人转了一篇文章，讲在${p.city}打拼的中国人，配图里那张脸，是${n}。`])
+      : seedSay('palNetF', [`看一部讲${p.city}的纪录片，镜头扫过一个开客栈的人，你一下子坐直了：是${n}。${t}晒得黝黑，站在一群游客中间，笑得很大声。`,
+        `在网上刷到一个${p.city}的人拍的视频，几百万人看过。你看了三遍，是${n}，错不了。`]);
+    if (seedSay('palNetBack', ['0', '1']) === '1') { p.close += 15; eff({ h: 3 }); return { t: seen + `你给${t}发了一条私信。三天以后，${t}回了：「是你啊。」`, k: 'good' }; }
+    return seen + seedSay('palNetNo', ['你点了关注，没好意思私信。', '你翻出了那个早就不用的号码，打过去，是空号。']);
+  } },
+  // 中年：各条命运的近况（远走他乡的那一条是 palNet）
+  { id: 'palMid', a: [40, 62], once: 1, w: 2, c: () => !!pal() && pal().fate !== 'far', run: () => {
+    const p = pal(), n = p.name, t = ta(p), far = p.close < 35;
+    if (p.fate === 'fall' && p.fell != null && p.made == null) return `听老同学说，${n}${seedSay('palMidFall', ['离婚了', '在老家开了一家厂', '的孩子考上了大学'])}。` + seedSay('palMidFall2', ['有人问你们俩还联系吗，你说早不联系了。', `你「哦」了一声。说话的人看了你一眼，不再往下说了。`, `你想给${t}发一句什么，打了几个字，又删掉了。`]);
+    // 那家公司倒了的（venture），不再写捐楼、上报道
+    if (p.fate === 'rich' && p.venture === 'bust') return `${n}那家公司倒了以后，又在${p.city}从头干起，这几年总算缓过来了。你们通了一回电话，${t}笑着说：「差点就请不起你吃饭了。」`;
+    if (p.fate === 'rich') return seedSay('palMidRich', [`${n}回${S.home.city}捐了一栋教学楼，就在你们小时候那所学校。剪彩的照片上了本地新闻，${t}站在最中间，胖了不少。`,
+      `老同学群里转着一篇报道，说的是${n}的公司。你给${t}发了一句「厉害」，${t}回了一个大大的笑脸，又补了一句：「什么时候来${p.city}，我请。」`]);
+    const news = p.fate === 'abroad' ? '回国了，说外面再好也不是家' : p.fate === 'home' ? seedSay('palMidHome', ['的孩子考上了大学，在朋友圈连发了九张图', `在${S.home.kind === 'rural' ? '村里' : '老城区'}盖了新房，请你回去吃了上梁酒`, '查出了糖尿病，酒戒了，烟也戒了'])
+      : seedSay('palMidNews', ['离婚了', '查出了高血压，开始每天早上跑步']);
+    if (far) return `听老同学说，${n}${news}。你点开${t}的头像，想说点什么，又退了出来。`;
+    p.close += 3; return `${n}${news}。` + seedSay('palMid', ['那天晚上你们打了很久的电话，像小时候一样。', `你们约着回${S.home.city}的时候见一面，在小时候常去的那条街上喝到了半夜。`, '你们在微信上聊到半夜，聊着聊着，又说回了小时候那些事。']);
+  } },
+  // 晚年：发小走了。按命运写：老家的你去送，混出头的追悼会上来了很多你不认识的人，在国外的是在网上看到的，闹翻了没和好的你没去
   { id: 'palGone', a: [62, 95], once: 1, w: () => S.age >= 75 ? 3 : 1, c: () => !!pal(), run: () => {
-    const p = pal(); p.alive = false; const yrs = S.age - p.at;
+    const p = pal(), n = p.name, t = ta(p); p.alive = false; const yrs = S.age - p.at;
     eff({ h: p.close >= PAL_KEPT ? -8 : -3, so: -2 });
-    // 一辈子的好朋友走了是大事；八十五岁以后，和兄弟姐妹一样写得轻一些（family.ts 的 sibMonth）
-    if (p.close >= PAL_KEPT) return { t: `${p.name}走了。你们${p.at}岁认识，做了${yrs}年的朋友。${palVowTail(p)}`, k: 'loss', ...(S.age < 85 ? { x: 1 } : {}) };
-    return { t: seedSay('palGone2', [`${p.name}走了，是在老同学群里看到的消息。你翻出了你们小时候的合照，看了很久。`, `${p.name}走了。你是过了好几个月才听说的，老同学打电话来，说起别的事，顺嘴提了一句。`, `听说${p.name}走了。你们好多年没联系了，你翻了半天手机，连一张合照也没找到。`]), k: 'loss' };
+    const big = S.age < 85 ? { x: 1 } : {}; // 一辈子的好朋友走了是大事；八十五岁以后，和兄弟姐妹一样写得轻一些（family.ts 的 sibMonth）
+    if (p.fate === 'fall' && p.fell != null && p.made == null) return { t: seedSay('palGoneFall', [`听说${n}走了。你犹豫了很久，还是没去送。后来听人说，${t}最后那段日子提起过你，说当年那件事……后面的话，没人听清。`,
+      `${n}走了。出殡那天你去了，站在最后面，没让${t}家里人看见。往回走的时候你想，那么多年，谁先打一个电话就好了。`]), k: 'loss', ...big };
+    if ((p.fate === 'abroad' || p.fate === 'far') && p.close < PAL_KEPT) return { t: `${n}走了，是${t}的孩子在${t}的账号上发的消息。最后一张照片里，${t}坐在${p.city}的一个院子里晒太阳。你在下面打了一行字，又删掉了。`, k: 'loss' };
+    const made = p.made != null ? '好在那年你们和好了。' : '';
+    if (p.fate === 'rich' && p.close >= PAL_KEPT) return { t: `${n}走了。追悼会上来了很多你不认识的人，花圈从门口排到了马路上。你站在最后面，想起${t}${p.at}岁时的样子。${palVowTail(p)}`, k: 'loss', ...big };
+    if (p.close >= PAL_KEPT) return { t: seedSay('palGoneK', [`${n}走了。你们${p.at}岁认识，做了${yrs}年的朋友。`, `${n}走了。${t}家里人打来电话的时候，你正在${S.flags.oldLive === 'home' ? '养老院的院子里' : '楼下'}晒太阳。`,
+      `${n}走了，走在一个夜里，没受什么罪。你们认识了${yrs}年，${t}是你这辈子说话最多的人之一。`]) + made + palVowTail(p), k: 'loss', ...big };
+    return { t: seedSay('palGone2', [`${n}走了，是在老同学群里看到的消息。你翻出了你们小时候的合照，看了很久。`, `${n}走了。你是过了好几个月才听说的，老同学打电话来，说起别的事，顺嘴提了一句。`, `听说${n}走了。你们好多年没联系了，你翻了半天手机，连一张合照也没找到。`]) + made, k: 'loss' };
   } },
 
   // ---- 初恋 ----
-  { id: 'crushMeet', a: [26, 55], once: 1, w: 4, c: () => !!S.ppl?.crush, run: () => {
-    const c = S.ppl.crush, k = kidPick('kidCrush');
-    c.single = chance(0.12);
-    const head = seedSay('crushMeet', [`同学聚会上，又见到了${c.name}。`, `回${S.home.city}过年，初中同学聚会，又见到了${c.name}。`, `${S.home.city}的老同学张罗了一场聚会，你又见到了${c.name}。`, `在老同学的婚礼上，又见到了${c.name}。`]);
-    if (k === 'note' && S.flags.crushOk) { eff({ h: 2 }); return head + `${ta(c)}笑着问：「那张纸条你还留着吗？」你说早扔了。其实还夹在日记本里。`; }
-    if (k === 'note') return head + '有人提起当年那张被班主任没收的纸条，全桌都笑了。你和' + ta(c) + '也跟着笑。';
-    if (k === 'secret' && chance(0.4)) { eff({ h: 3 }); return head + `喝到后半场，${ta(c)}突然说：「其实当年我也喜欢过你。」你们都笑了，笑完谁都没说话。`; }
-    return head + `${ta(c)}${c.single ? '还是一个人，说这些年一直在外面跑' : seedSay('crushKid', ['手机屏保是孩子的照片', '说孩子都上小学了，一说起孩子就停不下来', '胖了一点，笑起来还是老样子，手上戴着婚戒'])}。你没提当年的事，${ta(c)}大概也不记得了。`;
+  // 初恋重逢：哪一年（27–58 岁，也有一辈子没再见过、只在老了的同学会上见到的）、在什么场合、Ta 这些年过得怎么样，都按种子定（不耗随机数）。
+  // 原来 26 岁起、权重高，四局里四局都在 26 岁的同学聚会上读到「孩子都上小学了……她大概也不记得了」。
+  // 场合看你的处境（孩子上学了才有家长会，四十岁以后才在医院、葬礼上碰见），Ta 的近况看 Ta 的年纪（孩子多大），你的反应看你自己过得怎么样
+  { id: 'crushMeet', a: [26, 62], once: 1, w: 10, c: () => { const c = S.ppl?.crush, at = crushAt(); return !!c && c.alive && at > 0 && S.age >= at && S.fam.partner?.name !== c.name; }, run: () => {
+    const c = S.ppl.crush, k = kidPick('kidCrush'), n = c.name, t = ta(c), home = S.home.city, a = S.age;
+    const kid = kidsAlive().find(x => !x.ex && !x.away && x.age >= 7 && x.age <= 15), par = S.fam.mom.alive ? '妈妈' : S.fam.dad.alive ? '爸爸' : null;
+    const scene = seedPick('crushScene', [['party', 2], ['street', 1.4], ['net', 1.2], ['wed', a < 36 ? 1.2 : 0], ['school', kid ? 2 : 0], ['hosp', a >= 38 ? 1.2 : 0], ['funeral', a >= 45 ? 1 : 0]]);
+    let st = seedPick<Pal['st']>('crushSt', [['single', 0.8], ['div', a >= 32 ? 1.2 : 0], ['good', 1.4], ['hard', 1.1], ['plain', 2.5]]);
+    if (scene === 'school' && st === 'single') st = 'plain'; // 家长会上碰见的，Ta 也有孩子
+    c.st = st; c.single = st === 'single' || st === 'div';
+    const head = scene === 'party' ? seedSay('crushParty', [`同学聚会上，又见到了${n}。`, `${home}的老同学张罗了一场聚会，毕业${a - 15}年，你又见到了${n}。`])
+      : scene === 'street' ? (awayFromHome() ? `回${home}过年，在${S.home.kind === 'rural' ? '镇上的集市' : '老街'}上，有人在背后叫你的名字。回头一看，是${n}。` : `在${S.loc.city}的超市里排队结账，前面那个人回过头来：是${n}。`)
+      : scene === 'net' ? `老同学群里拉进来一个新人，头像是一片海。你点开一看，是${n}。`
+      : scene === 'wed' ? `在老同学的婚礼上，又见到了${n}。`
+      : scene === 'school' ? `${kid.name}开家长会，你坐在教室后排，旁边那个家长侧过脸来：「你是不是${S.name}？」是${n}。${t}的孩子和${kid.name}一个班。`
+      : scene === 'hosp' ? (par ? `陪${par}去医院复查，在走廊里排队的时候，对面坐着的人一直看你。是${n}，${t}也是陪家里的老人来看病的。` : `去医院拿体检报告，在走廊里有人叫住了你。是${n}。`)
+      : `初中的班主任走了。追悼会上，站在你前面的那个人回过头来，是${n}。`;
+    // Ta 的孩子多大（家长会上碰见的，和你的孩子一般大，不用说）
+    const kidNow = scene === 'school' ? '' : a < 30 ? '孩子刚满周岁' : a < 38 ? '孩子上小学了' : a < 46 ? '孩子上初中了，正为中考发愁' : a < 54 ? '孩子在外地读大学' : '孩子都工作了';
+    const net = scene === 'net', good = seedSay('crushGood', ['当了医生', '自己开了一家公司', '在大学里教书']);
+    const hardT = seedSay('crushHard', [`${c.sex === 'F' ? '丈夫' : '妻子'}前几年生了一场大病，家里的积蓄都花光了`, `厂子倒了，现在在${home}的菜市场摆摊`, '一个人在外面打工，孩子留在老家']);
+    const now = net ? (st === 'single' ? `${t}还是一个人，朋友圈里全是一个人去各地的照片。` : st === 'div' ? `${t}前几年离了婚，朋友圈很少更新，签名写着「一个人也挺好」。`
+        : st === 'good' ? `看${t}的朋友圈，${t}${good}，${kidNow || '天天在出差'}。` : st === 'hard' ? `看${t}的朋友圈，这些年过得不容易：${hardT}。` : `${t}的朋友圈里全是孩子的照片，${kidNow || '刚上了学'}。`)
+      : st === 'single' ? `${t}还是一个人，${a >= 45 ? '说早就不着急了' : '说家里催得紧，自己倒不着急'}。`
+      : st === 'div' ? `${t}前几年离了婚，${seedSay('crushDiv', ['一个人带着孩子', '孩子跟了对方，自己一个人过'])}，说起这些，口气很平淡。`
+      : st === 'good' ? `${t}${good}${kidNow ? '，' + kidNow : ''}，说话的时候手机响个不停。`
+      : st === 'hard' ? `${t}老了很多，${hardT}。${t}笑着说「都过去了」。`
+      : kidNow ? seedSay('crushPlain', [`${t}${kidNow}，一说起孩子就停不下来。`, `${t}胖了一点，笑起来还是老样子，手上戴着婚戒。`, `${t}说现在在${home}的一家单位上班，日子平平常常，${kidNow}。`]) : `${t}说起孩子的成绩，比说自己的事还起劲。`;
+    // 你的反应：小时候的纸条、暗恋还记着的；你也是一个人的；你过得好不好
+    const drink = scene === 'party' || scene === 'wed', pt = married() ? S.fam.partner : null;
+    let me: string;
+    if (k === 'note' && S.flags.crushOk) { eff({ h: 2 }); me = `${t}笑着问：「那张纸条你还留着吗？」你说早扔了。其实还夹在日记本里。`; }
+    else if (k === 'note') me = drink ? `有人提起当年那张被班主任没收的纸条，全桌都笑了，你们俩也跟着笑。` : net ? `${t}私信你：「那张纸条，后来被班主任拿去哪儿了？」你回了一个笑脸。` : `${t}还记得那张被班主任没收的纸条，说起来就笑。`;
+    else if (k === 'secret' && drink && seedSay('crushSecret', ['0', '1', '0']) === '1') { eff({ h: 3 }); me = `喝到后半场，${t}突然说：「其实当年我也喜欢过你。」你们都笑了，笑完谁都没说话。`; }
+    else if (c.single && alone()) { eff({ h: 2 }); me = net ? `你们在私信里从当年的班主任聊到了半夜。那天晚上，你盯着${t}的头像看了很久。` : `走的时候，你们互相加了微信。那天晚上，你盯着${t}的头像看了很久。`; }
+    else if (st === 'hard' && S.money > placeInc() * 0.5) me = `${net ? `过了几天，${t}私信` : `临走${t}`}问你那边还招不招人，问完又说「随口一说」。你把${t}的电话存进了手机。`;
+    else if (st === 'good' && (S.st.h < 40 || S.job === 'seeking')) { eff({ h: -1 }); me = `${t}问你现在做什么，你说了，${t}点点头说挺好。你知道${t}是客气。`; }
+    else if (pt) me = seedSay('crushMine', [`回家以后，${pt.name}问你今天见到谁了。你说了几个名字，没提${t}。`, `你没提当年的事，${t}大概也不记得了。`, `后来${pt.name}问起，你说是个老同学，说完自己先笑了。`]);
+    else if (net) me = seedSay('crushNet', [`你给${t}的一张照片点了个赞，又取消了。`, `你们私信聊了几句，从当年的班主任聊到各自的这些年，后来就没再聊了。`]);
+    else me = seedSay('crushMe0', [`你没提当年的事，${t}大概也不记得了。`, `散的时候，${t}说「常联系」。后来谁也没联系谁。`, `你们站着聊了一会儿，${t}先走了。你看着${t}的背影，想起了十几岁的${t}。`]);
+    return head + now + me;
   } },
   // 又成了一个人，那个人也是：重新开始的可能（引出「心动」）
   { id: 'crushAgain', a: [35, 72], once: 1, w: 6, c: () => !!S.ppl?.crush?.single && S.ppl.crush.alive && alone() && S.done.crushMeet != null, run: () => {
@@ -602,8 +836,13 @@ export const ECHO_EVENTS: any[] = [
   { id: 'echoLego', a: [30, 60], once: 1, w: 4, c: () => kidPick('kidMoney') === 'buy' && (S.flags.kidX?.toy ?? '一套乐高') === '一套乐高' && kidsAlive().some(k => k.age >= 5 && k.age <= 10), run: () => {
     eff({ h: 3 }); return '回老家翻出了当年用压岁钱买的那套乐高，给孩子玩。缺了好几块，孩子还是玩了一整个下午。';
   } },
-  { id: 'echoWallet', a: [25, 45], once: 1, w: 2, c: () => kidPick('kidWallet') === 'keep', run: () => {
-    eff({ h: -1 }); return '刷到一条新闻：有个小学生捡到钱包交给了警察。你想起小时候偷偷留下的那两百块钱，藏在书包夹层里，买零食的时候每一口都心里发慌。'; // 和捡钱包那一回写的对上（原来冒出一张捡的时候没提过的全家福）
+  // 偷偷留下的那两百块钱，后来想起来（和捡钱包那一回写的对上）：新闻里的小学生、自己的孩子捡到了钱包、自己丢了钱包，几种走法按处境挑
+  { id: 'echoWallet', a: [25, 50], once: 1, w: 1.5, c: () => kidPick('kidWallet') === 'keep', run: () => {
+    eff({ h: -1 });
+    const kd = kidsAlive().find(k => !k.ex && !k.away && k.age >= 7 && k.age <= 12);
+    return seedSay('echoWallet', ['刷到一条新闻：有个小学生捡到钱包交给了警察。你想起小时候偷偷留下的那两百块钱，藏在书包夹层里，买零食的时候每一口都心里发慌。',
+      [!!kd, `${kd?.name}放学回来说，路上捡到一个钱包，交给了老师。你夸了${kd?.sex === 'M' ? '他' : '她'}，晚上睡不着，想起了自己书包夹层里的那两百块钱。`],
+      `你的钱包丢在了${S.loc.city}的出租车上，里面的钱不多，证件全在。第二天，有人把它送到了派出所，一样也没少。你站在派出所门口，想起了小时候的那两百块钱。`]);
   } },
   // 留守长大的孩子：现在轮到爸妈等你
   { id: 'echoLb', a: [28, 50], once: 1, w: 3, c: () => !!S.flags.lb && farFromParents() && !!parentsWord(), run: () => {
@@ -705,8 +944,11 @@ export const ECHO_EVENTS: any[] = [
     const F = S.flags.feast, pw = parentsWord(), y = Math.max(600, Math.round(F.x * 1.5 / 100) * 100);
     eff({ money: -y });
     if (F.k === 'none') return `${F.who}家的孩子考上了大学，请你去吃升学宴，你随了${y}元。${pw ? `${pw}在电话里叹了口气：「当年咱家没办，这份礼是白随的。」` : ''}你说没关系，人家孩子争气，高兴。`;
-    if (pw) return `${pw}${S.flags.parWithMe ? '跟你说' : '打来电话'}：「你${F.who}家的孩子考上大学了，下个月摆酒。当年你考上的时候，人家随了${F.x}元，你得还上，还得多一点。」你转了${y}元，又在后面加了一句「恭喜」。`;
-    return `${F.who}家的孩子考上了大学。你翻出当年升学宴的礼簿，${F.who}那一栏写着${F.x}元，是${F.host === 'dad' ? '爸爸' : '妈妈'}的字。你包了${y}元。`;
+    // 按种子挑说法（原来有爸妈在的六成多人生都是同一句「当年你考上的时候，人家随了多少，你得还上，还得多一点」）
+    const book = `你翻出当年升学宴的礼簿，${F.who}那一栏写着${F.x}元，是${F.host === 'dad' ? '爸爸' : '妈妈'}的字。你包了${y}元。`;
+    if (pw) return seedSay('feastBack', [`${pw}${S.flags.parWithMe ? '跟你说' : '打来电话'}：「你${F.who}家的孩子考上大学了，下个月摆酒。当年你考上的时候，人家随了${F.x}元，你得还上，还得多一点。」你转了${y}元，又在后面加了一句「恭喜」。`,
+      `${F.who}家的孩子考上了大学。${book}`, `${F.who}家的孩子考上大学，请你回去吃酒。席上${F.who}拉着你说：「当年你考上，我就说这孩子有出息。」你包了${y}元，敬了${F.who}一杯。`]);
+    return `${F.who}家的孩子考上了大学。${book}`;
   } },
   // 第一个孩子考上大学的那个暑假（孩子的高考在 family.ts 的 kidsMonth，那里已经写了考上了什么，这里不再说一遍）
   { id: 'kidFeast', a: [34, 80], once: 1, mo: [7, 8], pm: () => 0.9, c: () => !!kidCollege(), run: () => {
@@ -841,7 +1083,8 @@ export const ECHO_DEC = {
       if (k === 'no') { p.close -= 25; eff({ h: -2 }); return { t: `你说最近手头也紧。${p.name}说「没事没事」，很快挂了电话。`, small: 1 }; }
       const amt = k === 'all' ? ctx.amt : ctx.amt / 2;
       eff({ money: -amt }); p.close += k === 'all' ? 15 : 5;
-      p.loan = { amt, at: S.age, back: chance(0.55) ? S.age + ri(2, 7) : null };
+      // 借钱的是闹翻的那一条（palFall）：多半没还上，为了这笔钱闹翻；还上了的，这份交情反倒更深了
+      p.loan = { amt, at: S.age, back: chance(0.3) ? S.age + ri(2, 7) : null };
       return { t: `你把${wan(amt)}转了过去。` + seedSay('palLoan', [`${p.name}发来一长串语音，你没听完。`, `${p.name}回了一句「谢了」，后面跟着三个抱拳的表情。`, '转账的备注里，你写的是「不急」。', `${p.name}说等缓过来了请你喝酒。你说好。`]), small: 1 };
     },
   },
