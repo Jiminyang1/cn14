@@ -73,7 +73,8 @@ export function sibWed() {
       + (S.age >= 10 ? seedSay('sibWedM' + s.rel + (two ? 2 : 1), ['', '接亲那天你跟着车队去了，一路上鞭炮没停过。', `婚礼在${S.home.city}办的，${s.rel}敬酒敬到最后一桌，脸红得像关公。`, '新娘进门的时候，奶奶往她手里塞了一个红包，说是祖上传下来的规矩。']) : ''), f };
   }
   S.famMoney += amt * 0.5; // 收到的彩礼一半做陪嫁带走，一半留在家里（估计）
-  const bro = S.sex === 'M' || sibsAlive().some(x => x !== s && x.sex === 'M' && !x.married);
+  // 家里还有没娶媳妇的儿子：你自己（还没结过婚的）或者没结婚的兄弟。原来只看你是不是儿子，你二十四岁就结了婚，照样写「留给家里的儿子将来娶媳妇用」
+  const bro = S.sex === 'M' && !S.fam.married && !S.fam.partner || sibsAlive().some(x => x !== s && x.sex === 'M' && !x.married);
   return { t: `${two ? `另一个${s.rel}也` : s.rel}出嫁了。男方给了${wan(amt)}彩礼，一半做了陪嫁，另一半${bro ? `${parentsWord() || '家里'}说先存着，留给家里的儿子将来娶媳妇用` : `${parentsWord() || '家里'}存了起来`}。`
     + (S.age >= 10 ? seedSay('sibWedF' + s.rel + (two ? 2 : 1), ['', `${s.rel}出门那天，${parentsWord() || '家里人'}站在门口，一直看着车开远了才进屋。`, `你被派去堵门，收了一把红包。等${s.rel}真上了车，你才觉得心里空了一块。`, `婚礼在${S.home.city}办的。${s.rel}换了三套衣服，最后一套是红的。`]) : ''), f };
 }

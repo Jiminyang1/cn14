@@ -24,7 +24,7 @@ import { kidsAlive } from '../family';
 import { awayFromHome, homeCity, homeCounty, MUNI, moveTo, placeInc, placeName } from '../place';
 import { DORM_JOBS, JOBS, didJob, hire, homeJob, isWorking, quitJob } from '../career';
 import { becameJob, partnerJob } from '../romance';
-import { anyParent, parentRetired, parentsWord } from '../parents';
+import { anyParent, gpRaised, parentRetired, parentsWord } from '../parents';
 import { hhIncome } from '../housing';
 import { liquidBalance } from '../accounts';
 import { pz } from '../personality';
@@ -222,7 +222,7 @@ function kidsTick() {
       if (!gpAble(82) && mo < ZK[0]) {
         homeAgain(k); k.mig = 1;
         const gone = !anyParent();
-        major(`${gone ? `${k.name}是${S.sex === 'M' ? '爷爷奶奶' : '外公外婆'}带大的。老人走了，` : `${parentsWord()}身体不行了，带不动${k.name}了。`}你把${ta(k)}接到了${S.loc.city}。一路上，${ta(k)}抱着书包坐在靠窗的位子，一直看着外面，不说话。`, 'ev');
+        major(`${gone ? `${k.name}是${gpRaised(S.age - k.age)}带大的。老人走了，` : `${parentsWord()}身体不行了，带不动${k.name}了。`}你把${ta(k)}接到了${S.loc.city}。一路上，${ta(k)}抱着书包坐在靠窗的位子，一直看着外面，不说话。`, 'ev');
         eff({ h: -2 });
         if (!k.fee) k.fee = { y: r1000(placeInc() * (blue() ? 0.12 : 0.2)), until: now + Math.max(0, ZK[1] - mo) + 1 };
       }
@@ -313,7 +313,8 @@ function zkBack(k: Kid) {
 /** 上初中那一问的回响：中考考得怎么样 */
 function zkLine(k: Kid) {
   // 在老家住校读的（送回去的、本来就在老家的），写老人在电话里怎么说
-  const z = k.away === 'home' && (k.kz === 'near' || k.kz === 'send') ? 'send' : k.kz, L = z === 'pay' || z === 'go' || z === 'send' || z === 'near' && S.loc.kind === 'rural' ? townLoc() : S.loc, top = topW(L);
+  // 上的私立初中在哪：农村送去县城读的在县城；城里摇号进的民办就在这座城市（原来一律按县城，一家人在成都，考上的却是「县一中」）
+  const z = k.away === 'home' && (k.kz === 'near' || k.kz === 'send') ? 'send' : k.kz, L = z === 'pay' && K2().sch?.v !== 'rural' ? S.loc : z === 'pay' || z === 'go' || z === 'send' || z === 'near' && S.loc.kind === 'rural' ? townLoc() : S.loc, top = topW(L);
   const good = zkRoll(k, 0), C = K2().sch, who = C?.who === 'pt' && pt() ? pt().name : '你', g = gpWord() || '老人';
   const t = ta(k);
   const lines: Record<string, [string, string]> = {

@@ -68,6 +68,7 @@ export interface Partner {
   only?: boolean;            // 独生子女
   house?: boolean;           // 认识时已经有自己的房
   par?: number;              // 你家里的态度：1 满意、0 没意见、-1 不太满意（在一起时记下，见家长时用）
+  open?: number;             // 同事之间谈的：在一起的时候同事们就都知道了（romance.ts 的 togetherLine），婚礼上就不说「保密工作做得最好」
 }
 export interface Family {
   mom: Parent; dad: Parent; sibs: Sibling[]; kids: Kid[];

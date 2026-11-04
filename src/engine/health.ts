@@ -1,21 +1,25 @@
 // 大病：治疗、医保报销、存活，以及死亡。
 
 import { illDoc, markDoc } from './docs';
-import { CAUSE, DIAG, deathProb, pickCause } from './mortality';
+import { CAUSE, DIAG, DIAG2, deathProb, pickCause } from './mortality';
 import { JOBS } from './career';
 import { S } from './state';
 import { chance } from './rng';
 import { fpow } from './fmath';
 import { eff } from './stats';
-import { log, major } from './journal';
+import { log, major, nth, seedFresh, seedSay } from './journal';
 import { MONTHS, calMonth, calYear, perMonth } from './monthly';
 import { deathScene } from './farewell';
+import { dn } from './docs';
+import { kidsAlive } from './family';
 
 declare module './types' {
   // am：确诊在第几个月（年龄 × 12 + 月份，下同）；mo：开始治疗以后过了几个月
   // early：定期体检时发现得早（plans/health.ts），治疗中的死亡率乘 ILL_EARLY
   interface Illness { am?: number; mo?: number; early?: number }
   interface Death { month?: number }                // 离世是公历几月（year 是公历哪一年）
+  // 认知症：记性开始变差是第几个月（am）、几岁（at），再过几个月离世（n）；确诊在开始后的第 12 个月
+  interface Flags { dem?: { at: number; am: number; n: number } }
 }
 /** 这一生的第几个月：年龄 × 12 + 这一年的第几个月 */
 export const lifeMonth = (m = S.month) => S.age * MONTHS + m;
@@ -66,6 +70,46 @@ export function illMonth() {
   if (il.mo >= ILL_SURVIVE_MO && il.treat !== 'none') { S.flags.ill = null; S.flags.survivor = 1; markDoc('ill', '痊愈', 'green'); log('复查结果一直稳定。医生说，可以算是挺过来了。', 'good'); eff({ h: 8 }); }
   return false;
 }
+// ===== 认知症 =====
+// 死因抽到认知症（mortality.ts 的 pickCause）时不当场离世：先有两到五年记性一点点变差（按种子定几个月，不耗随机数），
+// 第一年写忘事，满一年确诊（人生大事），之后每年写一笔认不得人、找不到家，最后才是离世那一幕。
+// 原来是突然一句「走之前那几年，你已经记不得自己是谁」，前一年还清清楚楚地想起小时候的红绳。
+// 这几年里别的死因照常（多半有人先因为别的病走了）；回想从前的回响不再来，确诊以后日常和随机事件也不写（schedule.ts 的 evOK、daily.ts）
+export const DEM_MO = [24, 60];
+/** 认知症确诊了没有（记性变差满一年） */
+export const demDx = () => !!S.flags.dem && lifeMonth() - S.flags.dem.am >= 12;
+/** 身边照看你的人：老伴、住养老院的护工、最亲的成年孩子 */
+function demWho(): string | null {
+  const p = S.fam.married && S.fam.partner?.alive ? S.fam.partner : null;
+  if (p) return p.name;
+  if (S.flags.oldLive === 'home') return '护工';
+  const k = kidsAlive().filter(x => x.age >= 18 && !x.ex)[0];
+  return k ? k.name : null;
+}
+function demStart(m: number) {
+  S.flags.dem = { at: S.age, am: lifeMonth(m), n: DEM_MO[0] + dn('dem', DEM_MO[1] - DEM_MO[0] + 1) };
+  const w = demWho(), inHome = S.flags.oldLive === 'home';
+  log(seedSay('dem0', [[!inHome, '记性一年不如一年。炉子上的水烧干了两回，你都说自己没开火。'], [!inHome, '出门买菜，走到半路忘了要买什么。你在路口站了很久，又走回了家。'],
+    [inHome, '刚吃过的午饭，转头你就说还没吃。护工把空饭盒拿给你看，你还是不信。'],
+    [!!w && w !== '护工', `同一件事，你一天跟${w}说了三遍。${w}没打断你，听你说完了第三遍。`], '存折换了三个地方藏，最后一个地方，你自己也想不起来了。']), 'bad');
+}
+/** 认知症的这几年，每个月：到了日子离世，满一年确诊，之后每年写一笔；别的死因照常。返回这个月是否离世 */
+function demMonth(m: number): boolean {
+  const D = S.flags.dem, e = lifeMonth(m) - D.am, w = demWho(), home = S.home.city;
+  if (e >= D.n) { die('dementia'); return true; }
+  const inHome = S.flags.oldLive === 'home';
+  if (e === 12) major(`${w && w !== '护工' ? `${w}陪你去了医院。` : inHome ? '养老院的医生让护工陪你去大医院查一查。' : '社区医生让你去大医院查一查。'}量表做到一半，你就答不上来了。医生说是阿尔茨海默病，记性只会一点点往下走。`, 'bad');
+  else if (e > 12 && e % 12 === 0) {
+    const k = kidsAlive().filter(x => x.age >= 18 && !x.ex)[0], t = k?.sex === 'M' ? '他' : '她';
+    const x = seedFresh('demOn', [[!!k, `${k?.name}来看你，你拉着${t}的手，问：「你是谁家的孩子？」${t}笑了笑，眼圈却红了。`],
+      inHome ? '有一回你趁人不注意，一个人走出了养老院的大门，说要回家。护工在两条街外的公交站找到了你。' : `有一回你一个人出了门，找不到回家的路。是派出所的人把你送回来的，兜里揣着一张写着家里地址的纸条。`,
+      `你说的话越来越少了，一整天坐在窗边。偶尔开口，说的是${home}的老房子，和几十年前的人。`,
+      [!!w, `${w}每天给你剪指甲、喂饭。你有时候认得${w === '护工' ? '她' : w}，有时候不认得。`]]);
+    if (x) log(x, 'bad');
+  }
+  if (chance(perMonth(deathProb()))) { die(pickCause()); return true; }
+  return false;
+}
 export function die(k) {
   S.phase = 'end'; S.pending = null; S.queue = [];
   // 长到 110 岁（endYear 里）离世时已经过了生日，S.month 也已经归零
@@ -88,13 +132,15 @@ export function healthMonth(m: number): boolean {
     if (chance(perMonth(deathProb()))) { die(pickCause()); return true; }
     return false;
   }
+  if (S.flags.dem) return demMonth(m);
   if (chance(perMonth(deathProb()))) {
     const k = pickCause();
+    if (k === 'dementia' && a >= 60) { demStart(m); return false; }
     if (MAJOR.includes(k) && a >= 35 && chance(0.55)) {
       const early = illHook.early?.(k) || null;
       S.flags.ill = early ? { k, at: a, am: lifeMonth(m), mo: 0, early: 1 } : { k, at: a, am: lifeMonth(m), mo: 0 };
       illDoc(k, m);
-      major(early || DIAG[k], 'bad'); // 大病是人生大事；后面跟着治疗的抉择
+      major(early || (nth('diag' + k) > 1 ? DIAG2[k] : DIAG[k]), 'bad'); // 大病是人生大事；后面跟着治疗的抉择。第二回得同一种病，接着上一回写
       return false;
     }
     die(k); return true;

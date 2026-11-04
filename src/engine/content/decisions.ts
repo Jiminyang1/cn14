@@ -16,7 +16,7 @@ import { S } from '../state';
 import { log, logLater, nth, nthOf, seedSay, vary } from '../journal';
 import { badCredit, houseAt, houseUp, upsize, rentY, buyNow, houseHelp, houseHere, houseHome, inlawHelp, mate, foreclose, hhIncome, loanBal, loanArrears, loanPayY, planSub, prepayLoans, sellHouse, sellInherited } from '../housing';
 import { awayFromHome, cityLoc, farFromParents, homeCity, migrantCity, moveTo, placeCons, placeHp, placeInc, placeLive, placeName } from '../place';
-import { babyP, canBaby, conceive, kidsAlive, sibsAlive } from '../family';
+import { babyP, canBaby, conceive, kidsAlive, sibsAlive, sibsWord } from '../family';
 import { MONTHS, calMonth, calYear, perMonth } from '../monthly';
 import { livingCost, styleOf } from '../budget';
 import { entryYear, nowM } from '../calendar';
@@ -67,7 +67,7 @@ import { careFeeY, maidFeeY, mySize, oldIncomeY, uiMonths } from '../finance';
 const CARE_YEARS = 9;
 import { borrowMoney, changeMoney, liquidBalance } from '../accounts';
 import { inKg } from '../schedule';
-import { KID_HELP, SIB_REPAY, demolDue, demolish, famPayBride, kidHomeCost, lendSib, marryKid, weddingKid } from '../kin';
+import { KID_HELP, demolDue, demolish, famPayBride, kidHomeCost, lendSib, marryKid, weddingKid } from '../kin';
 import { demolBuild } from '../demol';
 import { atKid, hostKid, kidCity, kidsW, moveInKid, moveOutKid, pickHost } from '../abode';
 import { wedLocal } from './origin';
@@ -168,6 +168,8 @@ function careBy() {
   const s = sibsAlive()[0];
   return s ? `${s.rel}来陪了几天，后来请了个护工。` : '没有人能来陪床，请了一个护工。';
 }
+// 自己干的营生，找着了怎么说
+const OWN_DO: Record<string, string> = { shop: '盘下了一个小门面，做起了小买卖', boss: '和人合伙，自己当起了老板', rider: '在平台上注册了，骑上电动车送外卖', driver: '租了一辆车，跑起了网约车', farmer: '回村里种地' };
 /** 每个月开始时（schedule.ts 的 planMonth 调用）：考上的学校到了 9 月开学（education.ts 的 schoolStart）；
  *  中考后在家等着的，满 16 岁出去打工；中风致残在家养病的，到了年纪退休；找了一阵子的工作，到时候上岗 */
 export function huntMonth() {
@@ -185,6 +187,9 @@ export function huntMonth() {
   hireInCity(H.job);
   // 第二回找到工作写「又」，再往后换着说（原来同一句「又找到了一份……的工作」一生里写好几遍）；做回老本行的写熟
   const n = (S.job as string) === 'migrant' ? '进厂打工' : JOBS[S.job].n, k = nth('huntOk'), again = H.same || k > 1;
+  // 自己干的不是「找到了一份……的工作」（原来写「又找到了一份个体户的工作」）
+  const own = OWN_DO[S.job as string];
+  if (own) { const j = nth('huntOwn'); log(j === 1 ? `${again ? '又' : ''}${own}。` : j === 2 ? `兜兜转转，还是自己干：${own}。` : `第${'一二三四五六七八九十'[Math.min(9, j - 1)]}回从头再来，还是自己干。`, 'ev'); return; }
   log(k >= 3 ? vary('huntOk3', [`兜兜转转几个月，总算又有了着落：${n}。`, `这回没等太久，找到了新的工作，${n === '进厂打工' ? '还是进厂打工' : '做' + n}。`, `托人介绍了一份工作，${n === '进厂打工' ? '进了一家厂' : '做' + n}。`])
     : n === '进厂打工' ? `${again ? '又' : ''}找到了活干，进了一家厂打工。`
     : k > 1 ? (H.same ? `找了几个月，又做回了${n}。这一行你已经熟得不能再熟。` : `投了一圈简历，这回落脚的是一份${n}的工作。`)
@@ -429,7 +434,8 @@ export function yearDecisions() {
   // 三十岁起还没结过婚、身边也没人：每五年问一次以后怎么打算，到五十岁（不打算结婚的不再问）
   const last = S.flags.singleAt, never = !S.fam.partner && S.flags.divorced == null && S.flags.widowed == null;
   if (never && !S.fam.dating && !S.cand && S.flags.noWed == null && a >= 30 && a <= 50 && (last == null || a - last >= 5)) d.push('single');
-  if (isWorking() && gapOK('layofflist', 4) && listDue()) d.push('layofflist');
+  // 还在上一回出名单的那家公司（在这家干的年数比上一回到现在还长）：隔七年才再裁到你头上（原来同一家公司十年里裁了三回）
+  if (isWorking() && gapOK('layofflist', (S.empY || 0) > a - (doneAge('layofflist') ?? a) ? 7 : 4) && listDue()) d.push('layofflist');
   if (a >= 18 && demolDue()) d.push('demolish');
   // 买房：第一次够得着首付的那一年问一次（在这里或者回老家，钱凑得齐、银行也批）。以后买不买是你自己的事，在「行动」里（plans/house.ts）；
   // 对方家里说了没房不能结婚的，求婚被拒以后马上问一次（抉择 marry）
@@ -1251,19 +1257,22 @@ export const DEC = {
         choices: [
           { k: 'look', label: '想找个人，去相亲', sub: '接下来两年，家里和朋友会多给你介绍', w: 2, tilt: { e: 0.4 } },
           { k: 'easy', label: '不着急，遇到了再说', sub: '', w: 2, tilt: { c: -0.2 } },
-          { k: 'solo', label: '不打算结婚了', sub: '不再相亲，家里慢慢也不催了；哪天想谈了，把时间放在恋爱上', w: (a >= 40 ? 3 : 1.5) * (S.sex === 'M' ? 1.5 : 1), tilt: { e: -0.4, r: 0.2 } }, // 自动抉择的权重：45 岁从没结过婚的大致对上普查（男约 4%、女约 1%）
+          // 自动抉择的权重：45 岁从没结过婚的大致对上普查（男约 4%、女约 1%）。三十岁头一回问就说不结的少（原来三成多的人三十岁就自动「不打算结婚了」）
+          { k: 'solo', label: '不打算结婚了', sub: '不再相亲，家里慢慢也不催了；哪天想谈了，把时间放在恋爱上', w: (a >= 40 ? 3 : a >= 35 ? 1.5 : 0.5) * (S.sex === 'M' ? 1.5 : 1), tilt: { e: -0.4, r: 0.2 } },
         ],
       };
     },
     apply: k => {
       S.flags.singleAt = S.age;
-      if (k === 'look') { S.flags.look = nowM() + 24; return { t: '你托朋友、托家里帮忙留意。', small: 1 }; }
+      // 第二回起接着前一回写（原来三十、三十五岁两回都是同一句「你托朋友、托家里帮忙留意」）
+      if (k === 'look') { S.flags.look = nowM() + 24; return { t: nthOf('singleLook', ['你托朋友、托家里帮忙留意。', '你又托了一圈朋友。这回你说，条件可以放宽一点。', '你说再试最后一回，把能托的人都托了一遍。']) || '你又托人帮忙留意。', small: 1 }; }
       if (k === 'easy') return null;
       S.flags.noWed = 1; S.flags.soloAt ??= S.age; eff({ h: 2 });
       // 恋爱那一格换成别的：不然下个月就算「又想谈了」（以后自己再选恋爱，才是又想谈了）
       (S.slots || []).forEach((x, i) => { if (x === 'love') { setSlot(i, autoFocus(S.slots.find((y, j) => j !== i) ?? null)); S.slotPin[i] = false; } });
       const mom = S.fam.mom.alive ? '妈妈' : S.fam.dad.alive ? '爸爸' : null;
-      return mom ? `你跟${mom}说，你不打算结婚了。${mom}没说话，过了好一会儿才说：“那你自己好好的。”` : '你想好了，以后就一个人过。';
+      // 是岔路口（结局回顾里列、「另一个你」能换一条路），但说了一句「不结了」本身不是人生大事：后来还可能遇见人
+      return { t: mom ? `你跟${mom}说，你不打算结婚了。${mom}没说话，过了好一会儿才说：“那你自己好好的。”` : '你想好了，以后就一个人过。', small: 1 };
     },
   },
 
@@ -1612,13 +1621,15 @@ export const DEC = {
       if (parentsCan()) ch.push({ k: 'parents', label: `找${parWord()}要钱`, sub: `${parWord()}最多能拿出约${wan(Math.min((S.debt || 0) + placeCons() / 4, S.famMoney * PAR_SHARE))}`, w: S.age < 30 ? 3 : 1.5, tilt: { a: 0.2, r: -0.2 } });
       const host = S.age >= 60 && kids && !S.flags.oldLive && !S.flags.grandHelp ? pickHost() : null; // 住进谁家（abode.ts）：在国外的、很少联系的不算
       if (host) ch.push({ k: 'kids', label: `搬去和${host.name}一起住`, sub: `不用再付房租，吃住在一起${kidCity(host) !== S.loc.city ? ` · 搬去${kidCity(host)}` : ''}`, w: 2.5, tilt: { a: 0.3 } });
-      if (retired && kids && !(S.kidAdv > 0) && S.debt > 0) ch.push({ k: 'ask', label: '跟子女开口', sub: `子女先拿出约${wan(Math.min(S.debt, kidSupportY(placeCons()) * KID_ADV_Y))}帮你还债，以后每月给你的钱先扣回这笔`, w: 2, tilt: { a: 0.2, n: -0.2 } });
+      if (retired && kids && !(S.kidAdv > 0) && S.debt > 0) ch.push({ k: 'ask', label: '跟子女开口', sub: `子女先拿出约${wan(Math.min(S.debt, kidSupportY(placeCons()) * KID_ADV_Y))}帮你还债，以后每月给你的钱先扣回这笔`, w: S.flags.ill || S.flags.disabled ? 4 : 2, tilt: { a: 0.2, n: -0.2 } });
       // 回老家只给在这里没有房子的人：在这里有房的本来就不付房租，回老家反倒要租房（原来约 0.24% 的「手头紧了」里，当地有房的被安排回了老家）
       if (idle && !S.flags.oldLive && !S.flags.grandHelp && !here && (elsewhere || awayFromHome())) ch.push({ k: 'move', label: elsewhere ? `搬回${H.city}自己的房子住` : `回老家${S.home.city}`, sub: elsewhere ? '不用再付这边的房租' : S.home.kind === 'rural' ? '老家不用租房，开销也小' : '那边房租、开销都便宜些', w: elsewhere ? 2.5 : 1.2, tilt: { r: -0.2 } });
       if (retired && !S.flags.rehire && S.age < 70 && S.st.hl > 40 && !S.flags.disabled && lj !== 'farmer') ch.push({ k: 'work', label: '再出去找点活干', sub: work, w: 1.5, tilt: { c: 0.3 } });
       if (!S.flags.frugal) ch.push({ k: 'frugal', label: '节衣缩食', sub: '吃穿都省着，还清以前基本生活少花两成', w: 2.5, tilt: { c: 0.3 } });
       if (!S.flags.dibao && dibaoOK(incM, size)) ch.push({ k: 'dibao', label: '去社区申请低保', sub: `按家里人均收入补到每人每月${S.loc.kind === 'rural' ? DIBAO_M.rural : DIBAO_M.city}元`, w: 3 });
-      ch.push({ k: 'hold', label: '先扛着', sub: '欠的钱照样计息', w: 2, tilt: { r: 0.2 } });
+      // 先扛着：病着、老了、身边有成年子女可开口的，自动的人生不该自己硬扛（原来七十九岁中风、三个孩子都在，自动「先扛着」）
+      const sick = !!S.flags.ill || !!S.flags.disabled || S.st.hl <= 40, lean = ch.some(c => c.k === 'ask' || c.k === 'kids');
+      ch.push({ k: 'hold', label: '先扛着', sub: '欠的钱照样计息', w: lean && (sick || S.age >= 70) ? 0.3 : sick ? 1 : 2, tilt: { r: 0.2 } });
       const why = st && st.shortfall > 0 ? '这几个月连基本开销都付不起' : '这几个月欠的钱一直在涨，还不上';
       return {
         title: '手头紧了', body: `${asked('tight') ? '手头又紧了。' : ''}${tightText()}。${why}，每月到手约${wan(incM)}。`,
@@ -1872,7 +1883,7 @@ export const DEC = {
   // 兄弟姐妹来借钱：一生最多停下来问两回（再往后按性格自己定）。第二回接着第一回写：上回借了没还、上回按时还了、上回你没借；
   // 借钱的事由换一个，金额按这一回的事由、Ta 的年纪和你手上的钱（原来两回一字不差，都是「先借3.7万元」）
   sibloan: {
-    // 借出去的几率是还不还得回来（kin.ts 的 lendSib 判定用的 SIB_REPAY.p）
+    // 借出去的钱还不还得回来（kin.ts 的 lendSib 判定用的 SIB_REPAY.p）不画成几率：画在「借」上看不出是什么
     quiet: d => askAgain('sibloan', 2, 0) ? false : autoPick(d),
     build: () => {
       const adults = sibsAlive().filter(s => s.age >= 22); if (!adults.length || S.money <= 0) return null;
@@ -1896,8 +1907,8 @@ export const DEC = {
         body: `${past}${ask}你手上有${wan(S.money)}。`,
         fact: last ? undefined : '向父母、兄弟姐妹、朋友借钱是中国家庭借钱的主要渠道之一，越穷的家庭越依赖这类借款（基于中国家庭金融调查的研究）',
         choices: [
-          { k: 'all', label: owed ? `再借${wan(amt)}` : cold ? `这回借吧，${wan(amt)}` : `借${wan(amt)}`, sub: owed ? `上回的${wan(last.amt)}还没还` : cold ? '把上回的疙瘩解开' : same && was === 'paid' ? `上回${s.rel}说话算话` : '亲兄弟姐妹，不打借条', w: owed ? 0.8 : same && was === 'paid' ? 3 : 2.5, tilt: { a: 0.5 }, p: SIB_REPAY.p },
-          { k: 'half', label: owed ? `借${wan(half)}，让${s.rel}打个借条` : `先借${wan(half)}`, sub: owed ? '亲兄弟，明算账' : '说手头只有这么多', w: 2, p: SIB_REPAY.p },
+          { k: 'all', label: owed ? `再借${wan(amt)}` : cold ? `这回借吧，${wan(amt)}` : `借${wan(amt)}`, sub: owed ? `上回的${wan(last.amt)}还没还` : cold ? '把上回的疙瘩解开' : same && was === 'paid' ? `上回${s.rel}说话算话` : '亲兄弟姐妹，不打借条', w: owed ? 0.8 : same && was === 'paid' ? 3 : 2.5, tilt: { a: 0.5 } },
+          { k: 'half', label: owed ? `借${wan(half)}，让${s.rel}打个借条` : `先借${wan(half)}`, sub: owed ? '亲兄弟，明算账' : '说手头只有这么多', w: 2 },
           { k: 'no', label: owed ? '这回不借了' : cold ? '还是不借' : '不借', sub: owed ? '上回的钱也不提了，就当两清' : cold ? '以后怕是不怎么来往了' : '可能伤感情', w: owed || cold ? 2 : 1.2, tilt: { a: -0.4, c: 0.2 } },
         ],
         ctx: { rel: s.rel, amt, half, why: W.k, was: same ? was : '', iou: owed },
@@ -2005,7 +2016,7 @@ export const DEC = {
       ch.push({ k: 'court', label: '谈不拢，去法院', sub: '按法律平分，但要打官司', w: [0.01, 0.15, 0.5, 1][bad], tilt: { a: -0.6, r: 0.3 } });
       return {
         title: '老房子怎么分',
-        body: `爸妈都走了，留下${H.where}的${rural ? '老宅' : '老房子'}（约${wan(eq.house)}）${eq.cash >= 100 ? `和存款约${wan(eq.cash)}` : '，存款没剩下什么'}。兄弟姐妹${eq.n}个人坐在一起，商量怎么分。${daughter && rural ? '村里的老规矩是，房子和宅基地留给儿子。' : ''}`,
+        body: `爸妈都走了，留下${H.where}的${rural ? '老宅' : '老房子'}（约${wan(eq.house)}）${eq.cash >= 100 ? `和存款约${wan(eq.cash)}` : '，存款没剩下什么'}。${sibsWord()}坐在一起，商量怎么分。${daughter && rural ? '村里的老规矩是，房子和宅基地留给儿子。' : ''}`,
         fact: '《民法典》第1126条：继承权男女平等。第1130条：同一顺序继承人继承遗产的份额，一般应当均等；继承人协商同意的，也可以不均等',
         choices: ch, ctx: { n: eq.n, daughter, onlySon, heir },
       };
@@ -2018,7 +2029,7 @@ export const DEC = {
       if (k === 'take') { const x = inheritSplit(c.n, true); eff({ so: -2 }); return `父母都走了。按老规矩，房子归了你，连同存款共继承约${wan(x)}的资产，房子还没有卖。姐妹们没争，只是后来走动少了。`; }
       const x = inheritSplit(1, true, true);
       if (k === 'court') { const fee = Math.round(x * 0.05 / 1e2) * 1e2, one = sibs.length === 1 ? sibs[0].s.rel : null; eff({ money: -fee, so: -8, h: -5 }); return { t: `父母都走了，${one ? `你和${one}` : '兄弟姐妹'}为老房子打了一年多官司。按法律平分，你分到约${wan(x)}，律师费花了${wan(fee)}。${one ? `你和${one}` : '兄弟姐妹之间'}，从此不再来往。`, k: 'bad' }; }
-      eff({ so: -1 }); return `父母都走了。老房子卖了，所有东西兄弟姐妹${c.n}人平分，你分到约${wan(x)}。` + seedSay('heirSplit', ['', '签字那天，兄弟姐妹几个在中介的小屋里坐了一排，谁也没多说话。', '交房之前，你们几个回去最后看了一眼，每人带走了一样东西。', `买房的是一对年轻夫妻，看房的时候问了一句：「这家的老人是做什么的？」你说了，说着说着，嗓子就哑了。`]);
+      eff({ so: -1 }); return `父母都走了。老房子卖了，所有东西${sibsWord()}平分，你分到约${wan(x)}。` + seedSay('heirSplit', ['', `签字那天，${sibsWord()}在中介的小屋里挨着坐，谁也没多说话。`, `交房之前，你们${c.n === 2 ? '俩' : '几个'}回去最后看了一眼，每人带走了一样东西。`, `买房的是一对年轻夫妻，看房的时候问了一句：「这家的老人是做什么的？」你说了，说着说着，嗓子就哑了。`]);
     },
   },
 
@@ -2053,23 +2064,24 @@ export const DEC = {
     // 第二回起没有弹窗，时间线上的那一句要把你怎么做的、结果怎样一起说清楚，接着上一回写「又」
     apply: k => {
       // 第二回起写上是哪家公司（劳动合同上的单位名，docs.ts 的 unitName），读起来是这一生的那家公司
-      const again = nth('layList') > 1, job = JOBS[S.job].n, co = unitName() || '公司';
+      // 第三回起（同一家公司又裁了一轮）再换一套说法：原来第二回、第三回都是「又托了一回关系……名单下来，上面没有你」一字不差
+      const nl = nth('layList'), again = nl > 1, third = nl > 2, job = JOBS[S.job].n, co = unitName() || '公司';
       const cut = () => { const n = layOff(); eff({ h: -6 }); return n; };
-      if (k === 'take') { const n = layOff(); eff({ h: -2 }); return again ? `你主动找HR谈了。又一轮裁员，这回你没等名单，签字、交工牌，前后不到半个小时，拿了${wan(n)}补偿。` : `你主动找HR谈了，签了协议，拿了${wan(n)}补偿。收拾东西那天，工位上的绿萝送给了隔壁同事。`; } // story.ts 认的是「你主动找HR谈了」开头
+      if (k === 'take') { const n = layOff(); eff({ h: -2 }); return third ? `你主动找HR谈了。${co}这些年裁了一轮又一轮，这回你签完字，把工位上的东西装进一个纸箱，拿了${wan(n)}补偿。` : again ? `你主动找HR谈了。又一轮裁员，这回你没等名单，签字、交工牌，前后不到半个小时，拿了${wan(n)}补偿。` : `你主动找HR谈了，签了协议，拿了${wan(n)}补偿。收拾东西那天，工位上的绿萝送给了隔壁同事。`; } // story.ts 认的是「你主动找HR谈了」开头
       if (k === 'next') {
         // 没被裁的（找好了下家、留了下来）还是岔路口，但不是人生大事：大事是失业（small，见 lifecycle.ts 的 resolveDec）
-        if (chance(KEEP.next())) { jumpShip(); eff({ h: 3 }); return { t: again ? `${co}又要裁人。你没等名单，先找好了下家，还是做${job}。走的那天，HR说你倒是比名单快一步。` : `名单公布之前，你拿到了另一家公司的offer，还是做${job}，工资涨了一点。`, k: 'good', small: 1 }; }
-        if (chance(KEEP.nextStay)) { eff({ h: -2 }); return { t: again ? `${co}又要裁人。你又偷偷投了一轮简历，石沉大海。名单下来，还是没有你，你把招聘软件卸了。` : '简历投了几十份，只有两个面试，都没下文。好在这一轮名单上最后没有你。', small: 1 }; }
-        const n = cut(); return { t: again ? `${co}又要裁人。下家还没找着，名单先下来了，这回上面有你。拿了${wan(n)}补偿。` : `简历投了几十份，都没下文。名单下来，上面有你。拿了${wan(n)}补偿。`, k: 'bad' };
+        if (chance(KEEP.next())) { jumpShip(); eff({ h: 3 }); return { t: third ? `${co}又裁了一轮。这些年简历一直挂在网上，这回你没等风声传开就走了，还是做${job}。` : again ? `${co}又要裁人。你没等名单，先找好了下家，还是做${job}。走的那天，HR说你倒是比名单快一步。` : `名单公布之前，你拿到了另一家公司的offer，还是做${job}，工资涨了一点。`, k: 'good', small: 1 }; }
+        if (chance(KEEP.nextStay)) { eff({ h: -2 }); return { t: third ? `${co}又裁了一轮。你连简历都懒得投了，每天照常上下班。名单下来，又没有你。` : again ? `${co}又要裁人。你又偷偷投了一轮简历，石沉大海。名单下来，还是没有你，你把招聘软件卸了。` : '简历投了几十份，只有两个面试，都没下文。好在这一轮名单上最后没有你。', small: 1 }; }
+        const n = cut(); return { t: third ? `${co}又裁了一轮。简历投出去都没回音，名单上有你。拿了${wan(n)}补偿，你在楼下的长椅上坐到天黑。` : again ? `${co}又要裁人。下家还没找着，名单先下来了，这回上面有你。拿了${wan(n)}补偿。` : `简历投了几十份，都没下文。名单下来，上面有你。拿了${wan(n)}补偿。`, k: 'bad' };
       }
       if (k === 'connect') {
         eff({ money: -placeInc() * 0.05 });
-        if (chance(KEEP.connect())) { eff({ so: 2 }); return { t: again ? `${co}又要裁人。你又托了一回关系，这回连领导的孩子在哪儿上学都打听好了。名单下来，上面没有你。` : '请领导吃了两顿饭，过年还送了礼。名单下来，上面没有你。', small: 1 }; }
-        const n = cut(); eff({ so: -2 }); return { t: again ? `${co}又要裁人。你又请领导吃了饭，可领导换了人，上一回那点交情不管用了。名单上有你，拿了${wan(n)}补偿。` : `饭也请了，礼也送了。名单下来，上面还是有你。领导说“我也没办法”。拿了${wan(n)}补偿。`, k: 'bad' };
+        if (chance(KEEP.connect())) { eff({ so: 2 }); return { t: third ? `${co}又裁了一轮。这回你没再请客，领导在走廊里拍了拍你的肩膀：「你放心。」名单下来，还是没有你。` : again ? `${co}又要裁人。你又托了一回关系，这回连领导的孩子在哪儿上学都打听好了。名单下来，上面没有你。` : '请领导吃了两顿饭，过年还送了礼。名单下来，上面没有你。', small: 1 }; }
+        const n = cut(); eff({ so: -2 }); return { t: third ? `${co}又裁了一轮。这回请客也不管用了，名单上有你。拿了${wan(n)}补偿。` : again ? `${co}又要裁人。你又请领导吃了饭，可领导换了人，上一回那点交情不管用了。名单上有你，拿了${wan(n)}补偿。` : `饭也请了，礼也送了。名单下来，上面还是有你。领导说“我也没办法”。拿了${wan(n)}补偿。`, k: 'bad' };
       }
       eff({ hl: -4, h: -3 });
-      if (chance(KEEP.stay)) return { t: again ? `${co}又要裁人。你照旧埋头加班，三个月没在十点前下过班。名单下来，你留下了，当年带你的那个老同事走了。` : '连着三个月最后一个走。名单下来，上面没有你，旁边的工位空了好几个。', small: 1 };
-      const n = cut(); return { t: again ? `${co}又要裁人。你又白熬了三个月，名单上还是有你。这回你连问都没问一句，签了字，拿了${wan(n)}补偿。` : `连着三个月加班到深夜，名单下来，上面还是有你。拿了${wan(n)}补偿。`, k: 'bad' };
+      if (chance(KEEP.stay)) return { t: third ? `${co}又裁了一轮。你已经是组里最老的几个人之一，名单下来，你还在。食堂里认识的面孔，一年比一年少。` : again ? `${co}又要裁人。你照旧埋头加班，三个月没在十点前下过班。名单下来，你留下了，当年带你的那个老同事走了。` : '连着三个月最后一个走。名单下来，上面没有你，旁边的工位空了好几个。', small: 1 };
+      const n = cut(); return { t: third ? `${co}又裁了一轮。加班加到最后，名单上还是有你。收拾东西的时候你才发现，工位上的东西装不满一个纸箱。拿了${wan(n)}补偿。` : again ? `${co}又要裁人。你又白熬了三个月，名单上还是有你。这回你连问都没问一句，签了字，拿了${wan(n)}补偿。` : `连着三个月加班到深夜，名单下来，上面还是有你。拿了${wan(n)}补偿。`, k: 'bad' };
     },
   },
 

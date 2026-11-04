@@ -10,7 +10,7 @@ import { MONTHS, approachPerMonth, calYear, perMonth, posIn, sdPerMonth } from '
 import { chance, clamp, gauss, pick, rnd, wpick } from './rng';
 import { awayFromHome, cityLoc, homeCity, placeInc } from './place';
 import { eff } from './stats';
-import { log, nth, seedSay, vary } from './journal';
+import { log, nth, seedSay, vary, varyOk } from './journal';
 import { makeName } from './names';
 import { pickParentJob, wageOf } from './parents';
 import { rural } from './content/events';
@@ -399,7 +399,9 @@ export function togetherLine(p) {
   T.school.push(`你和${n}在一起了。期末考试那几天，你们每天在${S.loc.city}最便宜的那家奶茶店里复习到关门。`);
   T.work.push(`你和${n}在一起了。年会上抽奖，你们俩一个抽了个保温杯，一个抽了个电饭煲，同事起哄说正好凑一个家。`);
   T.blind.push(`你和${n}处起了对象。第二回见面，${ta}带了自己做的点心，说是第一次做，不好吃别勉强。你吃完了。`);
-  return vary('together.' + k, T[k]);
+  const t = vary('together.' + k, T[k]);
+  if (k === 'work' && t.includes('同事')) p.open = 1;
+  return t;
 }
 /** 结婚了（抉择 marry）：婚礼、彩礼在后面接着写 */
 export function wedLine(p) {
@@ -412,8 +414,9 @@ export function wedLine(p) {
     etc: [`你和${n}结婚了。`, `你和${n}领了证。红本本上的照片，两个人都笑得有点僵。`, `你和${n}结婚了。领证那天，民政局门口排了一上午的队。`, `你和${n}结婚了。领证那天是在${S.loc.city}，出了民政局，你们在门口的台阶上坐了一会儿，谁也没说话，就是笑。`],
   };
   T.school.push(`你和${n}结婚了。婚礼上，大学室友念了一段你们当年的聊天记录，全场都笑了。`);
-  T.work.push(`你和${n}结婚了。领导当了证婚人，说你们俩是全公司保密工作做得最好的。`);
   T.blind.push(`你和${n}结婚了。当年的介绍人坐在主桌，逢人就说：「我就知道他们俩能成。」`);
+  // 「保密工作做得最好」只给在公司里一直瞒着的：在一起那年同事们就都知道了的（p.open），婚礼上不这么说
+  if (k === 'work') return varyOk('wed.work', [...T.work, [!p.open, `你和${n}结婚了。领导当了证婚人，说你们俩是全公司保密工作做得最好的。`]]) as string;
   return vary('wed.' + k, T[k]);
 }
 /** 分开：时间线上写一句。why：前因（可以是空的）；k：怎么分开的（WHY_N） */

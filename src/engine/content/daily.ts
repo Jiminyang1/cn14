@@ -22,6 +22,7 @@ import { flavor } from './flavor';
 import { dusk } from './dusk';
 import { dayHand, markHand } from './deck';
 import { atKid, grownAt, hostKid, inCare, kidCity, kidsW as kidsN } from '../abode';
+import { demDx } from '../health';
 
 // 开关（测试里会关掉它，验证日常不影响模拟）
 export const DAILY = { on: true };
@@ -156,7 +157,9 @@ const SPRING: DayItem = {
     // 民族、地方的过年（content/origin.ts）：四成的年份先从这些里挑；信伊斯兰教的人家不过春节（只放假），只写这些，写完了就不写
     const loc = springLocal(), og = () => { cur = 'springOg'; const t = say(...loc); cur = 'spring'; return t; };
     if (springOnly()) return loc.length ? og() : null;
-    if (noParents() && S.age >= 18 && !S.dayDone?.springAlone) { (S.dayDone ||= {}).springAlone = S.age; return '父母走后的第一个春节。年夜饭照样做了一桌，可你总觉得少了点什么。'; }
+    // 「第一个春节」要真是第一个：后走的那一位走了一年以内（春节不是年年都写，原来第三年才轮到，也写「第一个」）
+    const gone = Math.max(S.fam.mom.diedAt ?? -99, S.fam.dad.diedAt ?? -99);
+    if (noParents() && S.age >= 18 && !S.dayDone?.springAlone && S.age - gone <= 1) { (S.dayDone ||= {}).springAlone = S.age; return '父母走后的第一个春节。年夜饭照样做了一桌，可你总觉得少了点什么。'; }
     if (loc.length && chance2(0.4)) { const t = og(); if (t) return t; }
     const ow = outW(), pw = famW(), gk = grownN();
     // 腊月里说了今年不回去（content/kid.ts 的回响 echoNY）：这个春节只写在外面过的年
@@ -390,7 +393,7 @@ const FRAG: Record<string, DayItem> = {
   toddlerFear: { ok: () => S.age >= 1 && S.age < 6, text: () => say('去打疫苗，进门就开始哭。', '晚上不肯一个人睡，非要开着灯。', `在${rural() ? '院子里' : '楼下'}摔了一跤，膝盖破了皮，哭完又跑去玩了。`) },
   toddlerRural: { ok: () => S.age >= 2 && S.age < 6 && rural(), text: () => say(`跟着${carer()}去赶集，回来时手里攥着一个糖人。`, '在院子里追鸡，被大鹅追着跑了半个院子。', '下雨天在泥地里踩水，回家挨了一顿骂。') },
   toddlerCity: { ok: () => S.age >= 2 && S.age < 6 && !rural(), text: () => say('小区滑梯上排队的小孩比你还多。', '每天晚上要听同一个故事，讲错一个字都不行。', '第一次坐地铁，一直扒着窗户看隧道里的灯。') },
-  babyLife: { ok: () => S.age < 2, text: () => say('学会了翻身，又学会了爬，家里的东西都得往高处放。', '长了第一颗牙，抓到什么都往嘴里塞。', '第一次吃辅食，糊了一脸米糊。', '夜里总要醒几次，大人轮流抱着你在屋里走。') },
+  babyLife: { ok: () => S.age < 2, text: () => say([S.age < 1, '学会了翻身，又学会了爬，家里的东西都得往高处放。'], [S.age < 1, '长了第一颗牙，抓到什么都往嘴里塞。'], [S.age < 1, '第一次吃辅食，糊了一脸米糊。'], '夜里总要醒几次，大人轮流抱着你在屋里走。') },
   toddlerHome: { ok: () => S.age >= 2 && S.age < 6, text: () => say('学会了自己穿鞋，左右总是穿反。', '每天早上要看着大人刷牙，自己也要拿着牙刷比划。', '把家里的锅碗瓢盆全拿出来，敲了一下午。', '躲猫猫的时候，你总是躲在窗帘后面，脚露在外面。', '画了一张全家福，每个人都只有一个圆脑袋和四根棍子。', [!!elderW(), `跟在${elderW()}屁股后面，${elderW() === '哥哥' ? '他' : elderW() === '姐姐' ? '她' : '他们'}去哪你就去哪。`]) },
   toddlerTalk: { ok: () => S.age >= 2 && S.age < 6, text: () => say('问大人：「我是从哪里来的？」大人支支吾吾说是捡来的。', '说要当科学家，过了一个星期又说要当卖冰淇淋的。', '学会了背《静夜思》，见人就背一遍。', '会认几十个字了，路上看见招牌就大声念出来。') },
   kidLife: { ok: () => S.age >= 6 && S.age < 12, text: () => say('换了一颗门牙，把掉下来的牙扔到了房顶上。', '收集了一抽屉的干脆面卡片。', '和同学交换日记本，上面写满了「友谊长存」。', '学会了跳皮筋，一边跳一边念口诀。', '放学路上踩水坑，回家被骂了一顿。', '第一次自己去小卖部买东西，找回来的零钱数了三遍。', [rural(), '和小伙伴去河边摸鱼，裤腿湿到了膝盖。'], [!rural(), '在小区里学会了骑没有辅助轮的自行车。']) },
@@ -451,8 +454,9 @@ const FRAG: Record<string, DayItem> = {
     [near(), `${S.fam.partner.name}打呼噜越来越响了。你买了一副耳塞，戴上以后，又觉得太安静了，睡不着。`], [near(), `周末去逛家具城，你和${S.fam.partner.name}为了一张沙发的颜色争了一下午，最后买了第三种颜色。`],
     [near() && !youngKids(), `下班回家，${S.fam.partner.name}已经把饭做好了，坐在桌边等你。你们一边吃一边说今天的事，菜凉了也没察觉。`], `你和${S.fam.partner.name}的手机壁纸，用的是同一张照片。谁也没说过要换。`,
     [near() && S.age >= 35, `${S.fam.partner.name}半夜咳嗽，你迷迷糊糊爬起来倒了一杯温水，放在床头，又睡着了。早上起来，水杯是空的。`]) },
-  baby: { ok: () => kidsAlive().some(k => k.age < 3 && withMe(k)), text: () => { const us = married() ? '你们' : '你'; return say(`孩子半夜哭醒好几次，${us}${married() ? '轮流' : '一次次'}抱着在屋里走。`, '孩子会叫“爸爸”“妈妈”了，全家人高兴了一整天。', `孩子发烧，${us}在儿童医院的走廊里坐了一夜。`, '孩子长了第一颗牙，咬着你的手指不撒嘴。你疼得直咧嘴，还是让孩子咬着。', `孩子满一百天，${us}去照相馆拍了一张照片。孩子从头哭到尾，最后那张是哭着的。`,
-      '孩子学会了翻身，一个没看住，从床上滚了下来。哭声把楼下的邻居都招上来了。'); } },
+  // 翻身、长第一颗牙、满一百天、学叫人是头一年的事：要有不满一岁的孩子（原来两岁的孩子也「学会了翻身」）
+  baby: { ok: () => kidsAlive().some(k => k.age < 3 && withMe(k)), text: () => { const us = married() ? '你们' : '你', b0 = kidsAlive().some(k => k.age < 1 && withMe(k)), b1 = kidsAlive().some(k => k.age < 2 && withMe(k)); return say(`孩子半夜哭醒好几次，${us}${married() ? '轮流' : '一次次'}抱着在屋里走。`, [b1, '孩子会叫“爸爸”“妈妈”了，全家人高兴了一整天。'], `孩子发烧，${us}在儿童医院的走廊里坐了一夜。`, [b0, '孩子长了第一颗牙，咬着你的手指不撒嘴。你疼得直咧嘴，还是让孩子咬着。'], [b0, `孩子满一百天，${us}去照相馆拍了一张照片。孩子从头哭到尾，最后那张是哭着的。`],
+      [b0, '孩子学会了翻身，一个没看住，从床上滚了下来。哭声把楼下的邻居都招上来了。']); } },
   parenting: { ok: () => schoolKids(), text: () => say('家长群里每天几十条消息，你只敢在深夜一条条看。', '孩子的期末成绩出来了，你忍着没发火。', [kidAt(6, 12) && !S.flags.disabled, '每天早上送孩子上学，路上堵得要命。'], [kidAt(6, 12), '给孩子报了兴趣班，孩子坚持了两个月。'], [kidAt(12, 17), '孩子进入了青春期，关上房门不太跟你说话了。'], [kidAt(6, 12), '孩子的手工作业，最后是你熬夜做完的。交上去以后，老师给了个「优」。'],
     [kidAt(7, 12), `开家长会，孩子的座位在第${'一二三四五'[S.age % 5]}排。你坐在那张小椅子上，膝盖顶着桌子坐了两个钟头。`], [kidAt(10, 17) && poor(), '孩子说班上同学都有的东西，你说你小时候什么都没有。说完你就后悔了，这话你小时候也听过。'],
     [kidAt(13, 17), '孩子期中考试考得不错，你在家族群里发了一张成绩单，被孩子知道了，三天没理你。']) },
@@ -628,6 +632,7 @@ export const DAY_SPARE: { a: number; t: string }[] = [];
 
 export function planDaily() {
   if (!DAILY.on || S.headless) return;
+  if (demDx()) return; // 认知症确诊以后（health.ts）：日常不再写，那几年只有记性一点点变差的那几笔
   const add = (id: string, at: number) => S.queue.push({ at: Math.min(0.995, at), type: 'day', id });
   // 日常是底色：一年两三条就够（AGENTS.md「轻重」）。春节大多数年份写一笔，别的节日一半的年份写一个
   if (SPRING.ok() && canSay('spring', SPRING) > 0 && chance2(0.7)) add('spring', atMonth(chance2(0.6) ? 2 : 1));
@@ -645,7 +650,7 @@ export function planDaily() {
 export function fireDaily(qid: string) {
   const sp = qid[0] === '+', id = sp ? qid.slice(1) : qid;
   const it = ALL[id];
-  if (!it || (it.ok && !it.ok())) return; // 排进来以后处境变了：不写
+  if (!it || (it.ok && !it.ok()) || demDx()) return; // 排进来以后处境变了（或者确诊了认知症）：不写
   if (MARKS[id] && lastAt(id) != null) return;
   cur = id; spare = sp;
   let t: string | null;

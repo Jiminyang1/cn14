@@ -68,6 +68,15 @@ const saved = () => S.money + (S.inv ? S.inv.w + S.inv.f : 0) - (S.debt || 0);
 const rich = () => (tier() >= 4 && saved() >= placeInc() * 15) || S.money > 300e4;
 // 晚年手头紧：这一年过得拮据；或者过得普通、存款不到当地两年的人均收入；或者只有城乡居民养老金那一点、存款也不多
 const oldPoor = () => S.indep && (tier() === 0 || (tier() <= 1 || (S.pension || 0) / 12 < RESID_LOW) && saved() < placeInc() * 2);
+// 领上了养老金（退了休）：「养老金够花」要先退休（原来退休前一年就写「养老金够花」，第二年退休才领到一百多块）
+const pen = () => S.job === 'retired' && (S.pension || 0) > 0;
+// 一个人过：没有老伴在身边，也不和孩子住（「你不缺钱，缺的是说话的人」原来老伴、女儿都在身边也写）
+const alone = () => !married() && S.flags.oldLive !== 'kid' && !S.flags.grandHelp;
+// 有单位、有同事的工作（个体户、小老板、种地的、跑车的没有「同事」，也没有内退）
+const UNIT_J = new Set(['factory', 'skilled', 'sales', 'clerk', 'tech', 'engineer', 'teacher', 'doctor', 'nurse', 'civil']);
+const unitWork = () => isWorking() && UNIT_J.has(S.job);
+// 小时候真上过课外班：兴趣班、奥数、补习班（家境好、可农村长大的没上过，不说「一年的课外班钱」）
+const classes = () => { const K = S.flags.kid || {}; return (!!K.kidClass && K.kidClass !== 'none') || K.kidOly === 'all' || K.kidOly === 'one' || !!S.flags.tutor; };
 const residPen = () => S.job === 'retired' && (S.pension || 0) / 12 < RESID_LOW || S.job === 'farmer' && !!S.pension;
 // 背着房贷、房子就在这座城市；刚买的头几年
 const owing = () => !!S.house && S.house.city === S.loc.city && loanBal() > 0;
@@ -286,7 +295,7 @@ const L: Record<string, [() => boolean, () => Line[]]> = {
     [office() && big(), `刚来${city()}那年，早高峰的地铁把你挤得双脚离了地。出了站，你在路边站了好一会儿才缓过神来。`],
     [S.edu >= 6 && S.q <= 2 && S.home.kind === 'rural', '你是村里头几个大学生。工作以后才发现，大学生满街都是。'],
     [!awayFromHome() && !blue(), '在家门口上班，中午还能回家吃饭。同学都去了外地，你有时也说不清，是自己选的，还是留下来的。'],
-    [S.q >= 4 && !blue(), '第一份工作的工资，还不够你小时候一年的课外班钱。你没跟家里说，自己慢慢攒。'],
+    [S.q >= 4 && !blue() && classes(), '第一份工作的工资，还不够你小时候一年的课外班钱。你没跟家里说，自己慢慢攒。'],
     [F() && blue(), '车间里的大姐们拿你当小妹妹，下了班带你去吃夜宵，教你跟家里打电话怎么报喜不报忧。'],
   ]],
 
@@ -640,7 +649,7 @@ const L: Record<string, [() => boolean, () => Line[]]> = {
     '同学群里，有人晒钓鱼，有人晒孙辈，有人一句话也不说。你是最后那一种。',
     '老同学聚会，酒桌上聊的从房子、孩子，变成了血压、血糖和尿酸。',
     '听说一个老同学查出了大病，才五十出头。你在群里随了一笔钱，那天晚上很久没睡着。',
-    [isWorking(), '同龄的同事里，有人办了内退，有人还在拼。你哪边都不是。'],
+    [unitWork(), '同龄的同事里，有人办了内退，有人还在拼。你哪边都不是。'],
     [S.age >= 49, '翻朋友圈，好几个当年的同学都当上了爷爷奶奶。你算了算，自己也到这个岁数了。'],
     '老同学聚会，有人开着好车来，有人坐公交来。喝到后来，说的都是年轻时候的事，谁也不比谁。',
     [awayFromHome(), `回${S.home.city}参加老同学孩子的婚礼。一桌人认出你来，叫的还是你小时候的外号。`],
@@ -782,14 +791,14 @@ const L: Record<string, [() => boolean, () => Line[]]> = {
     [oldPoor() && residPen() && rural(), `养老金一个月${wan((S.pension || 0) / 12)}，你说够买米买油了，菜自己种，鸡自己养。`],
     [oldPoor() && residPen() && !rural() && !atKid(), `养老金一个月${wan((S.pension || 0) / 12)}，交了水电燃气就剩不下多少。你算了算，买菜还得动存折。`],
     [oldPoor(), '一件棉袄穿了十几个冬天，袖口磨破了，你找了块布，自己补上了。'],
-    [!oldPoor() && !rich() && !residPen(), '养老金够吃够喝。存折上的那点钱你不大动，说是留着看病的。'],
+    [!oldPoor() && !rich() && !residPen() && pen(), '养老金够吃够喝。存折上的那点钱你不大动，说是留着看病的。'],
     [!oldPoor() && !rich() && residPen(), `养老金一个月${wan((S.pension || 0) / 12)}，不够花。好在这些年攒了一点，每个月从存折上取一点贴补着。`],
     [!oldPoor() && !rich() && S.job === 'retired', '养老金到账那天，你先去药店把这个月的药买齐，再去菜市场转一圈。'],
-    [!oldPoor() && !rich() && grown() && !residPen(), '孩子说要给你打钱，你说不用，养老金够花。挂了电话，你去把那件看了好几回的毛衣买了。'],
+    [!oldPoor() && !rich() && grown() && !residPen() && pen(), '孩子说要给你打钱，你说不用，养老金够花。挂了电话，你去把那件看了好几回的毛衣买了。'],
     [!oldPoor() && !rich(), '买菜还是要讲讲价。不是为了那几毛钱，是习惯了。'],
     [rich() && grown(), `${kidsAlive().length >= 2 ? '孩子们' : '孩子'}给你买的东西，很多你都没拆封，堆在柜子里。你说：「我什么都不缺。」`],
     [rich() && S.st.hl >= 60 && !rural(), '跟着老年团出了一趟国。回来以后逢人就说：那边的老头老太太跟咱们一样，也爱晒太阳。'],
-    [rich() && !married() && !atKid() && !grownAt('near').length, '你不缺钱，缺的是说话的人。每天最盼的，是晚上的那个电话。'],
+    [rich() && alone() && !atKid() && !grownAt('near').length, '你不缺钱，缺的是说话的人。每天最盼的，是晚上的那个电话。'],
   ]],
 };
 

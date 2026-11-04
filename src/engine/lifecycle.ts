@@ -182,9 +182,11 @@ export function openDec(id) {
   S.pending = { type: 'dec', id, d };
 }
 // 自动抉择：按选项的权重抽，权重再乘上性格的倾向（tilt）。性格把选中的那一项抬高了不少时，记下理由（resolveDec 写在记录下面）
-// 基础权重先做份额修正（balanceW）：性格只决定谁选哪一项，人群里选各项的比例和不看性格时一样
+// 基础权重先做份额修正（balanceW）：性格只决定谁选哪一项，人群里选各项的比例和不看性格时一样。
+// 画着几率的选项（p）按几率打折：成的把握不到三成五的，越小越少选（原来自动的人生照样去选只有一成的「悄悄投简历」、只有5%的考公）
+export const pW = (p?: number) => p == null ? 1 : Math.max(0.08, Math.min(1, p / 0.35));
 export function autoPick(d) {
-  const cs = d.choices.filter(c => !c.off), ts = cs.map(c => c.tilt), w0 = cs.map(c => c.w == null ? 1 : c.w);
+  const cs = d.choices.filter(c => !c.off), ts = cs.map(c => c.tilt), w0 = cs.map(c => (c.w == null ? 1 : c.w) * pW(c.p));
   const wb = S.pers ? balanceW(w0, ts) : w0, w = cs.map((c, i) => wb[i] * tiltW(c.tilt));
   const k = wpick(cs.map((c, i) => [c.k, w[i]]));
   if (S.pers) {

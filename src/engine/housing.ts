@@ -124,8 +124,10 @@ export const inlawHelp = () => {
   const x = Math.round(placeInc() * INLAW_K[p.q] * (p.sex === 'M' ? 1.3 : 0.7) / 1e3) * 1e3;
   return x >= 1e4 ? x : 0;
 };
-// 买房时爸妈帮的钱：不到一万块的不算（拿一两千块出来帮着付首付，读着不像回事）
-export const houseHelp = () => { const x = parentsHelp(); return x >= 1e4 ? x : 0; };
+// 买房时爸妈帮的钱：不到一万块的不算（拿一两千块出来帮着付首付，读着不像回事）。
+// 最多拿出老家十五年的人均收入（估计）：自己还要养老，别的孩子也要帮。原来是存款的六成，济南农村打了一辈子工的爸妈给了八十多万首付
+export const HELP_CAP_K = 15;
+export const houseHelp = () => { const x = Math.min(parentsHelp(), Math.round(placeInc(S.home) * HELP_CAP_K / 1e3) * 1e3); return x >= 1e4 ? x : 0; };
 
 // 给一套房算出几种贷款方案。extra：除了手上的钱，还能拿来付首付的（换房时卖旧房到手的钱）；help：算不算两边爸妈帮的钱（换房时不算）
 export function loanPlans(price, L, extra = 0, help = true) {

@@ -87,3 +87,9 @@ test('an action with odds shows them in its row the same way, and its effects ca
   // 没有几率的行动不画
   expect(renderToStaticMarkup(<ActRows keys={['hobbyClass']} />)).not.toContain('class="odds"');
 });
+
+test('odds dots round down: each full 20% of the written number is one dot, at least one, never all five', () => {
+  // 四舍五入的话 50% 是 ●●●○○（像六成）、90% 是五个实心（像必成）
+  const cases: [number, number][] = [[0.02, 1], [0.15, 1], [0.2, 1], [0.37, 1], [0.4, 2], [0.5, 2], [0.6, 3], [0.75, 3], [0.8, 4], [0.9, 4], [0.95, 4], [0.99, 4]];
+  for (const [p, n] of cases) expect([p, oddsDots(p)]).toEqual([p, n]);
+});
