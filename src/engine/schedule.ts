@@ -14,7 +14,7 @@ import { countyMid, inDeck } from './content/kid';
 import { evCap } from './content/deck';
 import { domK, slotsYear } from './focus';
 import { carer } from './parents';
-import { isWorking, retire, retireAge } from './career';
+import { farmPension, isWorking, retire, retireAge } from './career';
 import { MILESTONES } from './lifecycle';
 import { plainHome } from './place';
 import { MONTHS, calMonth, calYear, monthStart, posIn } from './monthly';
@@ -213,4 +213,5 @@ function schoolMonth(m: number) {
 export function scheduleYearStart() {
   // 到了退休年龄还在待业的，也直接退休（按原来那一行的退休年龄），不再找工作
   if ((isWorking() || S.job === 'seeking') && S.age >= retireAge()) retire();
+  farmPension(); // 种地的满 60 岁领城乡居民养老金，地接着种
 }

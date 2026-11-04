@@ -5,7 +5,7 @@ import { houseDoc, markDoc } from './docs';
 import { fexp, fpow } from './fmath';
 import { PBY } from './data';
 import { S } from './state';
-import { log, logLater, noteMoney, nth, nthOf } from './journal';
+import { log, noteMoney, nth } from './journal';
 import { chance, gauss } from './rng';
 import { awayFromHome, cityLoc, homeCounty, hpCounty, placeHp, placeInc } from './place';
 import { isWorking, retireAge } from './career';
@@ -19,7 +19,10 @@ declare module './types' {
   interface Flags { inlawHelped?: number } // 买房时亲家已经出过钱了（只出一次）
   interface House { m2?: number }  // 面积：没写的是 90 平米，换过大房子的是 UP_M2
   interface Loan { mo?: number }   // 还剩几个月（loanMonth）
-  interface Life { hpK?: number }  // 这一年房价每月的涨跌倍数（houseMonth）
+  interface Life {
+    hpK?: number;  // 这一年房价每月的涨跌倍数（houseMonth）
+    hpfPt?: number; // 公积金余额 S.hpf 里配偶缴的那一份（hpfMonth）：你退休时只提你自己的，配偶的等配偶退休再提
+  }
 }
 
 // 回老家买房：北京、上海、天津没有“县城”，按那座城市本身的房价算；其他地方按县城房价
@@ -37,7 +40,7 @@ export const LOAN_RULES = {
   hpfMinYears: 1,              // 多数城市要求连续缴存 6–12 个月
   balanceMult: 15,             // 可贷额度 ≈ 账户余额 × 倍数（只有少数城市核实，粗略）
   comMaxAge: 70,               // 商贷：借款人年龄 + 年限 ≤ 70
-  comMaxTerm: 40,              // 商贷最长 40 年（2026-08-28 起）
+  comMaxTerm: 40,              // 商贷最长 40 年（2026-08-28 人民银行、金融监管总局新规，原来 30 年；公积金贷款仍是 30 年）
   hpfAgeOverRetire: 5,         // 公积金贷款：还到退休后 5 年，一般不超过 68 岁
   hpfMaxAge: 68,
   maxTerm: 30,                 // 公积金贷款最长 30 年
@@ -74,10 +77,9 @@ export function hpfStart(job) {
   const r = HPF_JOB[job];
   const on = !!r && chance(r[0]);
   if (!on) {
-    if (S.hpfOn && S.hpf > 0) logLater(`新单位不交公积金，你的公积金账户封存了。余额${wan(S.hpf)}还在，照样计息，买房、租房还能提取。`);
     S.hpfOn = false; S.hpfY = 0; return;
   }
-  if (!S.hpfOn) { S.hpfY = 0; if (S.hpf > 0) { const t = nthOf('hpfBack', ['新单位交公积金，封存的账户恢复缴存了。连续缴存的年数从头算。', '公积金又续上了，连续缴存的年数还是从头算。']); if (t) logLater(t); } } // 断缴后重新计算连续缴存年数
+  if (!S.hpfOn) S.hpfY = 0; // 断缴后重新计算连续缴存年数（封存、续上都不写进时间线，见 career.ts 的 quitJob）
   S.hpfOn = true; S.hpfRate = r[1];
 }
 
@@ -209,7 +211,7 @@ export function prepayLoans(x: number, dry = false) {
 // withHelp：换房时爸妈、亲家不再出钱；m2：面积
 export function buyHouse(price, L, plan, withHelp = true, m2 = 90) {
   let down = plan.down;
-  const fromHpf = Math.min(S.hpf || 0, down); S.hpf -= fromHpf; down -= fromHpf;
+  const fromHpf = Math.min(S.hpf || 0, down); hpfSpend(fromHpf); down -= fromHpf;
   const help = withHelp ? Math.min(houseHelp(), down) : 0; down -= help; S.famMoney -= help;
   const inlaw = withHelp ? Math.min(inlawHelp(), down) : 0; down -= inlaw; if (inlaw > 0) S.flags.inlawHelped = 1;
   changeMoney(-down);
@@ -254,16 +256,18 @@ const HPF_DEP_M = fpow(1 + LOAN_RULES.hpfDeposit, 1 / MONTHS);
 // 两份都已经从到手的工资里扣掉了（finance.ts 的 myPay / matePay），这里只记进家庭的公积金账户，单位再缴同样多
 export function hpfMonth(own = 0, working = isWorking(), mate = 0) {
   if (S.hpf) S.hpf *= HPF_DEP_M;
+  if (S.hpfPt) S.hpfPt *= HPF_DEP_M;
   if (own > 0 && S.hpfOn) S.hpfY = plusMonth(S.hpfY);
   if (!working && S.job !== 'student') S.hpfOn = false;
   S.hpf = (S.hpf || 0) + (own + mate) * 2;
-  // 你已经退休（退休时已销户提取，见 career.ts 的 retire）、配偶也不再缴了：配偶账户里的钱同样提取出来，转进存款。
-  // 你退休以后配偶还缴了好些年的，这笔钱可能有几十万：写一条记录（原来不写，存款突然多了一大块，看不出是哪来的）
-  if (S.job === 'retired' && !(mate > 0) && S.hpf > 0) {
-    const x = S.hpf, p = S.fam.partner; S.money += x; S.hpf = 0;
-    noteMoney(p && p.alive && S.fam.married ? `${p.name}提取公积金` : '提取剩下的公积金', x);
-    if (x >= 1000) log(p && p.alive && S.fam.married ? `${p.name}${p.retired ? '也退休了' : '不再缴公积金了'}，公积金账户销户，里面的${wan(x)}转进了存款。`
-      : `公积金账户里剩下的${wan(x)}提取了出来，转进了存款。`, 'ev');
+  if (mate > 0) S.hpfPt = (S.hpfPt || 0) + mate * 2;
+  hpfMateMonth();
+  // 你已经退休（退休时已销户提取，见 career.ts 的 retire）：账户里不是配偶的那一点（退休那个月以后的利息之类）也提出来。配偶的那一份见 hpfMateMonth
+  const mine = (S.hpf || 0) - (S.hpfPt || 0);
+  if (S.job === 'retired' && !(mate > 0) && mine > 0) {
+    S.money += mine; S.hpf -= mine;
+    noteMoney('提取剩下的公积金', mine);
+    if (mine >= 1000) log(`公积金账户里剩下的${wan(mine)}提取了出来，转进了存款。`, 'ev');
   }
 }
 export function loanMonth(available = S.money) {
@@ -278,7 +282,7 @@ export function loanMonth(available = S.money) {
     const fromHpf = Math.min(S.hpf || 0, due);
     const fromCash = Math.min(Math.max(0, available - result.cash), due - fromHpf);
     const paid = fromHpf + fromCash;
-    S.hpf = (S.hpf || 0) - fromHpf;
+    hpfSpend(fromHpf);
     loan.bal = Math.max(0, owed - paid);
     loan.arrears = Math.max(0, due - paid);
     loan.mo = Math.max(0, loan.mo - 1); loan.years = Math.ceil(loan.mo / MONTHS);
@@ -292,8 +296,28 @@ export function loanMonth(available = S.money) {
 export function rentDraw(rent) {
   if (!S.hpf || rent <= 0) return 0;
   const x = Math.min(S.hpf, rent * LOAN_RULES.rentDraw);
-  S.hpf -= x;
+  hpfSpend(x);
   return x;
+}
+/** 从家里的公积金里用掉 x（首付、月供、房租）：两个人的按各自的余额一起出，配偶那一份跟着少 */
+export function hpfSpend(x: number) {
+  if (!(x > 0)) return;
+  const h = S.hpf || 0;
+  if (S.hpfPt && h > 0) S.hpfPt = Math.max(0, S.hpfPt * (1 - Math.min(1, x / h)));
+  S.hpf = h - x;
+}
+// 配偶的那一份：配偶退休了，提出来转进存款（和你退休时一样是个手续，写一句平常的话）；离了婚，那一份是 Ta 的，跟着 Ta 走；
+// 配偶走了，账户里的钱由家属提取，转进存款
+const RESID_OUT = 60;
+function hpfMateMonth() {
+  const x = S.hpfPt || 0; if (!(x > 0)) return;
+  const f = S.fam, p = f.partner, married = f.married && p && p.alive;
+  if (married && !p.retired && !(p.age >= RESID_OUT && !p.jk)) return; // 没有工作的配偶到 60 岁也能提
+  S.hpfPt = 0;
+  if (!married && !(p && !p.alive)) { S.hpf = Math.max(0, (S.hpf || 0) - x); return; }
+  S.hpf = Math.max(0, (S.hpf || 0) - x); S.money += x;
+  noteMoney(married ? `${p.name}提取公积金` : '提取老伴的公积金', x);
+  if (x >= 1000) log(married ? `${p.name}也退休了，公积金销了户，${wan(x)}转进了存款。` : `${p.name}公积金账户里的${wan(x)}，你去办了提取。`, 'ev');
 }
 // 房价每年随机波动（没有方向性假设）：每年在第 0 个月抽一次这一年的涨跌，摊到 12 个月
 export function houseMonth(m: number) {
@@ -305,6 +329,8 @@ export function houseMonth(m: number) {
 export const RENT_YIELD = 0.018;
 export const rentY = (hp: number, family: boolean) => hp * RENT_YIELD * (family ? 60 : 45 * 0.6);
 export const loanBal = () => (S.loans || []).reduce((t, l) => t + l.bal, 0);
+/** 房贷还剩几年（几笔里最晚还完的那一笔） */
+export const loanYrsLeft = () => Math.max(0, ...(S.loans || []).filter(l => l.bal > 0).map(l => l.years));
 export const loanPayY = () => (S.loans || []).reduce((t, l) => t + (l.bal > 0 ? l.pay : 0), 0);
 // 断供：房子被法拍，按市价打折卖掉，还不清的部分仍然是欠款
 export function foreclose(k = LOAN_RULES.forecloseK) {

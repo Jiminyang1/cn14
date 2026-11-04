@@ -5,6 +5,7 @@ import { applyInput } from '../src/game/replay';
 import { newRun, type RunLog } from '../src/game/runlog';
 import { altLine, altLives, altRun, altStep, brief, byDiff, type AltLife } from '../src/game/altlife';
 
+const known = (me: E.Life, n: string) => (me.loves || []).some(l => l.name === n) || [me.ppl?.crush, me.ppl?.pal, me.fam.partner].some(p => p?.name === n);
 const stable = (v: unknown) => JSON.stringify(v, (_k, x) => x && typeof x === 'object' && !Array.isArray(x) ? Object.fromEntries(Object.keys(x).sort().map(k => [k, x[k]])) : x);
 
 // 和界面上开着「自动抉择」一样玩完一生：每个弹窗先抽签、再选，两条都记进局日志；中间改几次格子
@@ -92,6 +93,10 @@ test('another you reads right: marriage before kids, no stray "not divorced", no
       if (ln.includes('没有离婚')) expect(ex && ln.includes(ex.name), ln).toBeTruthy();
       expect(ln).not.toMatch(/活到了|岁就因为|因为\S+走了/);
       expect(ln).not.toMatch(/^的|。的/);
+      // 结婚的那个人这一生里没见过的，不写名字（「一个相亲认识的护士」）
+      for (const m of ln.matchAll(/和([一-龥]{2,3})(?:结了婚|结婚)/g)) expect(known(me, m[1]), ln).toBe(true);
+      // 空的不列：只有一句「没有孩子」「一辈子没有结婚」，读不出那条路有什么不一样
+      expect(ln).not.toMatch(/^(没有孩子|也没有孩子|一辈子没有结婚|也一直没有结婚)。$/);
       if (ln.includes('这一生，') || ln.includes('没有遇见')) hooks++; // 钩子：这一生的那个人（在另一条路上早一点、晚一点遇见，或者没遇见）
     }
   }

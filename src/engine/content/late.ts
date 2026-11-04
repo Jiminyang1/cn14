@@ -12,7 +12,7 @@
 // 九十岁以后（快进的十年）留几件有分量的事：四世同堂、九十大寿、那一桌老同学就剩你了、百岁。
 // 回响事件和 echoes.ts 的一样排进每年的随机事件位置（events.ts 并进 EVENTS）；抉择由 decisions.ts 并进 DEC，
 // 状态触发的两个（带孙辈、老伴走后）每个月开始时由 lateMonth 判定，事件引出的三个（遗嘱、远行、身后事）由事件 soon() 排进来。
-import type { Kid, Sex } from '../types';
+import type { Fork, Kid, Sex } from '../types';
 import { S } from '../state';
 import { chance, clamp, pick, ri, wpick } from '../rng';
 import { eff } from '../stats';
@@ -334,7 +334,7 @@ export const LATE_DEC = {
         pl.close += 15;
         const owed = pl.loan && pl.loan.back == null ? '当年借的那笔钱，谁也没提。' : '';
         if (pl.fate === 'home') return { t: `回${t.place}看${pl.name}。${ta(pl.sex)}骑着电动三轮来车站接${p ? '你们' : '你'}，头发全白了。你们去小时候的学校门口坐了一下午，说的全是那时候的事。${owed}`, k: 'good' };
-        return { t: `${we}坐了${t.place === '北京' || t.place === '上海' ? '五个小时' : '大半天'}的高铁去${t.place}看${pl.name}。${ta(pl.sex)}的孙子都上初中了。你们喝了一顿酒，${ta(pl.sex)}喝多了，拉着你说：「那年我们约好考同一所高中，你还记不记得？」${owed}`, k: 'good' };
+        return { t: `${we}坐了${t.place === '北京' || t.place === '上海' ? '五个小时' : '大半天'}的高铁去${t.place}看${pl.name}。${ta(pl.sex)}的孙子都上初中了。你们喝了一顿酒，${ta(pl.sex)}喝多了，拉着你说：「${vowAsk(pl.vow)}」${owed}`, k: 'good' };
       }
       if (k === 'city') return { t: `${we}去了${t.place}。${t.sub.replace('没去成的地方', '')}没来的地方，现在到处是高楼，地铁线多得看不过来。你在${pick(['江边', '老街口', '天桥上'])}站了很久，想：要是当年来了……`, k: 'good' };
       if (k === 'uni') return { t: `${we}回了一趟${t.place}。${uniN()}的大门换了，宿舍楼还是那几栋。你在当年住过的那栋楼下站了很久，一个学生过来问：「${S.sex === 'M' ? '爷爷' : '奶奶'}，您找谁？」`, k: 'good' };
@@ -379,6 +379,9 @@ export const LATE_DEC = {
   // 身后事：葬在哪儿。老伴、爸妈、孩子，三头只能顾一头
   grave: {
     fork: true,
+    // 老伴走的时候买了双人墓、碑上先刻了你的名字（描红）：这件事那时候就定了，不再问，记一句「以后和 Ta 葬在一起」。
+    // 原来照样弹出来，自动抉择还会选「葬在爸妈旁边（离 Ta 远了）」
+    quiet: () => carved() && S.fam.partner && !S.fam.married ? 'pt' : false,
     build: () => {
       const o = graveOpts(); if (o.length < 2) return null;
       const k = closest();
@@ -386,7 +389,7 @@ export const LATE_DEC = {
         title: '身后事',
         body: `${S.age}岁了。${k ? `${k.name}吞吞吐吐了半天，还是问了：「${me()}，以后……你想在哪儿？」` : '你把存折、房产证、户口本放进一个铁盒子里，想了想，又拿出一张纸，开始写以后的事。'}`,
         fact: '2016年民政部等九部门发文，推行树葬、海葬、骨灰深埋等节地生态安葬',
-        choices: [...o.map(x => ({ k: x.k, label: x.label, sub: x.sub, w: x.w, tilt: x.tilt })), { k: 'none', label: '还早，不想这些', sub: '', w: 0.6, tilt: { n: 0.3 } }],
+        choices: [...o.map(x => ({ k: x.k, label: x.label, sub: x.sub, w: x.w, tilt: x.tilt })), { k: 'none', label: '还早，不想这些', sub: '', w: carved() ? 0 : 0.6, tilt: { n: 0.3 } }],
       };
     },
     apply: k => {
@@ -418,6 +421,9 @@ function kinOpt(): Mate | null {
 const frAlive = (w: Mate) => S.ppl?.pal?.name === w.name ? S.ppl.pal.alive : late().mate?.name === w.name ? late().mate.alive : false;
 const DECADE = ['', '', '', '', '', '', '六', '七', '八', '九', '一百'];
 
+/** 老伴的碑上先刻了你的名字（echoes.ts 的 ptFuneral，汉族的规矩）：双人墓那时候就买好了。
+ *  刻名字的是这一位（丧偶的那一年就是刻名字的那一年）：再婚以后又送走一位的，你的名字刻在前一位的碑上 */
+const carved = () => rite() === 'han' && S.done.redName != null && S.flags.widowed === S.done.redName && !S.fam.married;
 /** 身后事的几条路：老伴（墓地买好了的写清楚）、爸妈那边（都走了才说得上）、树葬。按家里的规矩（echoes.ts 的 rite）：
  *  信伊斯兰教的人家土葬，没有树葬（要先火化），坟地叫坟园、墓地，碑上不先刻名字；藏族天葬、水葬、火化后送到寺里的，不说「葬在一起」，
  *  问的是按老家的规矩、还是就在这边火化（不在老家的才问得上）；蒙古族葬在家里的老坟地 */
@@ -429,8 +435,9 @@ function graveOpts() {
     return o;
   }
   const wed = p && (S.fam.married || p.alive === false && S.flags.widowed != null); // 结着婚，或者丧偶（离了婚的不算）
-  const carved = R === 'han' && S.done.redName != null; // 碑上先刻了名字（echoes.ts 的 ptFuneral，汉族的规矩）
-  if (wed) o.push({ k: 'pt', label: `和${p.name}葬在一起`, sub: p.alive ? (R === 'muslim' ? `${yard()}里两块挨着的地` : '买一块双人墓') : carved ? '墓地早就买好了，碑上已经刻了你的名字' : `${p.name}的墓在${S.loc.city}`, w: 2.5, tilt: { a: 0.2 } });
+  const cv = carved();
+  // 自动抉择的权重：夫妻多半葬在一起，老伴已经葬下了的更是；碑上刻了你名字的，几乎一定（这时一般也不会问，见 grave 的 quiet）
+  if (wed) o.push({ k: 'pt', label: `和${p.name}葬在一起`, sub: p.alive ? (R === 'muslim' ? `${yard()}里两块挨着的地` : '买一块双人墓') : cv ? '墓地早就买好了，碑上已经刻了你的名字' : `${p.name}的墓在${S.loc.city}`, w: cv ? 20 : p.alive ? 4 : 5, tilt: { a: 0.2 } });
   if (!F.mom.alive && !F.dad.alive) {
     const at = R === 'muslim' ? `${yard()}里，挨着老辈人` : R === 'mongol' && r ? '家里的老坟地，挨着老辈人' : r ? (plainHome() ? '村外的祖坟地里，挨着老辈人' : '后山上，挨着祖坟') : '和爸妈在一个公墓';
     o.push({ k: 'par', label: away ? `回${S.home.city}，葬在爸妈旁边` : '葬在爸妈旁边', sub: `${wed ? `离${p.name}远了 · ` : ''}${away ? (kidsAlive().length ? `孩子们清明得回一趟${S.home.city}` : `回到${S.home.city}，离开了几十年的地方`) : at}`, w: r ? 2 : 1.2, tilt: { r: -0.2 } });
@@ -438,6 +445,21 @@ function graveOpts() {
   if (R !== 'muslim') o.push({ k: 'green', label: '树葬，不立碑', sub: kidsAlive().length ? '不给孩子添麻烦 · 以后清明没有坟可上' : '不给谁添麻烦 · 世上不再有一块刻着你名字的碑', w: 0.8, tilt: { r: 0.3, a: 0.2 } });
   return o;
 }
+
+/** 想起自己当年的中考、高考：按当年选的那一条（f.k）和后来真的去了哪儿说成一句话，不用按钮上的字（「最后选了『读普通高中，三年后考大学』」） */
+function examThen(f: Fork): string {
+  const k = f.k || '', u = S.flags.uni, uni = u ? (uniN() === '学校' ? `${u.city}的一所学校` : uniN()) : '';
+  if (f.id === 'zhongkao') return k === 'gao' ? '，那年考上了高中' : k === 'priv' ? '，家里花钱让你上了民办高中' : k === 'voc' ? '，最后去读了职高'
+    : k === 'redo' ? '，那年没考好，又读了一年初三' : k === 'work' ? '，那年没再读下去，早早出来干了活' : '';
+  if (k === 'redo') return `，那年没考好，又复读了一年${uni ? `，第二年考上了${uni}` : ''}`;
+  if (k === 'work') return '，那年没去读大学，直接出来工作了';
+  return uni ? `，后来考上了${uni}` : S.edu < 5 ? '，那年没有被录取' : '';
+}
+
+/** 老了以后发小提起的那个约定：按小时候真约过的那一种说（content/echoes.ts 的 Pal.vow） */
+const vowAsk = (v?: string) => v === 'gao' ? '那年我们约好考同一所高中，你还记不记得？' : v === 'city' ? '小时候我们说好了，长大一起去大城市。你还记不记得？'
+  : v === 'base' ? '咱们那个「秘密基地」，你还记不记得在哪儿？' : v === 'wed' ? '小时候拉过钩，谁先结婚另一个就去当伴郎伴娘。你还记不记得？'
+  : v === 'swap' ? '小时候换给我的那个东西，我到现在还留着。你的那个呢？' : '小时候的那些事，你还记不记得？';
 
 // ===== 晚年的回响 =====
 /** 讲了一辈子的那件事：从走过的岔路口、小时候的处境里挑一件 */
@@ -511,8 +533,7 @@ export const LATE_EVENTS: any[] = [
   { id: 'gkExam', a: [65, 100], once: 1, w: 5, c: () => { const g = late().gk, a = g && gkAge(g); return (a === 15 || a === 18) && !!gkOf(g) && !!S.forks?.some(f => f.id === (a === 15 ? 'zhongkao' : 'gaokao')); }, run: () => {
     const g = late().gk, a = gkAge(g), f = S.forks.find(x => x.id === (a === 15 ? 'zhongkao' : 'gaokao')), k = gkOf(g);
     const ex = a === 15 ? '中考' : '高考';
-    // 高考那一行写的是结果（「学了临床医学，去了武汉」，content/gaokao.ts 的 gkPick），接着说；复读、不读了的说当年选了什么
-    const then = a === 18 && /^(学了|报了)/.test(f.pick) ? `，后来${f.pick}` : `，最后选了「${f.pick}」`;
+    const then = examThen(f);
     return `${g.nick}${ex}，${k.name}紧张得睡不着，你倒是很平静。你想起自己${f.a}岁那年的${ex}${then}。这些话你没跟${g.nick}说，只往${ta(g.sex)}书包里塞了两个煮鸡蛋。`;
   } },
   // 孙辈考上大学

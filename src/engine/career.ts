@@ -4,7 +4,7 @@ import { endJobDoc, jobDoc, retireDoc, retirePension } from './docs';
 import { fexp } from './fmath';
 import { PBY } from './data';
 import { S } from './state';
-import { log, logLater, major, noteMoney, nth, seedSay } from './journal';
+import { log, logLater, major, noteMoney, nth, nthOf, seedRoll, seedSay } from './journal';
 import { wan } from './format';
 import { chance, clamp, gauss, wpick } from './rng';
 import { eff } from './stats';
@@ -12,7 +12,8 @@ import { goIndep } from './finance';
 import { awayFromHome, cityLoc, homeCity, homeCounty, migrantCity, moveTo, placeInc, placeName } from './place';
 import { hpfStart } from './housing';
 import { tierK } from './education';
-import { approachPerMonth, calYear } from './monthly';
+import { MONTHS, approachPerMonth, calYear } from './monthly';
+import { INS_FLEX, socAvg } from './tax';
 import { nowM } from './calendar';
 import type { Loc } from './types';
 
@@ -24,6 +25,7 @@ declare module './types' {
   interface Life {
     wageK0?: number; // 刚入这一行时的个人工资系数（学识、学历、运气），升职加薪攒下的部分 = wageK ÷ wageK0
     penP?: string;   // 退休时所在的省（养老金按这个省的水平算，界面「怎么算的」用）
+    retA?: number;   // 几岁退休（种地的是交了地那年）
   }
 }
 
@@ -107,9 +109,22 @@ export function hire(job, L?) {
   goIndep();
   if (!same) { S.jobY = 0; S.wageK = S.wageK0 = luckK(WAGE_SD) * knWageK() * eduWageK(job); }
   if (JOBS[job] && (JOBS[job].stable || JOBS[job].priv)) S.flags.empIns = 1;
+  siStart(job);
   hpfStart(job);
   S.jobs.push({ job, age: S.age, city: S.loc.city });
   if (!S.headless) jobDoc(job);
+}
+// 这份工作交不交职工养老保险：小厂、小公司、按件计酬的活，不少是不给交的（工资里不扣，到手多一点），小老板自己交灵活就业的也有不交的。
+// 每一段工作掷一次（按种子哈希，不耗随机数），概率是估计：私营制造业中小厂、销售提成的活最常见。这样的年头不算职工养老保险的缴费年数，
+// 一辈子换过几回厂、有几段没交的，退休时就可能不满 15 年（原来九成六的人退休时交满了 15 年，城乡居民养老金只落在种地、打零工的人身上）
+export const NO_SI: Record<string, number> = { factory: 0.3, skilled: 0.15, sales: 0.3, clerk: 0.08, engineer: 0.03, tech: 0.03, boss: 0.4 };
+function siStart(job: string) {
+  const p = NO_SI[job] || 0, no = p > 0 && seedRoll(`si|${S.jobs.length}`) < p;
+  S.flags.noSI = no ? 1 : 0;
+  if (!no) return;
+  const t = nthOf('noSI', [JOBS[job].blue ? '这家厂不给交社保，工资里不扣，到手多几百块。工友们都说，交了也不知道哪年能用上。' : '这家公司不给交社保，工资里不扣，到手多一点。你想了想，没去问。',
+    '新单位又是不交社保的。你算了算，到手的钱多一些，就先这么干着。']);
+  if (t) logLater(t);
 }
 // 入行时的个人差异（对数正态的 σ，均值为 1）：同一行、同样学历的人起薪的差距（估计）
 export const WAGE_SD = 0.2;
@@ -152,6 +167,8 @@ export const retireAge = () => retireAgeOf(S.sex, S.job === 'seeking' ? S.flags.
 export const RESID_PENSION_JOBS = new Set(['farmer', 'migrant', 'build', 'rider', 'driver', 'shop', 'home']);
 // 城乡居民养老金：2025 年实际人均约 276 元/月（人社部统计公报推算）；城镇职工约 3900 元/月
 export const RESID_PENSION = 2950; // 全国城乡居民养老金人均（2024 年统计年鉴 24-27）
+// 每月的养老金不到这么多，读起来就是「城乡居民养老金那一点」（多数省份一两百到三百多，京沪一千多；职工养老金补缴凑满 15 年的最低也有一千上下）
+export const RESID_LOW = 900;
 export function retire() {
   if (S.job === 'seeking') S.job = S.flags.lastJob || 'clerk'; // 待业到退休：按原来那一行
   const farm = S.job === 'farmer';
@@ -165,18 +182,20 @@ export function retire() {
   const pv = PBY[S.penP = S.loc.p];
   const penE = pv.penE || 45903, penR = pv.penR || RESID_PENSION;
   const P = S.pen || { y: 0, r: 0, s: 0 }; // 一个月都没交过职工养老保险
+  // 交了十来年、差几年满 15 年的（进城打工断过、中间几年做个体没交）：手上的钱够的，一次补缴差的那几年（按灵活就业最低的 60% 档，估计），
+  // 凑满 15 年领一份最低的职工养老金；补不起、或者交得太少的，只能领城乡居民养老金。补缴写进退休那一条
+  const fill = topUp(P);
   const emp = P.y >= PEN_MIN_YEARS;
   S.pension = !emp ? penR + (S.job === 'shop' ? last * 0.1 : 0)
     : penE * clamp(P.r / P.y / 2.5, 0.6, 1.8) * clamp(P.y / PEN_YEARS, 0.45, 1.25) * (P.s * 2 >= P.y ? 1.2 : 1);
-  S.job = 'retired'; S.hpfOn = false;
-  // 退休时公积金销户提取，余额转进存款（《住房公积金管理条例》第24条：离休、退休的可以提取）。时间线上写在退休那一条后面
-  const hpfOut = S.hpf > 0 ? S.hpf : 0;
-  if (hpfOut) { S.money += hpfOut; S.hpf = 0; noteMoney('退休提取公积金', hpfOut); }
-  // 几十年攒下的公积金一次提出来，常常是一大笔，但它是退休的一个手续，不是人生大事（大事是退休本身）：写一条，不突出
-  // 配偶也缴公积金的，家里的公积金记在一个账户里（housing.ts 的 hpfMonth）：提出来的是两个人这些年缴的，写清楚（不然一个县城公务员退休提出两三百万，看着离谱）
-  const pt = S.fam.married && S.fam.partner?.alive && S.fam.partner.hpf ? S.fam.partner : null;
-  const hpfLog = () => { if (hpfOut >= 100) log(seedSay('hpfOut', [`办了公积金销户提取，${pt ? `你和${pt.name}` : ''}这些年攒在账户里的${wan(hpfOut)}转进了存款。`,
-    `去公积金中心办了销户。${pt ? `你和${pt.name}` : '你'}这些年一个月一个月攒下的${wan(hpfOut)}，一次转进了存款。`, `公积金账户销了户，${wan(hpfOut)}转进了存款。柜员说：「退休快乐。」`]), 'good'); };
+  S.job = 'retired'; S.hpfOn = false; S.retA = S.age;
+  // 退休时公积金销户提取，余额转进存款（《住房公积金管理条例》第24条：离休、退休的可以提取）。时间线上写在退休那一条后面。
+  // 配偶的那一份留在账户里，等配偶退休再提（housing.ts 的 hpfMonth）：原来两个人的一起提出来，县城公务员退休一次「转进存款」两百多万
+  const hpfOut = S.hpf > 0 ? Math.max(0, S.hpf - (S.hpfPt || 0)) : 0;
+  if (hpfOut) { S.money += hpfOut; S.hpf -= hpfOut; noteMoney('退休提取公积金', hpfOut); }
+  // 几十年攒下的公积金一次提出来，是退休的一个手续，不是人生大事（大事是退休本身）：一句平常的话，不突出
+  const hpfLog = () => { if (hpfOut >= 100) log(seedSay('hpfOut', [`办了公积金销户提取，账户里的${wan(hpfOut)}转进了存款。`,
+    `去公积金中心办了销户，填了两张表，${wan(hpfOut)}转进了存款。`, `公积金账户销了户，${wan(hpfOut)}转进了存款。柜员说：「退休快乐。」`]), 'ev'); };
   // 房子在外地：退休了不用再待在上班的城市，搬回自己的房子。人本来就在老家的不搬（老家县城的房子除外）：
   // 原来照样搬去外地那套房子，同一年「退休以后」又给「回老家养老」，回到刚离开的那座城。外地的房子还在名下，手头紧了可以搬过去
   if (S.house && S.house.city !== S.loc.city && (awayFromHome() || S.house.city === homeCounty())) {
@@ -185,10 +204,14 @@ export function retire() {
     moveTo(cityLoc(S.house.p, S.house.city));
     log(county ? '退休了，搬进了当年在老家县城买的房子。' : `退休了，不用再待在${was}。搬回了自己在${S.house.city}的房子。`, 'ev');
   }
-  const short = P.y > 0 && !emp ? `职工养老保险只交了${P.y >= 1 ? Math.floor(P.y) + '年' : '不到一年'}，不满15年，领不了职工养老金。` : '';
-  if (farm) { major(`年纪大了，地种不动了，交给了亲戚。${short}往后靠每月一点城乡居民养老金和积蓄过日子。`, 'ev'); hpfLog(); return; }
+  const short = P.y > 0 && !emp ? `职工养老保险只交了${P.y >= 1 ? Math.floor(P.y) + '年' : '不到一年'}，不满15年，${P.y >= TOPUP_MIN ? '差的几年补缴不起，' : ''}领不了职工养老金。` : '';
+  const penM = wan(S.pension / MONTHS), kids = S.fam.kids.some(k => k.alive);
+  if (farm) { major(`年纪大了，地种不动了，交给了亲戚。${short}往后靠每月${penM}的城乡居民养老金和积蓄过日子${kids ? '，再就是孩子给的' : ''}。`, 'ev'); hpfLog(); return; }
   const avgW = emp ? P.r / P.y * (pv.incU || pv.inc) : 0;
-  major(!emp ? `到了退休的年纪。${short || '只交了城乡居民养老保险，'}每月领到的养老金不多，日常还得靠积蓄${S.fam.kids.some(k => k.alive) ? '和孩子' : ''}。` : `退休了。${retireScene()}职工养老保险交了${Math.round(P.y)}年，每月有一份养老金，大约是在职时平均工资的${Math.round(S.pension / avgW * 100)}%。`, 'ev', null,
+  const filled = fill ? `职工养老保险交了${Math.floor(P.y - fill.y)}年，差的${Math.ceil(fill.y)}年一次补缴了${wan(fill.cost)}，凑满了15年。` : '';
+  major(!emp ? `到了退休的年纪。${short || '只交了城乡居民养老保险，'}每月的养老金只有${penM}，日常还得靠积蓄${kids ? '和孩子' : ''}。`
+    : fill ? `退休了。${retireScene()}${filled}每月能领${penM}的养老金，不多，比城乡居民养老金强一截。`
+    : `退休了。${retireScene()}职工养老保险交了${Math.round(P.y)}年，每月有一份养老金，大约是在职时平均工资的${Math.round(S.pension / avgW * 100)}%。`, 'ev', null,
     '2025年起，法定退休年龄逐步延迟：男性从60岁延到63岁，女性从50/55岁延到55/58岁；职工养老保险最低缴费年限从2030年起由15年逐步提高到20年');
   if (!farm) retirePension((S.pension || 0) / 12);
   hpfLog();
@@ -203,7 +226,30 @@ function retireScene() {
     [['clerk', 'sales', 'tech', 'engineer', 'civil', 'teacher'].includes(j), `单位开了个欢送会，送了你一束花和一个印着单位名字的保温杯。`]]);
 }
 export const PEN_MIN_YEARS = 15;
+/** 领的是城乡居民养老金：职工养老保险没交满 15 年（retire 里定的；务农、打零工、个体户大多是这样） */
+export const residPen = () => (S.pen?.y ?? 0) < PEN_MIN_YEARS;
 export const PEN_YEARS = 37;
+// 补缴：交满 TOPUP_MIN 年、不满 15 年的，退休时一次补缴差的年数（按灵活就业：社平工资的 60% × 20%，tax.ts 的 INS_FLEX）。
+// 补完手上至少还要剩下这么多年的当地人均收入（估计：不会为了一份养老金把养老的钱全掏出来）
+export const TOPUP_MIN = 10, TOPUP_KEEP = 1;
+function topUp(P: { y: number; r: number; s: number }) {
+  if (P.y < TOPUP_MIN || P.y >= PEN_MIN_YEARS) return null;
+  const A = socAvg(S.loc.p), y = PEN_MIN_YEARS - P.y, cost = Math.round(y * A * INS_FLEX.base * INS_FLEX.pen / 100) * 100;
+  if (S.money - cost < placeInc() * TOPUP_KEEP) return null;
+  const pv = PBY[S.loc.p];
+  S.money -= cost; noteMoney('补缴养老保险', -cost);
+  P.y = PEN_MIN_YEARS; P.r += y * A * INS_FLEX.base / (pv.incU || pv.inc);
+  return { y, cost };
+}
+// 种地的没有退休一说，但城乡居民养老金满 60 岁就能领（不用交地）：每月一两百块，打在社保卡上，地接着种（finance.ts 把它算进收入）
+export const RESID_AGE = 60;
+export function farmPension() {
+  if (S.job !== 'farmer' || S.age < RESID_AGE || S.pension) return;
+  const pv = PBY[S.loc.p]; S.pension = pv.penR || RESID_PENSION;
+  const m = wan(S.pension / MONTHS);
+  log(seedSay('farmPen', [`满了六十岁，村里通知去领城乡居民养老金。每月${m}，打在社保卡上。地还接着种。`,
+    `六十岁了，开始领养老金，每月${m}。你算了算，够买米买油，菜还是自己种。`, `村干部上门来，帮你在手机上办了养老金的认证。从这个月起，每月${m}。`]), 'ev');
+}
 // 干得最久的那一行：同一行的几段加在一起（跳槽、换城市、中间去发小的公司待了一年，回来还是那一行），退休以后的年头不算。
 // 原来按单独的一段比、最后一段一直算到离世：二十多年的销售被四十九岁进的厂、一直「做」到九十四岁比了下去。
 // 种地没有退休证，六十五岁以后不算
@@ -253,14 +299,25 @@ export const MAJOR_JOBS: Record<string, JobW> = {
   机械工程: { engineer: 5, skilled: 2.5, sales: 1 }, 土木工程: { engineer: 6, sales: 0.8 }, 地质: { engineer: 4, clerk: 1 },
   电子商务: { sales: 3, clerk: 1.5, shop: 1.5 }, 农学: { sales: 1.5, clerk: 1.5, teacher: 0.5 }, 哲学: { clerk: 2, teacher: 1 },
   化学: { engineer: 3, teacher: 1, sales: 1, skilled: 0.5 }, 生物: { teacher: 1.5, sales: 1.5, clerk: 1, engineer: 0.5 }, 历史: { teacher: 1.5, clerk: 2 },
+  数学: { teacher: 3, tech: 1.5, clerk: 1.5 }, 物理: { teacher: 2.5, engineer: 2, tech: 0.8 },
+  市场营销: { sales: 4, clerk: 1.5, shop: 0.5 }, 学前教育: { teacher: 9, clerk: 0.5 }, 物流管理: { clerk: 2.5, sales: 1, skilled: 0.6, driver: 0.3 },
+  汽车维修: { skilled: 5, sales: 0.8, shop: 0.6 },
 };
 // 学文科、医科、财经的，毕业不太会去当工程师、写代码（原来高职临床医学毕业「做了工程师」，后来哲学毕业也有一成当了工程师）
-const NOT_ENG = new Set(['临床医学', '护理', '师范教育', '汉语言文学', '英语', '法学', '会计', '金融', '哲学', '农学', '历史', '电子商务']);
+const NOT_ENG = new Set(['临床医学', '护理', '师范教育', '汉语言文学', '英语', '法学', '会计', '金融', '哲学', '农学', '历史', '电子商务', '市场营销', '学前教育', '物流管理']);
 // 职高的专业（content/decisions.ts 的中考，记在 flags.vocMj）
 export const VOC_JOBS: Record<string, JobW> = {
   数控技术: { skilled: 4 }, 汽车维修: { skilled: 3, shop: 0.6, driver: 0.4 }, 计算机应用: { clerk: 1.2, skilled: 1, sales: 0.8, tech: 0.2 },
   电子商务: { sales: 2, shop: 1, clerk: 0.8 }, 学前教育: { teacher: 2, clerk: 0.6 }, 护理: { nurse: 5 }, 烹饪: { shop: 1.5, sales: 0.8, factory: 0.5 },
+  会计: { clerk: 2, sales: 0.8, shop: 0.4 }, 美容美发: { shop: 2.5, sales: 0.6 },
 };
+// 职高报什么专业（[女, 男]，估计）：女生多学护理、学前、会计、电商，男生多学数控、汽修、计算机、烹饪。
+// 原来七个专业平均抽，男生学护理的和女生一样多
+const VOC_W: Record<string, [number, number]> = {
+  数控技术: [0.6, 3], 汽车维修: [0.15, 3], 计算机应用: [1.5, 2.5], 电子商务: [2.2, 1.5], 学前教育: [3, 0.1], 护理: [2, 0.15],
+  烹饪: [0.8, 1.6], 会计: [2.5, 0.6], 美容美发: [1.3, 0.7],
+};
+export const pickVocMj = () => wpick(Object.entries(VOC_W).map(([k, w]) => [k, w[S.sex === 'F' ? 0 : 1]])) as string;
 // 在哪儿找：大城市互联网公司多、跑外卖跑网约车的多，工厂少；县城里多是开店的、当老师的，没有互联网公司；回到农村的种地、在镇上开个小店
 const PLACE_JOBS: Record<string, JobW> = {
   big: { tech: 2, rider: 1.4, driver: 1.3, factory: 0.6, migrant: 0.8, shop: 0.7, teacher: 0.8 },
@@ -339,7 +396,8 @@ export const homeJob = (L: Loc) => L.kind !== 'rural' && PORTABLE.has(S.job) ? S
 export function quitJob(why = '离职', c: 'gray' | 'red' = 'gray') {
   if (isWorking()) { S.flags.lastJob = S.job; endJobDoc(why, c); }
   S.job = 'seeking';
-  if (S.hpfOn) { S.hpfOn = false; if (S.hpf > 0) logLater(nth('hpfSeal') === 1 ? `公积金账户封存了，余额${wan(S.hpf)}还在，照样计息；找到交公积金的工作后接着缴。` : `公积金又封存了，账上还有${wan(S.hpf)}。`); }
+  // 公积金封存（余额还在、照样计息）：时间线上不写，读着像人社局的通知；账上看得到
+  if (S.hpfOn) S.hpfOn = false;
 }
 // 考了三回以后还在考的：一回一个样子
 const CIVIL_LATE = [(n: number) => `第${n}次没考上。你没跟家里说，第二天照常早起去图书馆。`, () => '又落榜了。考场上认识的那几个人，有的考上了，有的不考了。',

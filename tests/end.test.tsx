@@ -35,6 +35,8 @@ test('the end page leads with the death scene, then the story, the key forks and
     expect(at('人生标签') < 0 || at('人生标签') < at('人生大事')).toBe(true);
     const n = (html.match(/class="fk-h"/g) || []).length;
     expect(n).toBe(E.keyForks(L).length);
+    // 表头说清楚：走过几个、列的是改变走向最多的几个（不是「5 / 走过 15」）
+    if (E.forksOf(L).length > n) expect(html).toContain(E.forkCount(E.forksOf(L).length, n));
     expect(n).toBeGreaterThanOrEqual(3);
     expect(n).toBeLessThanOrEqual(5);
   }
@@ -83,6 +85,33 @@ test('the will is settled after you die, from the state alone', () => {
   expect(html.indexOf(line)).toBeLessThan(html.indexOf('生平'));
 });
 
+// 离世那一幕、回响只引用这一生真有过的事：发小的约定按记下的那一种说（原来不管约没约过，都是「约好要和你考同一所高中的人」）；
+// 引用当年的抉择用自己的话说，不把按钮上的字塞进引号（「最后选了『读普通高中，三年后考大学』」）
+test('the farewell and the echoes only cite what really happened', () => {
+  const lives = [222, 77, 919, 1010, 2027, 11, 31337, 3333].map(finish);
+  for (const L of lives) {
+    for (const f of L.forks || []) for (const e of L.log) expect(e.t, e.t).not.toContain(`「${f.pick}」`);
+    const v = L.ppl?.pal?.vow, d = E.deathText(L);
+    if (d.includes('同一所高中')) expect(v).toBe('gao');
+    if (d.includes('秘密基地')) expect(v).toBe('base');
+  }
+  // 发小前几年先走了：最后惦记的是 Ta，按小时候的那个约定说（两种说法按种子挑，从一批里找说到「在那边等你」的）
+  let waits = 0;
+  for (const L of lives.filter(X => X.death.age >= 40 && !['dementia', 'suicide'].includes(X.death.cause))) {
+    E.setS(L);
+    const at = L.ppl?.pal, done = L.done.palGone;
+    for (const vow of ['gao', 'city', 'base', 'wed', 'swap'] as const) {
+      L.ppl = { ...L.ppl, pal: { name: '周小满', sex: L.sex, at: 7, close: 90, alive: false, vow } };
+      L.done.palGone = L.age - 2;
+      const t = E.deathScene(L.death.cause);
+      if (vow !== 'gao') expect(t).not.toContain('同一所高中');
+      if (t.includes('在那边等你')) { waits++; expect(t).toContain({ gao: '同一所高中', city: '大城市', base: '秘密基地', wed: '拉过钩', swap: '最宝贝的东西' }[vow]); }
+    }
+    L.ppl.pal = at; L.done.palGone = done;
+  }
+  expect(waits).toBeGreaterThan(0);
+});
+
 // 小传的时刻挑这一生少见的：一半人都遇到的（裁员、去大城市、买房）最多当第三件，前两件留给少见的事
 test('common moments never lead the story', () => {
   for (const seed of [77, 222, 919, 1010, 11, 2027, 31337, 3333, 555, 6061, 8008]) {
@@ -110,6 +139,9 @@ test('the story looks back at highs and lows, names the longest companion and th
   }
   expect(n).toBeGreaterThanOrEqual(5);
   expect(backs.size).toBe(n);
+  // 最难熬的那几年先找有名字的事（分手、亲人走了、离婚、官司、丢了工作……），找不到才说「几岁前后」
+  const hard = [...backs].filter(b => b.includes('最难熬的是'));
+  expect(hard.filter(b => /最难熬的是\d+岁那年/.test(b)).length).toBeGreaterThan(hard.length / 2);
   // 找一局一辈子没结婚、身边一直有个人的（规则变了以后具体哪个种子会变，所以从一批里找）。三十五岁以前走的，小传不写「一辈子没有结婚」
   // 没领证、在一起到最后的那个人（一辈子没结婚的，或者离了、丧偶以后的），小传要写到 Ta
   let L: E.Life | null = null;

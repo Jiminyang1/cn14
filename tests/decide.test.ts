@@ -199,34 +199,39 @@ function toGaokao(seed: number, pass: (P: any) => boolean) {
   return null;
 }
 
-test('gaokao: first what to study (where it leads, how hard, what school the score reaches), then where; the fork says what you studied and where', () => {
+test('gaokao: first what to study, then where; options carry no notes, schools carry their odds; the fork says what you studied and where', () => {
   let found = 0;
   for (let seed = 5000; seed < 5000 + 131 * 60 && found < 4; seed += 131) {
     const P = toGaokao(seed, P => P.d.ctx.score >= E.gkLines(E.S.home.p).zhuanke);
     if (!P) continue;
     found++;
     const L = E.S, d = P.d, ben = d.ctx.score >= E.gkLines(L.home.p).benke;
-    // 第一张：几个专业，各写以后多半做什么、这个分数能上哪一层；还有先看学校、不读了
+    // 第一张：几个专业（只有专业名），还有先看学校、不读了；哪一项都没有小字、没有几率
     const majors = d.choices.filter((c: any) => c.k.startsWith('mj:'));
     expect(majors.length).toBeGreaterThanOrEqual(ben ? 5 : 3);
     expect(majors.length).toBeLessThanOrEqual(7);
-    for (const c of majors) expect(c.sub).toMatch(/^以后.+ · .+这个分数/);
-    expect(new Set(majors.map((c: any) => c.sub)).size).toBe(majors.length);
+    for (const c of majors) expect(c.label).toBe(c.k.slice(3));
+    for (const c of d.choices) { expect(c.sub || '').toBe(''); expect(c.p).toBeUndefined(); }
     expect(d.choices.some((c: any) => c.k === 'any')).toBe(true);
     expect(d.choices.some((c: any) => c.k === 'work')).toBe(true);
-    // 第二张：每个专业 1–4 所学校，写离家多远、录到这个专业的把握；同一所学校不列两遍
-    for (const c of majors) {
+    // 第二张：每个专业 1–4 所学校，只有校名（名校加城市）和录取的几率；同一所学校不列两遍
+    for (const c of [...majors, d.choices.find((x: any) => x.k === 'any')]) {
       const opts = d.ctx.opts[c.k];
       expect(opts.length).toBeGreaterThanOrEqual(1);
       expect(opts.length).toBeLessThanOrEqual(4);
-      expect(new Set(opts.map((o: any) => o.label)).size).toBe(opts.length);
-      for (const o of opts) { expect(o.sub).toMatch(/就在|本省|公里/); expect(o.sub).toContain('录到' + c.k.slice(3)); expect(o.apps[0].major).toBe(c.k.slice(3)); }
+      expect(new Set(opts.map((o: any) => o.name)).size).toBe(opts.length);
+      for (const o of opts) {
+        expect(o.sub).toBeUndefined();
+        expect(o.p).toBeGreaterThan(0); expect(o.p).toBeLessThanOrEqual(1);
+        expect(o.label.startsWith(o.name)).toBe(true);
+        if (c.k !== 'any') expect(o.apps[0].major).toBe(c.k.slice(3));
+      }
     }
     // 选一个专业、第二张的第一所：照平行志愿投档，录取或者滑档；岔路口那一行写学了什么、去了哪，没走的路是别的专业
     const m = majors[0], k = m.k + '|0';
     E.resolveDec('gaokao', d, k);
     expect(L.log.some((e: any) => e.id === 'dec_gaokao')).toBe(true);
-    expect(L.log.some((e: any) => e.k === 'choice' && e.t === `高考 —— ${m.label}，第一志愿${d.ctx.opts[m.k][0].label}`)).toBe(true);
+    expect(L.log.some((e: any) => e.k === 'choice' && e.t === `高考 —— 学${m.label}，第一志愿${d.ctx.opts[m.k][0].name}`)).toBe(true);
     const f = L.forks.find((x: any) => x.id === 'gaokao')!;
     expect(f.k).toBe(k);
     expect(f.pick).toMatch(/^(学了|报了).+(去了|留在|滑档|退档)/);

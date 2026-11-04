@@ -12,7 +12,9 @@ import { altLives } from '../src/game/altlife';
 const argv = process.argv.slice(2);
 const flag = (f: string) => argv.includes(f);
 
-type Pop = { a: number; id: string; title: string; choices: { label: string; sub?: string; off?: boolean; k: string }[]; pick: string; next?: { head: string; opts: { label: string; sub: string }[]; i: number } };
+type Pop = { a: number; id: string; title: string; choices: { label: string; sub?: string; off?: boolean; k: string; p?: number }[]; pick: string; next?: { head: string; opts: { label: string; p?: number }[]; i: number } };
+// 选项的几率，和界面上一样画成五个圆点加「约X%」（ui/Odds.tsx）
+const odds = (p?: number) => p == null ? '' : `  ${'●'.repeat(Math.max(1, Math.min(5, Math.round(p * 5))))}${'○'.repeat(5 - Math.max(1, Math.min(5, Math.round(p * 5))))} 约${Math.round(p * 20) * 5}%`;
 
 // 和界面上开着「自动抉择」一样：每个弹窗先抽签、再按抽中的选，两条都记进局日志（「另一个你」要用它重放）
 function live(seed: number) {
@@ -27,7 +29,7 @@ function live(seed: number) {
     if (P && P.type === 'dec') {
       const here = { a: L.age, t: L.t }, k = E.autoPick(P.d);
       run.inputs.push({ ...here, type: 'draw', id: P.id, k });
-      const pop: Pop = { a: L.age, id: P.id, title: P.d.title, choices: P.d.choices.map(c => ({ label: c.label, sub: c.sub, off: c.off, k: c.k })), pick: k };
+      const pop: Pop = { a: L.age, id: P.id, title: P.d.title, choices: P.d.choices.map(c => ({ label: c.label, sub: c.sub, off: c.off, k: c.k, p: c.p })), pick: k };
       pops.push(pop);
       const inp = { ...here, type: 'decide' as const, id: P.id, k }, ctx = P.d.ctx;
       run.inputs.push(inp); applyInput(inp);
@@ -86,10 +88,10 @@ if (argv[0] === 'dup') {
     if (e.k === 'choice' && pi < pops.length) {
       const p = pops[pi++];
       console.log(`${String(p.a).padStart(3)}岁 【${p.title}】`);
-      for (const c of p.choices) console.log(`        ${c.off ? '✕' : c.k === p.pick ? '●' : '○'} ${c.label}${c.sub ? '（' + c.sub + '）' : ''}`);
+      for (const c of p.choices) console.log(`        ${c.off ? '✕' : c.k === p.pick ? '●' : '○'} ${c.label}${c.sub ? '（' + c.sub + '）' : ''}${odds(c.p)}`);
       if (p.next) {
         console.log(`      【去哪读】${p.next.head}`);
-        p.next.opts.forEach((c, i) => console.log(`          ${i === p.next.i ? '●' : '○'} ${c.label}（${c.sub}）`));
+        p.next.opts.forEach((c, i) => console.log(`          ${i === p.next.i ? '●' : '○'} ${c.label}${odds(c.p)}`));
       }
       continue;
     }
@@ -102,12 +104,15 @@ if (argv[0] === 'dup') {
   const after = E.willAfter(L);
   if (after) console.log(after);
   console.log('\n' + E.lifeStory(L).join('\n'));
-  console.log(`\n岔路口（${E.keyForks(L).length} / 走过 ${E.forksOf(L).length}）：`);
+  console.log(`\n岔路口（${E.forkCount(E.forksOf(L).length, E.keyForks(L).length)}）：`);
+  const seen = new Set<string>(); // 和结局页一样：「那一生最后的样子」一页上同一句只用一次
   for (const f of E.keyForks(L)) {
     console.log(`  ${f.a}岁 ${f.title} —— ${f.pick}${f.alt && f.alt.length ? '　没选：' + f.alt.join(' / ') : ''}`);
+    // 和结局页一样：选了以后怎么样了（那一条的原话）
+    if (f.res) console.log(`        ${f.res}`);
     // 几条路走出来一样的（比如两条路都没找到工作），合成一行
     const by = new Map<string, string[]>();
-    for (const x of altLives(run, f, L)) by.set(x.line, [...(by.get(x.line) || []), x.label]);
+    for (const x of altLives(run, f, L, undefined, seen)) by.set(x.line, [...(by.get(x.line) || []), x.label]);
     for (const [line, ls] of by) console.log(`        另一个你（${ls.join(' / ')}）：${line}`);
   }
   console.log('\n标签：' + E.lifeTags(L).map(t => `${t.n}${t.r > 1 ? '·' + ['', '', '少见', '罕见'][t.r] : ''}`).join('　'));

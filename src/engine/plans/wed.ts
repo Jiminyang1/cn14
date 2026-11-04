@@ -5,13 +5,13 @@ import { S } from '../state';
 import { wan } from '../format';
 import { out } from '../journal';
 import { placeInc } from '../place';
-import { loveWord, wedAgeOK, wedTerms } from '../romance';
+import { loveWord, togYrs, wedAgeOK, wedTerms } from '../romance';
 import { DEC } from '../content/decisions';
 import { defineAct } from '../actions';
 
 defineAct('propose', {
   n: '求婚', g: 'kin', max: 1, self: true,
-  d: () => { const p = S.fam.dating; return `和${p.name}在一起${S.age - p.metAt}年，感情${loveWord(p.love)}`; },
+  d: () => { const p = S.fam.dating; return `和${p.name}在一起${togYrs(p)}年，感情${loveWord(p.love)}`; },
   // 双方到了法定婚龄、在一起一年以上
   ok: () => { const p = S.fam.dating; return S.indep && !!p && !S.fam.married && wedAgeOK(p) && S.age - p.metAt >= 1; },
   cost: () => 0,

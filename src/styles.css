@@ -298,6 +298,9 @@ textarea { font: 15px/1.7 var(--sans); color: var(--ink); width: 100%; min-heigh
 .choices > button.pick { background: var(--tint); }
 .choices > button.pick .n { color: var(--seal); font-weight: 700; }
 .choices > button:disabled { opacity: .45; cursor: not-allowed; }
+.choices .ch-p { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-width: 0; }
+.odds { display: inline-flex; align-items: baseline; gap: 6px; flex: none; white-space: nowrap; }
+.odds small, .choices .odds small { display: inline; margin: 0; font: 11px var(--mono); color: var(--muted); }
 .choices .seal { position: static; width: 52px; height: 52px; margin: -10px 0; font-size: 15px; font-weight: 900; letter-spacing: .15em; border-width: 2.5px; }
 .ds-foot { display: flex; align-items: center; gap: 14px; margin-top: 12px; font-size: 12.5px; color: var(--muted); flex-wrap: wrap; }
 .ds-foot .chk { margin-left: auto; color: var(--ink2); }

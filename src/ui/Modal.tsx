@@ -1,7 +1,8 @@
 // 弹窗：抉择单（含高考填报志愿）。选定后在那一行盖一个「已定」章，再结算。
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { MAJOR_LIST, NO_TIAOJI, S, TIER_N, calMonth, calYear, groupLine, groupP, majorP, majorsOf, type Decision, type Pending } from '../engine';
+import { MAJOR_LIST, NO_TIAOJI, S, TIER_N, calMonth, calYear, groupLine, majorP, majorsOf, type Decision, type Pending } from '../engine';
 import { game } from '../game/controller';
+import { Odds } from './Odds';
 import { Photo, decScene } from './Photo';
 import { fileNo } from './util';
 import './actions.css';
@@ -45,10 +46,11 @@ function Card({ d }: { d: Decision }) {
 }
 
 /** 选项：一行一个，选中的那一行盖章 */
-function Choice({ n, on, picked, disabled, onClick, children }: { n: number; on: boolean; picked: boolean; disabled?: boolean; onClick: () => void; children: ReactNode }) {
+// p：这一项「成了」的几率，画在右侧（Odds.tsx）
+function Choice({ n, on, picked, disabled, onClick, children, p }: { n: number; on: boolean; picked: boolean; disabled?: boolean; onClick: () => void; children: ReactNode; p?: number }) {
   return (
     <button type="button" className={on ? 'pick' : undefined} aria-pressed={on} disabled={disabled} onClick={onClick}>
-      <span className="n">{pad2(n)}</span><span>{children}</span>
+      <span className="n">{pad2(n)}</span>{p == null ? <span>{children}</span> : <span className="ch-p"><span>{children}</span><Odds p={p} /></span>}
       {picked ? <span className="seal stamp-in">已定</span> : <span />}
     </button>
   );
@@ -66,7 +68,7 @@ function AutoFoot() {
 type Extra = { label: string; sub?: string; onClick: () => void };
 // extras：排在最后、不盖章的几项（高考的「自己一个个填」「换一个专业」：点了换一张单子）。
 // next：点了不结算、换成下一张单子的那几项（高考第一张上的专业：接着选去哪读）
-function DecisionSheet({ P, photo, extras = [], next, head }: { P: Extract<Pending, { type: 'dec' }>; photo: ReactNode; extras?: Extra[]; next?: (k: string) => boolean; head?: { k: string; title: string; body: string; choices: { k: string; label: string; sub?: string }[] } }) {
+function DecisionSheet({ P, photo, extras = [], next, head }: { P: Extract<Pending, { type: 'dec' }>; photo: ReactNode; extras?: Extra[]; next?: (k: string) => boolean; head?: { k: string; title: string; body: string; choices: { k: string; label: string; sub?: string; p?: number }[] } }) {
   const d = P.d;
   const [picked, choose] = useChoose();
   const [hint, setHint] = useState<string | null>(null);
@@ -84,7 +86,7 @@ function DecisionSheet({ P, photo, extras = [], next, head }: { P: Extract<Pendi
     <div className="ds-ask"><b>请选择一项</b></div>
     <div className="choices">
       {cs.map((c, i) => (
-        <Choice key={c.k} n={i + 1} on={on === c.k} picked={picked === c.k} disabled={(c as { off?: boolean }).off} onClick={() => { if (!next?.(c.k)) choose(c.k); }}>
+        <Choice key={c.k} n={i + 1} on={on === c.k} picked={picked === c.k} disabled={(c as { off?: boolean }).off} p={c.p} onClick={() => { if (!next?.(c.k)) choose(c.k); }}>
           <span className="lb">{c.label}</span>{c.sub && <small>{c.sub}</small>}
         </Choice>
       ))}
@@ -114,10 +116,10 @@ export function GkSchools({ P, photo, base, back, self }: { P: Extract<Pending, 
   const head = {
     k: '志愿', title: '去哪读',
     body: `${c.score}分，全省前${(c.rank * 100).toFixed(c.rank < 0.01 ? 2 : 1)}%。${c.head?.[base] || ''}`,
-    choices: opts.map((o, i) => ({ k: `${base}|${i}`, label: o.label, sub: o.sub })),
+    choices: opts.map((o, i) => ({ k: `${base}|${i}`, label: o.label, p: o.p })),
   };
   const extras: Extra[] = [];
-  if (c.cands.length) extras.push({ label: '自己一个个填', sub: '最多三所，专业自己定', onClick: self });
+  if (c.cands.length) extras.push({ label: '自己一个个填', onClick: self });
   extras.push({ label: base.startsWith('mj:') ? '换一个专业' : '回去选专业', onClick: back });
   return <DecisionSheet P={P} photo={photo} head={head} extras={extras} />;
 }
@@ -134,24 +136,23 @@ function ZhiyuanForm({ P, photo, base, back }: { P: Extract<Pending, { type: 'de
   })));
   const [adjust, setAdjust] = useState(true);
   const [picked, choose] = useChoose();
-  const pc = (p: number) => p >= 0.9 ? '很稳' : p >= 0.6 ? '较稳' : p >= 0.35 ? '有希望' : '冲一冲';
   const toggle = (i: number, checked: boolean) => setOrder(o => checked ? (o.length >= 3 ? o : [...o, i]) : o.filter(x => x !== i));
   const submit = () => choose(base + '|apply:' + JSON.stringify({ apps: order.map(i => ({ i, major: majors[i] })), adjust }));
   const group = (g: string, title = g) => {
     const rows = c.cands.map((u, i) => [u, i]).filter(([u]) => u.group === g);
     if (!rows.length) return null;
     return <div key={g}><h4 className="zy-g">{title}</h4>{rows.map(([u, i]) => {
-      const k = order.indexOf(i), m = MAJOR_LIST.find(x => x.n === majors[i]) || majorsOf(u)[0], gp = groupP(c.score, u, m);
+      const k = order.indexOf(i), m = MAJOR_LIST.find(x => x.n === majors[i]) || majorsOf(u)[0];
       return (
         <div key={i} className={'zy-row' + (k >= 0 ? ' on' : '')}>
           <label>
             <input type="checkbox" checked={k >= 0} onChange={e => toggle(i, e.target.checked)} />
             <span className="zy-ord">{k >= 0 ? `第${k + 1}志愿 ` : ''}</span>
             <b>{u.name}</b> <span className="tag">{TIER_N[u.tier]}</span><br />
-            <small>{u.city} · {u.prov === S.home.p ? '本省' : '外省'}{u.fee ? ' · 学费高' : ''} · 最低投档线约 {u.line} 分 · {u.nt ? '这个专业' : '这个专业所在的组'}约 {groupLine(u, m)} 分，把握 {Math.round(gp * 100)}%（{pc(gp)}）</small>
+            <small>{u.city} · {u.prov === S.home.p ? '本省' : '外省'}{u.fee ? ' · 学费高' : ''} · 去年最低投档线约 {u.line} 分 · {u.nt ? '这个专业' : '这个专业所在的组'}约 {groupLine(u, m)} 分</small>
           </label>
           <select value={majors[i]} onChange={e => setMajors(m => ({ ...m, [i]: e.target.value }))}>
-            {majorsOf(u).map(m => <option key={m.n} value={m.n}>{m.n}{m.heat < 0.8 ? '·热' : m.heat > 1.2 ? '·冷' : ''} {Math.round(majorP(c.score, u, m) * 100)}%</option>)}
+            {majorsOf(u).map(m => <option key={m.n} value={m.n}>{m.n} · 约{u.ml?.[m.n] ?? u.line}分</option>)}
           </select>
         </div>
       );

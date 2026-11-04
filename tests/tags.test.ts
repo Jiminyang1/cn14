@@ -40,18 +40,23 @@ test('tag rarity matches how often tags actually show up', () => {
   expect(off).toEqual([]);
 });
 
-// 补位的标签（反差：富家子弟进了厂、白手起家……）只在不够三个标签的时候补，最多补两个
-test('fill-in tags only top up lives with fewer than three tags', () => {
-  let filled = 0;
+// 补位的标签（反差：富家子弟进了厂、白手起家……）在不够三个标签的时候补，最多补两个；
+// 凑够了三个、可全是常见的（一辈子的朋友、送走了老伴、长寿），补一个出身和后来的反差（x）
+test('fill-in tags top up lives with fewer than three tags, or with only common ones', () => {
+  let filled = 0, plain = 0;
   for (let i = 0; i < 200; i++) {
     E.birth(90000 + i * 11, { headless: true });
     const L = E.S;
     while (L.phase === 'life') E.runHeadlessYear();
     const ts = E.lifeTags(L), base = ts.filter(t => !t.fill), fill = ts.filter(t => t.fill);
-    if (base.length >= 3) expect(fill.length).toBe(0);
+    if (base.length >= 3 && base.some(t => t.r > 1)) expect(fill.length).toBe(0);
+    if (base.length >= 3 && fill.length) { expect(fill.length).toBe(1); expect(fill[0].x).toBe(1); plain++; }
     expect(fill.length).toBeLessThanOrEqual(2);
-    expect(base.length + fill.length).toBeLessThanOrEqual(Math.max(3, base.length));
+    expect(base.length + fill.length).toBeLessThanOrEqual(Math.max(3, base.length + 1));
+    // 少见的在前
+    for (let j = 1; j < ts.length; j++) expect(ts[j - 1].r).toBeGreaterThanOrEqual(ts[j].r);
     if (fill.length) filled++;
   }
   expect(filled).toBeGreaterThan(0);
+  expect(plain).toBeGreaterThan(0);
 });

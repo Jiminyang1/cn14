@@ -40,14 +40,21 @@ test('the sheet first asks what to study; picking a major shows where to go, wit
   const html = renderToStaticMarkup(<Modal />);
   const majors = P.d.choices.filter((c: any) => c.k.startsWith('mj:'));
   for (const c of majors) expect(html).toContain(c.label);
-  expect(html).toContain('不知道，先看学校');
+  expect(html).toContain('先看学校');
   expect(html).not.toContain('去哪读');
   const base = majors[0].k, two = renderToStaticMarkup(<GkSchools P={P} photo={null} base={base} back={() => {}} self={() => {}} />);
   expect(two).toContain('去哪读');
   for (const o of P.d.ctx.opts[base]) expect(two).toContain(o.label);
   expect(two).toContain('自己一个个填');
   expect(two).toContain('换一个专业');
-  expect(two).toContain(base.slice(3) + '：以后');
+  expect(two).toContain(P.d.ctx.head[base]);
+  // 每所学校右侧：五个圆点（实心 = round(p×5)，至少一个）加「约X%」，和 Odds.tsx 一样；第一张上没有
+  for (const o of P.d.ctx.opts[base]) {
+    const n = Math.max(1, Math.round(o.p * 5)), pct = Math.round(o.p * 20) * 5;
+    expect(two).toContain(`<span class="odds" aria-label="约${pct}%"><span class="dots">${'●'.repeat(n)}${'○'.repeat(5 - n)}</span><small>约${pct}%</small></span>`);
+  }
+  expect(html).not.toContain('class="odds"');
+  expect(html).not.toMatch(/<span class="lb">[^<]+<\/span><small>/);
 });
 
 test('a school picked on the second sheet, and a form filled in yourself, replay to the same life', () => {

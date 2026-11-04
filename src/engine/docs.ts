@@ -44,6 +44,8 @@ const TRADE: Record<string, string> = { engineer: '建设工程', tech: '科技'
 /** 第几份工作的单位名。教师、医生、护士写学校和医院 */
 export function employer(job: string, n: number) {
   const c = S.loc.city;
+  // 学前教育出来的老师在幼儿园（原来一律是「第几中学」）
+  if (job === 'teacher' && (S.flags.major === '学前教育' || S.flags.vocMj === '学前教育')) return `${c}${of('kg' + n, ['阳光', '春苗', '童心', '小太阳', '实验', '蓝天'])}幼儿园`;
   if (job === 'teacher') return `${c}第${'一二三四五六七八'[dn('sch' + n, 8)]}中学`;
   if (job === 'doctor' || job === 'nurse') return hospital('emp' + n);
   return `${c}${of('brand' + n, BRAND)}${TRADE[job] || '实业'}有限公司`;
