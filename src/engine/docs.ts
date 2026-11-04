@@ -105,12 +105,14 @@ export const parentReply = () => S.flags.lb === 'both' ? '晓得了。' : of('re
 /** 学籍卡：高中、职高开学时发（education.ts 的 schoolStart 补上入学年份） */
 export const schoolRows = (name: string, stage: string, major?: string): [string, string][] =>
   [['学校', name], ['学段', stage], ...(major ? [['专业', major] as [string, string]] : []), ['学籍号', 'G' + digits('xj' + stage, 15)]];
-export const admitRows = (c: { name: string; city: string; prov: string; tier: string }): [string, string][] =>
-  [['城市', `${c.city} · ${c.prov === S.home.p ? '本省' : '外省'}`], ['学制', c.tier === 'zhuan' ? '三年' : '四年'], ['编号', digits('adm', 12)]];
+/** 大学读几年：专科三年，本科四年，本科的临床医学五年 */
+export const uniYears = (tier: string, major?: string) => tier === 'zhuan' ? 3 : major === '临床医学' ? 5 : 4;
+export const admitRows = (c: { name: string; city: string; prov: string; tier: string }, major?: string): [string, string][] =>
+  [['城市', `${c.city} · ${c.prov === S.home.p ? '本省' : '外省'}`], ['学制', '三四五'[uniYears(c.tier, major) - 3] + '年'], ['编号', digits('adm', 12)]];
 
 /** 毕业证：中专、大专、本科、硕士。入学那年从学籍卡或录取通知书上找 */
 export function gradDoc(lv: number) {
-  const zhong = lv === 4, yrs = zhong || lv === 5 || lv === 7 ? 3 : 4;
+  const zhong = lv === 4, yrs = zhong || lv === 5 || lv === 7 ? 3 : uniYears('ben', S.flags.major);
   const from = zhong ? lastDoc('school') : null, get = (d, k) => d ? (d.rows.find(r => r[0] === k) || [])[1] : '';
   const school = zhong ? get(from, '学校') : S.flags.uni ? S.flags.uni.name : '';
   const title = zhong ? '中专毕业证书' : lv === 7 ? '硕士学位证书' : '毕业证书';

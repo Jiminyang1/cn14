@@ -12,7 +12,9 @@ import { altLives } from '../src/game/altlife';
 const argv = process.argv.slice(2);
 const flag = (f: string) => argv.includes(f);
 
-type Pop = { a: number; id: string; title: string; choices: { label: string; sub?: string; off?: boolean; k: string }[]; pick: string };
+type Pop = { a: number; id: string; title: string; choices: { label: string; sub?: string; off?: boolean; k: string; p?: number }[]; pick: string; next?: { head: string; opts: { label: string; p?: number }[]; i: number } };
+// 选项的几率，和界面上一样画成五个圆点加「约X%」（ui/Odds.tsx）
+const odds = (p?: number) => p == null ? '' : `  ${'●'.repeat(Math.max(1, Math.min(5, Math.round(p * 5))))}${'○'.repeat(5 - Math.max(1, Math.min(5, Math.round(p * 5))))} 约${Math.round(p * 20) * 5}%`;
 
 // 和界面上开着「自动抉择」一样：每个弹窗先抽签、再按抽中的选，两条都记进局日志（「另一个你」要用它重放）
 function live(seed: number) {
@@ -27,9 +29,12 @@ function live(seed: number) {
     if (P && P.type === 'dec') {
       const here = { a: L.age, t: L.t }, k = E.autoPick(P.d);
       run.inputs.push({ ...here, type: 'draw', id: P.id, k });
-      pops.push({ a: L.age, id: P.id, title: P.d.title, choices: P.d.choices.map(c => ({ label: c.label, sub: c.sub, off: c.off, k: c.k })), pick: k });
-      const inp = { ...here, type: 'decide' as const, id: P.id, k };
+      const pop: Pop = { a: L.age, id: P.id, title: P.d.title, choices: P.d.choices.map(c => ({ label: c.label, sub: c.sub, off: c.off, k: c.k, p: c.p })), pick: k };
+      pops.push(pop);
+      const inp = { ...here, type: 'decide' as const, id: P.id, k }, ctx = P.d.ctx;
       run.inputs.push(inp); applyInput(inp);
+      // 两步的抉择（高考）：第二张单子，自动挑的是哪一项
+      if (ctx?.opts?.[k]) pop.next = { head: ctx.head?.[k] || '', opts: ctx.opts[k], i: ctx.autoI ?? -1 };
     } else if (P) L.pending = null;
     else E.tick(0.37);
   }
@@ -83,7 +88,11 @@ if (argv[0] === 'dup') {
     if (e.k === 'choice' && pi < pops.length) {
       const p = pops[pi++];
       console.log(`${String(p.a).padStart(3)}岁 【${p.title}】`);
-      for (const c of p.choices) console.log(`        ${c.off ? '✕' : c.k === p.pick ? '●' : '○'} ${c.label}${c.sub ? '（' + c.sub + '）' : ''}`);
+      for (const c of p.choices) console.log(`        ${c.off ? '✕' : c.k === p.pick ? '●' : '○'} ${c.label}${c.sub ? '（' + c.sub + '）' : ''}${odds(c.p)}`);
+      if (p.next) {
+        console.log(`      【去哪读】${p.next.head}`);
+        p.next.opts.forEach((c, i) => console.log(`          ${i === p.next.i ? '●' : '○'} ${c.label}${odds(c.p)}`));
+      }
       continue;
     }
     if (brief && !e.x) continue;
