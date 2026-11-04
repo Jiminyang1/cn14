@@ -5,7 +5,7 @@ import { houseDoc, markDoc } from './docs';
 import { fexp, fpow } from './fmath';
 import { PBY } from './data';
 import { S } from './state';
-import { log, logLater, noteMoney, nthOf } from './journal';
+import { log, noteMoney } from './journal';
 import { chance, gauss } from './rng';
 import { awayFromHome, cityLoc, homeCounty, hpCounty, placeHp, placeInc } from './place';
 import { isWorking, retireAge } from './career';
@@ -37,7 +37,7 @@ export const LOAN_RULES = {
   hpfMinYears: 1,              // 多数城市要求连续缴存 6–12 个月
   balanceMult: 15,             // 可贷额度 ≈ 账户余额 × 倍数（只有少数城市核实，粗略）
   comMaxAge: 70,               // 商贷：借款人年龄 + 年限 ≤ 70
-  comMaxTerm: 40,              // 商贷最长 40 年（2026-08-28 起）
+  comMaxTerm: 30,              // 商贷最长 30 年：国内商贷、公积金贷款都按 30 年封顶（原来 40 年，弹窗里「40年共付利息」读着离谱）
   hpfAgeOverRetire: 5,         // 公积金贷款：还到退休后 5 年，一般不超过 68 岁
   hpfMaxAge: 68,
   maxTerm: 30,                 // 公积金贷款最长 30 年
@@ -74,10 +74,9 @@ export function hpfStart(job) {
   const r = HPF_JOB[job];
   const on = !!r && chance(r[0]);
   if (!on) {
-    if (S.hpfOn && S.hpf > 0) logLater(`新单位不交公积金，你的公积金账户封存了。余额${wan(S.hpf)}还在，照样计息，买房、租房还能提取。`);
     S.hpfOn = false; S.hpfY = 0; return;
   }
-  if (!S.hpfOn) { S.hpfY = 0; if (S.hpf > 0) { const t = nthOf('hpfBack', ['新单位交公积金，封存的账户恢复缴存了。连续缴存的年数从头算。', '公积金又续上了，连续缴存的年数还是从头算。']); if (t) logLater(t); } } // 断缴后重新计算连续缴存年数
+  if (!S.hpfOn) S.hpfY = 0; // 断缴后重新计算连续缴存年数（封存、续上都不写进时间线，见 career.ts 的 quitJob）
   S.hpfOn = true; S.hpfRate = r[1];
 }
 
@@ -304,6 +303,8 @@ export function houseMonth(m: number) {
 export const RENT_YIELD = 0.018;
 export const rentY = (hp: number, family: boolean) => hp * RENT_YIELD * (family ? 60 : 45 * 0.6);
 export const loanBal = () => (S.loans || []).reduce((t, l) => t + l.bal, 0);
+/** 房贷还剩几年（几笔里最晚还完的那一笔） */
+export const loanYrsLeft = () => Math.max(0, ...(S.loans || []).filter(l => l.bal > 0).map(l => l.years));
 export const loanPayY = () => (S.loans || []).reduce((t, l) => t + (l.bal > 0 ? l.pay : 0), 0);
 // 断供：房子被法拍，按市价打折卖掉，还不清的部分仍然是欠款
 export function foreclose(k = LOAN_RULES.forecloseK) {
