@@ -19,7 +19,9 @@ import { calYear } from '../monthly';
 import { gpWord, withMe } from './kids';
 import { nowM } from '../calendar';
 import { flavor } from './flavor';
+import { dusk } from './dusk';
 import { dayHand, markHand } from './deck';
+import { atKid, grownAt, hostKid, inCare, kidCity, kidsW as kidsN } from '../abode';
 
 // 开关（测试里会关掉它，验证日常不影响模拟）
 export const DAILY = { on: true };
@@ -59,12 +61,16 @@ const apart = () => farFromParents() && anyParent() && !migHome();   // 和爸�
 const withParents = () => !!S.flags.parWithMe && anyParent() && S.age >= 18;
 // 在世的父母里有病倒了、要人照顾的
 const sick = () => (mom() && !!S.fam.mom.ill) || (dad() && !!S.fam.dad.ill);
-// 晚年和子女住在一起：搬去和子女同住（oldLive）、退休后搬去子女家带孙辈（grandHelp）都算。写「孩子回来」「一个人」「寄给孩子」之前先看这个。
-// 孩子就在本地、每天坐公交过去带孙辈的（late.ts 带孙辈抉择的 gk.same），晚上回自己家，不算
-const withKids = () => S.flags.oldLive === 'kid' || !!S.flags.grandHelp && !S.late?.gk?.same;
+// 晚年住在孩子家、每个孩子在哪，都只问 abode.ts：写「孩子回来」「一个人」「寄给孩子」「打视频」之前先看这个。
+// 孩子就在本地、每天坐公交过去带孙辈的（late.ts 带孙辈抉择的 gk.same），晚上回自己家，不算住在孩子家
+const withKids = () => atKid();
+/** 不和你住、在外头过的成年孩子：far 在外地、国外的（寄东西、打视频），out 连同城的也算（回来过年、来吃饭） */
+const farKids = () => grownAt('far', 'abroad'), outKids = () => grownAt('near', 'town', 'far', 'abroad');
+/** 住的是谁家（「在子女家过年」写上名字） */
+const hostW = () => hostKid()?.name || '子女';
 // 孙辈住在你这里：送回来带（late.ts 的 care === 'back'），还没被接去上小学
 const gkHere = () => S.late?.gk?.care === 'back' && S.late.gk.done == null;
-const inHome = () => S.flags.oldLive === 'home'; // 住养老院
+const inHome = () => inCare(); // 住养老院
 // 养老院里住你屋里的：老两口一起住进去的是双人房，「同屋的老人」就是老伴，别的老人在隔壁
 const roomW = () => married() ? '隔壁屋' : '同屋';
 // 一个人住：没有在世的配偶，不和子女、父母同住，不住养老院，家里也没有没成年的孩子
@@ -187,9 +193,10 @@ const SPRING: DayItem = {
       [farAt(4, 13, 'home') && awayFromHome(), '大年初六要走了。前一天晚上，孩子把你的鞋藏了起来，藏在床底下最里面。'],
       [youngKids(), '孩子收到一堆红包，你又一个个原样包了回去。'],
       // 孩子回来过年：不和孩子住在一起（withKids）、不住养老院才说得上「回来」
-      [old() && grownKids() && !withKids() && !S.flags.oldLive, gk >= 2 ? '孩子们都回来了，屋子里一下子满了。你从早忙到晚，累，但高兴。' : '孩子回来过年了，屋子里一下子热闹起来。你从早忙到晚，累，但高兴。'],
-      [old() && grownKids() && !withKids() && !S.flags.oldLive, `${gk >= 2 ? '孩子们' : '孩子'}说今年工作忙，不回来过年了。你炖了一锅肉，吃了三天。`],
-      [old() && withKids(), '在子女家过年。年夜饭你想下厨，被推出了厨房，只好坐在客厅里剥蒜。'],
+      // 不忙着回来的，是在外地的那几个（同城的说不上「不回来过年」）
+      [old() && outKids().length > 0 && !withKids() && !S.flags.oldLive, outKids().length >= 2 ? '孩子们都回来了，屋子里一下子满了。你从早忙到晚，累，但高兴。' : `${outKids()[0]?.name}回来过年了，屋子里一下子热闹起来。你从早忙到晚，累，但高兴。`],
+      [old() && farKids().length > 0 && !withKids() && !S.flags.oldLive, `${kidsN(farKids())}说今年工作忙，不回来过年了。你炖了一锅肉，吃了三天。`],
+      [old() && withKids(), `在${hostW()}家过年。年夜饭你想下厨，被推出了厨房，只好坐在客厅里剥蒜。`],
       [old() && widowed() && !inHome() && S.flags.widowed != null && S.age - S.flags.widowed <= 5, '老伴走后的春节格外安静。你照着老习惯，多摆了一副碗筷。'],
       [inHome(), '养老院里过年，食堂包了饺子，走廊上挂了一串红灯笼。能回家的老人都被接走了，留下的几个凑了一桌。'],
       [old() && nKids() === 0 && alone(), '一个人过年。邻居送来一盘饺子，你们在门口聊了很久。'],
@@ -266,7 +273,7 @@ const HOLIDAYS: (DayItem & { id: string; m: number[] })[] = [
       [S.age >= 18 && apart() && momKin(), '端午节，妈妈寄来一箱自己包的粽子，快递路上压扁了几个。'],
       [S.age >= 18 && unit(), `端午节${unitW()}发了一盒粽子，你转手送给了楼下的保安。`],
       // 给孩子寄：孩子成年了、不住在一起
-      [old() && gk > 0 && !S.flags.oldLive && !withKids(), gk >= 2 ? '端午节包了一大锅粽子，给几个孩子各寄了一袋。' : '端午节包了一大锅粽子，给孩子寄了一大袋。'],
+      [old() && outKids().length > 0 && !S.flags.oldLive && !withKids(), farKids().length >= 2 ? '端午节包了一大锅粽子，给几个孩子各寄了一袋。' : farKids().length ? `端午节包了一大锅粽子，给${farKids()[0].name}寄了一大袋。` : `端午节包了一大锅粽子，${kidsN(outKids())}来吃饭，走的时候${outKids().length >= 2 ? '一人' : ''}拎走了一大袋。`],
       [S.age >= 12 && S.age < 18, '端午节放了一天假。你一口气吃了三个粽子，下午才想起来作业还没动。'],
       [rural() && S.age >= 3 && S.age < 14, `端午节，${carer()}在门框上插了一把艾草，又在你手腕上系了一根五彩绳，说要戴到下第一场雨。`],
       [!northern() && S.age >= 18 && S.age < 65, '端午节去河边看龙舟赛，锣鼓敲得震天响。你站在人堆后面，只看见了一截船头。'],
@@ -306,8 +313,8 @@ const HOLIDAYS: (DayItem & { id: string; m: number[] })[] = [
       [withParents() && !!pw, `中秋节，${pw}跟${us}一起过。饭后一家人在楼下散步，老人走得慢，${us}也放慢了脚步。`],
       [unit(), `中秋节${unitW()}发了月饼礼盒，盒子很大，月饼很小。`],
       [married() && youngKids(), '中秋晚上带着孩子下楼看月亮，孩子问月亮上有没有人。'],
-      [old() && gk >= 2 && !withKids(), '中秋节，孩子们打来视频电话，屏幕里一家家的人轮流跟你说话。'],
-      [old() && gk === 1 && !withKids(), '中秋节，孩子打来视频电话，问你月饼吃了没有。'],
+      [old() && farKids().length >= 2, '中秋节，孩子们打来视频电话，屏幕里一家家的人轮流跟你说话。'],
+      [old() && farKids().length === 1, `中秋节，${farKids()[0]?.name}从${farKids()[0] ? kidCity(farKids()[0]) : ''}打来视频电话，问你月饼吃了没有。`],
       [working() && S.age >= 22 && S.age < 60, '中秋节加班。下了班在路边买了一块月饼，站在公交站台上吃完了。'],
       [rural() && S.age < 18, '中秋节，院子里摆了一张小桌，一个月饼切成好几块，一家人分着吃。'],
       [S.age >= 30 && apart() && !!pw, `中秋节回不去，给${pw}寄了一盒月饼。电话里${pron(pw)}说太贵了，下回别买。`],
@@ -458,7 +465,12 @@ const FRAG: Record<string, DayItem> = {
     [farAt(12, 17), '孩子在电话里话越来越少，问一句答一句。挂了电话，你盯着手机看了很久。'],
     [farAt(4, 13, 'home'), '夜里刷到一个视频，留守的孩子对着镜头说想爸妈。你看完，把手机扣在了床上。'],
   ); } },
-  kidsAway: { ok: () => grownKids() && S.age >= 45 && !S.flags.oldLive && !withKids(), text: () => say('孩子在外地工作，一个月打一次电话，每次都说“挺好的”。', [kidsAlive().some(k => k.age >= 22 && !k.married), '孩子带对象回家吃饭，你提前三天就开始准备菜。'], [kidsAlive().some(k => k.age >= 24 && k.age <= 40 && !k.ex && k.hk !== 'house'), `孩子说想买房，${married() ? '你们' : '你'}把存折翻出来算了一晚上。`]) }, // 二十多到四十岁、婚房还没让你出过钱的孩子
+  // 「在外地工作」要真有一个在外地工作的孩子（abode.ts 的 whereKid），写上是谁、在哪：原来孩子就在本市，同一年先「每个周末回来吃饭」，接着「在外地工作，一个月打一次电话」
+  kidsAway: { ok: () => grownKids() && S.age >= 45 && !S.flags.oldLive && !withKids(), text: () => {
+    const far = grownAt('far').filter(k => k.age >= 22)[0], near = grownAt('near').filter(k => k.age >= 22)[0];
+    return say([!!far, `${far?.name}在${far ? kidCity(far) : ''}工作，一个月打一次电话，每次都说“挺好的”。`], [kidsAlive().some(k => k.age >= 22 && !k.married), '孩子带对象回家吃饭，你提前三天就开始准备菜。'], [kidsAlive().some(k => k.age >= 24 && k.age <= 40 && !k.ex && k.hk !== 'house'), `孩子说想买房，${married() ? '你们' : '你'}把存折翻出来算了一晚上。`], // 二十多到四十岁、婚房还没让你出过钱的孩子
+      [!!near, `${near?.name}住得近，下了班常拐过来吃饭。吃完抹抹嘴就走，碗也不洗。`]);
+  } },
   // 父母老了：只看还在世的那一位（去世的父母年龄停在去世那年）
   parentsAging: { ok: () => S.age >= 30 && (mom() && S.fam.mom.age >= 60 || dad() && S.fam.dad.age >= 60), text: () => {
     const pw = famW(), lp = parentsWord();
@@ -508,7 +520,7 @@ const FRAG: Record<string, DayItem> = {
     '跟着老年大学学写毛笔字，写了一个学期的「永」字。') },
   // 孙辈「来住几天」只对不住在一起的人说得通（送回来带的孙辈本来就住你这儿）；「每天接放学」要和孙辈住在一起：
   // 孙辈上了小学、被接走了，或者说了不带的，不再每天接
-  oldGrand: { ok: () => old() && (S.flags.grandkids || 0) > 0 && !inHome(), text: () => { const g = gkAge(); return say([!withKids() && !gkHere() && g >= 3, '孙辈来住了几天，家里热闹了。他们走后，屋里一下子空了。'], [g >= 7, '孙辈教你玩一个新出的游戏，你学了好几遍，还是输。'], [g >= 6 && g < 13 && S.flags.oldLive === 'kid', '每天接孙辈放学，在校门口和别的老人聊天。'], [withKids() && g >= 6, '孙辈放学回来，第一件事是跑进你屋里，问今天有什么好吃的。'], [g <= 1, '抱着刚出生的孙辈，你说长得像你，亲家说长得像他们，谁也不让谁。']); } },
+  oldGrand: { ok: () => old() && (S.flags.grandkids || 0) > 0 && !inHome(), text: () => { const g = gkAge(); return say([!withKids() && !gkHere() && g >= 3, '孙辈来住了几天，家里热闹了。他们走后，屋里一下子空了。'], [g >= 7, '孙辈教你玩一个新出的游戏，你学了好几遍，还是输。'], [g >= 6 && g < 13 && !!hostKid()?.gk, '每天接孙辈放学，在校门口和别的老人聊天。'], [!!hostKid()?.gk && g >= 6, '孙辈放学回来，第一件事是跑进你屋里，问今天有什么好吃的。'], [g <= 1, '抱着刚出生的孙辈，你说长得像你，亲家说长得像他们，谁也不让谁。']); } },
   oldHealth: { ok: () => S.age >= 65, text: () => say('去医院开药，挂号、排队、取药，用了一整个上午。', '腿脚不如从前了，上楼要歇两次。', '记性变差了，出门常常忘了带钥匙。', '夜里睡不着，开着手机听书，听到天亮。', '牙不好了，去配了一副假牙。', '每天吃的药越来越多，你在药盒上贴了纸条，写着早上、中午、晚上。', `去医院做检查，抽了六管血。护士说「${S.sex === 'F' ? '阿姨' : '大爷'}忍一下」，你说：「我这辈子什么没忍过。」`, '老花镜放哪儿了，一天要找三回。最后发现它就架在额头上。',
     '晚上睡不着，白天坐着坐着就打起了盹。手里的手机滑到了地上，你也没醒。') },
   // 一个人住：没有在世的配偶，没搬去子女家、没住养老院（alone）
@@ -519,6 +531,8 @@ const FRAG: Record<string, DayItem> = {
 };
 // 每一种活法自己的底色（干哪一行、在哪、钱紧不紧、男女、人生阶段），见 content/flavor.ts
 Object.assign(FRAG, flavor(say));
+// 七十岁以后这一生自己的回响（content/dusk.ts）：出现过的人、孩子在哪、住过的地方、第一份工作、一辈子的爱好
+Object.assign(FRAG, dusk(say));
 
 // ===== 状态节点：由这一生的数据触发，各只出现一次 =====
 /** 状态节点的说法：说得通的几句里挑一句（第二条随机流），一句都说不通才用 dflt */

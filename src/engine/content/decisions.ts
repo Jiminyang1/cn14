@@ -69,6 +69,7 @@ import { borrowMoney, changeMoney, liquidBalance } from '../accounts';
 import { inKg } from '../schedule';
 import { KID_HELP, SIB_REPAY, demolDue, demolish, famPayBride, kidHomeCost, lendSib, marryKid, weddingKid } from '../kin';
 import { demolBuild } from '../demol';
+import { atKid, hostKid, kidCity, kidsW, moveInKid, moveOutKid, pickHost } from '../abode';
 import { wedLocal } from './origin';
 import { abroadChoice, abroadHead, famPays, goAbroad, houseHelpWord, illBack, studyNote } from './backing';
 import { heirShares, inheritSplit, nurseY } from '../household';
@@ -154,7 +155,7 @@ const heartTip = () => S.flags.smoke ? '出院的时候医生说：烟得戒了�
  *  一个人过的晚年，签了意定监护的（late.ts 的 guard），来的是托付的那个人 */
 function careBy() {
   // 离婚后跟着另一半的孩子（ex）还常来往、或者你就住在孩子家的，也算（原来和儿子住在一起，住院还是「没有人能来陪床」）
-  const f = S.fam, pt = f.married && f.partner && f.partner.alive ? f.partner : null, kids = kidsAlive().filter(k => k.age >= 18 && (!k.ex || kidClose(k) >= 35 || S.flags.oldLive === 'kid'));
+  const f = S.fam, pt = f.married && f.partner && f.partner.alive ? f.partner : null, kids = kidsAlive().filter(k => k.age >= 18 && (!k.ex || kidClose(k) >= 35 || atKid()));
   if (pt && kids.length) return `${pt.name}和${kids.length > 1 ? '孩子们' : kids[0].name}轮流${pt.retired || S.age >= 65 ? '' : '请假'}来陪床。`;
   if (pt) return pt.retired || S.age >= 65 ? `${pt.name}天天守在床边，夜里就趴在床沿上睡。` : `${pt.name}请了长假，天天守在床边。`;
   // 孩子自己也退休了的（你九十多岁），不是「请了假」
@@ -554,8 +555,8 @@ function lateWedHome(p: Partner, home: string) {
     return theirs ? `你从养老院搬了出来，住进了${p.name}的房子。` : '你从养老院搬了出来，两个人住回了你自己的家。';
   }
   if (F.oldLive === 'kid' || F.grandHelp) {
-    F.oldLive = undefined; F.grandHelp = undefined;
-    return `你从孩子家搬了出来，${theirs ? `住进了${p.name}的房子` : own ? `和${p.name}住回了你自己的家` : `和${p.name}在附近租了一套小房子`}。`;
+    const h = hostKid(); moveOutKid();
+    return `你从${h ? `${h.name}家` : '孩子家'}搬了出来，${theirs ? `住进了${p.name}的房子` : own ? `和${p.name}住回了你自己的家` : `和${p.name}在附近租了一套小房子`}。`;
   }
   return home;
 }
@@ -1609,7 +1610,8 @@ export const DEC = {
       if (H) ch.push({ k: 'sell', label: here ? '把房子卖了还债' : `把${H.city}的房子卖了`, sub: `房子大约值${wan(H.v)}，卖掉按九五折到手${loanBal() ? '，先还清房贷' : ''}${here ? '，以后租房住' : ''}`, w: 0.5 * sev, tilt: { r: 0.2 } });
       if (here && !loanBal()) ch.push({ k: 'downsize', label: '换一套小点的房子', sub: `卖了换套便宜些的，差价约${wan(H.v * (SELL_K - DOWNSIZE_K))}拿来还债、过日子`, w: 1 * sev, tilt: { c: 0.2 } });
       if (parentsCan()) ch.push({ k: 'parents', label: `找${parWord()}要钱`, sub: `${parWord()}最多能拿出约${wan(Math.min((S.debt || 0) + placeCons() / 4, S.famMoney * PAR_SHARE))}`, w: S.age < 30 ? 3 : 1.5, tilt: { a: 0.2, r: -0.2 } });
-      if (S.age >= 60 && kids && !S.flags.oldLive && !S.flags.grandHelp) ch.push({ k: 'kids', label: '搬去和子女一起住', sub: '不用再付房租，吃住在一起', w: 2.5, tilt: { a: 0.3 } });
+      const host = S.age >= 60 && kids && !S.flags.oldLive && !S.flags.grandHelp ? pickHost() : null; // 住进谁家（abode.ts）：在国外的、很少联系的不算
+      if (host) ch.push({ k: 'kids', label: `搬去和${host.name}一起住`, sub: `不用再付房租，吃住在一起${kidCity(host) !== S.loc.city ? ` · 搬去${kidCity(host)}` : ''}`, w: 2.5, tilt: { a: 0.3 } });
       if (retired && kids && !(S.kidAdv > 0) && S.debt > 0) ch.push({ k: 'ask', label: '跟子女开口', sub: `子女先拿出约${wan(Math.min(S.debt, kidSupportY(placeCons()) * KID_ADV_Y))}帮你还债，以后每月给你的钱先扣回这笔`, w: 2, tilt: { a: 0.2, n: -0.2 } });
       // 回老家只给在这里没有房子的人：在这里有房的本来就不付房租，回老家反倒要租房（原来约 0.24% 的「手头紧了」里，当地有房的被安排回了老家）
       if (idle && !S.flags.oldLive && !S.flags.grandHelp && !here && (elsewhere || awayFromHome())) ch.push({ k: 'move', label: elsewhere ? `搬回${H.city}自己的房子住` : `回老家${S.home.city}`, sub: elsewhere ? '不用再付这边的房租' : S.home.kind === 'rural' ? '老家不用租房，开销也小' : '那边房租、开销都便宜些', w: elsewhere ? 2.5 : 1.2, tilt: { r: -0.2 } });
@@ -1629,7 +1631,7 @@ export const DEC = {
       if (k === 'sell') { const city = S.house.city, lb = loanBal(), got = sellHouse(SELL_K); eff({ h: -6 }); return { t: `把${city}的房子卖了，到手${wan(got)}，${lb ? '先还清了房贷，' : ''}剩下的拿来还债。`, k: 'bad' }; }
       if (k === 'parents') { const pw = parWord(), x = askParents(placeCons()); eff({ h: -2 }); return `硬着头皮给${pw}打了电话。${pw}没多问，转过来${wan(x)}，只说“别饿着自己”。`; }
       if (k === 'downsize') { const x = downsize(); eff({ h: -3 }); return `卖掉老房子，在附近换了一套小一点的。差价${wan(x)}，先把欠的钱还上了。`; }
-      if (k === 'kids') { S.flags.oldLive = 'kid'; eff({ so: 3, h: -1 }); return '搬去和子女一起住。房租省下了，就是凡事要看人脸色，说话也得掂量着。'; }
+      if (k === 'kids') { const was = S.loc.city, h = moveInKid(); eff({ so: 3, h: -1 }); return `${h ? `搬去${S.loc.city !== was ? S.loc.city : ''}和${h.name}一起住` : '搬去和子女一起住'}。房租省下了，就是凡事要看人脸色，说话也得掂量着。`; }
       if (k === 'ask') { const x = askKids(placeCons()); eff({ h: -3 }); return `跟子女开了口。他们凑了${wan(x)}帮你把账还了，嘴上没说什么。`; }
       if (k === 'move') {
         const H = S.house, elsewhere = !!H && H.city !== S.loc.city;
@@ -1757,9 +1759,10 @@ export const DEC = {
       // 已经和子女住在一起的（退休后搬去帮忙、手头紧时搬过去）：问的是接着住，还是去养老院、搬回自己的房子。原来照样问「搬去和子女一起住」「还是自己住」
       // 孩子走了、留下来帮着带孙辈的（family.ts 的 kidGone），也还住在那个家里
       if (S.flags.oldLive === 'kid') {
-        const ch: Choice[] = [{ k: 'kid', label: has ? '接着和子女住' : '接着住下去', sub: '', w: 3, tilt: { a: 0.3 } }, { k: 'home', label: '去养老院', sub: careSub, off: years < 2, w: 1 * clamp(years / CARE_YEARS, 0.1, 1), tilt: { a: -0.3 } }];
+        const h = hostKid();
+        const ch: Choice[] = [{ k: 'kid', label: h ? `接着住在${h.name}家` : has ? '接着和子女住' : '接着住下去', sub: '', w: 3, tilt: { a: 0.3 } }, { k: 'home', label: '去养老院', sub: careSub, off: years < 2, w: 1 * clamp(years / CARE_YEARS, 0.1, 1), tilt: { a: -0.3 } }];
         if (S.house) ch.push({ k: 'self', label: '搬回自己的房子住', sub: S.house.city === S.loc.city ? '' : `在${S.house.city}`, w: 0.8, tilt: { a: -0.4 } });
-        return { title: '晚年', body: has ? `你${pt ? '们' : ''}和子女住在一起。年纪大了，要人照顾的地方越来越多，孩子们白天上班，顾不过来。` : `孙辈都大了，你${pt ? '们' : ''}还住在那个家里。年纪大了，要人照顾的地方越来越多。`, choices: ch, ctx: { with: 1 } };
+        return { title: '晚年', body: h ? `你${pt ? '们' : ''}住在${h.name}家。年纪大了，要人照顾的地方越来越多，${h.name}${h.age >= 60 ? '自己也老了' : '两口子白天上班'}，顾不过来。` : has ? `你${pt ? '们' : ''}和子女住在一起。年纪大了，要人照顾的地方越来越多，${kidsW(kidsAlive())}白天上班，顾不过来。` : `孙辈都大了，你${pt ? '们' : ''}还住在那个家里。年纪大了，要人照顾的地方越来越多。`, choices: ch, ctx: { with: 1 } };
       }
       const ch: Choice[] = [{ k: 'home', label: '去养老院', sub: careSub, off: years < 2, w: 1.5 * clamp(years / CARE_YEARS, 0.1, 1) }];
       // 一般的养老院住不起的：便宜一点的（乡镇敬老院、公办的多人间）；没有子女、积蓄也撑不住的，村里、街道给办特困供养，住敬老院不要钱。
@@ -1775,20 +1778,26 @@ export const DEC = {
       ch.push({ k: 'maid', label: '请个保姆，还住在自己家', sub: `每月约${wan(maid / 12)}${my < 2 ? '，积蓄撑不了两年' : ''}`, off: my < 2, w: 1.2 * clamp(my / CARE_YEARS, 0.1, 1), tilt: { a: -0.2 } });
       ch.push({ k: 'self', label: '还是自己住', sub: '', w: 2, tilt: { a: -0.4 } });
       // 能不能搬去和子女住，看亲疏（actions.ts）：孩子们很少联系的，没人提这件事
-      const kc = grownClose();
-      if (has) ch.unshift({ k: 'kid', label: '搬去和子女一起住', sub: kc != null && kc < 35 ? '孩子们很少联系，没人提过这件事' : kc != null && kc >= 75 ? '孩子们一直在催你过去' : '', off: kc != null && kc < 35, w: 3 * clamp((kc ?? 70) / 70, 0.3, 1.5), tilt: { a: 0.3 } });
+      // 住进谁家看 abode.ts 的 pickHost（同城的优先，再看亲疏）：都在国外的没有这一项
+      const kc = grownClose(), host = pickHost(), hostAway = !!host && kidCity(host) !== S.loc.city, few = kidsAlive().filter(x => x.age >= 18 && !x.ex).length < 2;
+      if (has && (host || kc != null && kc < 35)) ch.unshift({ k: 'kid', label: host ? (hostAway ? `去${kidCity(host)}和${host.name}住` : `搬去和${host.name}一起住`) : '搬去和子女一起住', sub: !host ? `${few ? '孩子' : '孩子们'}很少联系，没人提过这件事` : kc != null && kc >= 75 ? `${few ? host.name : '孩子们'}一直在催你过去` : hostAway ? '离开住了多年的地方' : '', off: !host, w: 3 * clamp((kc ?? 70) / 70, 0.3, 1.5), tilt: { a: 0.3 } });
       return { title: '晚年', body: pt ? '年纪大了，老两口互相照应，也越来越吃力。' : '年纪大了，一个人生活越来越吃力。', choices: ch, ctx: {} };
     },
     apply: (k, c) => {
       const F = S.flags, pt = S.fam.married && S.fam.partner && S.fam.partner.alive ? S.fam.partner : null, gk = (F.grandkids || 0) > 0;
       if (c?.with) {
         // 接着住、还是自己住：维持现状，是岔路口但不是人生大事（small）；住进养老院、搬去和子女住才是
-        if (k === 'kid') { eff({ so: 3, h: 2 }); return { t: !kidsAlive().length ? '还是住在那个家里。孙辈每天回来，先到你屋里看一眼。' : gk ? '还是跟着子女住。孙辈放了学就往你屋里钻，你的药盒是他们帮着分的。' : '还是跟着子女住。孩子把朝南的那间屋腾给了你，说晒得到太阳。', small: 1 }; }
-        F.oldLive = k === 'home' ? 'home' : undefined; F.grandHelp = undefined;
-        if (k === 'home') { eff({ so: 1, h: -3 }); return kidsAlive().length ? '你说不想再拖累孩子，自己去养老院登了记。孩子们拦不住，每个周末都来看你。' : '你说不想再拖累孙辈，自己去养老院登了记。孙辈每个周末都来看你。'; }
-        eff({ so: -2, h: 1 }); return { t: `搬回了自己的房子。${kidsAlive().length ? '孩子们' : '孙辈'}不放心，在客厅装了个摄像头，每天晚上打来视频。`, k: 'ev' };
+        const h = hostKid(), hn = h ? h.name : '孩子';
+        if (k === 'kid') { eff({ so: 3, h: 2 }); return { t: !kidsAlive().length ? '还是住在那个家里。孙辈每天回来，先到你屋里看一眼。' : gk ? `还是住在${hn}家。孙辈放了学就往你屋里钻，你的药盒是他们帮着分的。` : `还是住在${hn}家。${hn}把朝南的那间屋腾给了你，说晒得到太阳。`, small: 1 }; }
+        moveOutKid(); F.oldLive = k === 'home' ? 'home' : undefined;
+        // 养老院就在孩子住的这座城市；孩子们在哪，就隔多久来一回
+        if (k === 'home') { eff({ so: 1, h: -3 }); return kidsAlive().length ? `你说不想再拖累${hn}，自己去养老院登了记。${kidsW(kidsAlive())}拦不住，每个周末都来看你。` : '你说不想再拖累孙辈，自己去养老院登了记。孙辈每个周末都来看你。'; }
+        // 自己的房子在别的城市：搬回那座城市（原来人还留在孩子那边，写的却是「搬回了自己的房子」）
+        const was = S.loc.city; if (S.house && S.house.city !== S.loc.city) moveTo(cityLoc(S.house.p, S.house.city));
+        const ks = kidsAlive(), w = ks.length ? kidsW(ks) : '孙辈';
+        eff({ so: -2, h: 1 }); return { t: `搬回了${S.loc.city !== was ? `${S.loc.city}` : ''}自己的房子。${w}不放心，在客厅装了个摄像头，每天晚上打来视频。`, k: 'ev' };
       }
-      if (k === 'kid') { F.oldLive = 'kid'; eff({ so: 5, h: 2 }); return gk ? '搬去和子女同住，每天看着孙辈进进出出。' : '搬去和子女同住，每天等着他们下班回来一起吃饭。'; }
+      if (k === 'kid') { const was = S.loc.city, h = moveInKid(), to = h ? `搬去${S.loc.city !== was ? S.loc.city : ''}和${h.name}同住` : '搬去和子女同住'; eff({ so: 5, h: 2 }); return gk ? `${to}，每天看着孙辈进进出出。` : `${to}，每天等着${h ? `${h.name}下班` : '他们下班'}回来一起吃饭。`; }
       if (k === 'home') { F.oldLive = 'home'; F.careLv = 0; eff({ so: 2, h: -2 }); return pt ? `你和${pt.name}一起住进了养老院，要了一间双人房，两张床中间隔着一个床头柜。每年的费用从养老金和积蓄里出。` : '住进了养老院，和几个老人一间屋。每年的费用从养老金和积蓄里出。'; }
       const rural = S.loc.kind === 'rural';
       if (k === 'cheap') { F.oldLive = 'home'; F.careLv = 1; eff({ so: 1, h: -3 }); return `${pt ? `你和${pt.name}` : '你'}住进了${rural ? '镇上的敬老院' : '一家公办的养老院'}，${pt ? '六个人' : '四个人'}一间屋，吃饭在食堂，每顿两个菜。费用便宜，养老金和积蓄撑得住。`; }
@@ -2079,7 +2088,10 @@ export const DEC = {
       // 种地的原来没有这一项：七十二岁交了地，就只剩带孙辈、老年大学、在家养着
       const poor = S.pension / 12 < RESID_LOW && S.money < placeInc() * 3;
       if ((j !== 'farmer' || poor) && S.st.hl > 40 && !dis) ch.push({ k: 'rehire', label: poor ? '再找点活干' : '再干几年', sub: work, w: poor ? 4 : S.pension < placeInc() * 0.6 || minor ? 3 : 1.5, tilt: { c: 0.4 } });
-      if (kidsGrown && !dis) ch.push({ k: 'grand', label: gk ? '去帮子女带孩子' : '搬去子女那边住', sub: gk ? '搬去他们那边住' : '帮他们做做饭、看看家', w: gk ? 3.5 : 1.5, tilt: { a: 0.4 } });
+      // 住进谁家（abode.ts）：有孙辈的那一家优先，再按同城、亲疏；孩子都在国外、很少联系的没有这一项
+      const host = kidsGrown && !dis ? kidsAlive().filter(k => (k.gk || 0) > 0 && !k.ex && !k.abroad && kidClose(k) >= 25).sort((a, b) => Number(kidCity(b) === S.loc.city) - Number(kidCity(a) === S.loc.city))[0] || pickHost() : null;
+      const hostAt = host && kidCity(host) !== S.loc.city ? `搬去${kidCity(host)}` : '';
+      if (host) ch.push({ k: 'grand', label: gk && (host.gk || 0) > 0 ? `去帮${host.name}带孩子` : `搬去${host.name}那边住`, sub: gk && (host.gk || 0) > 0 ? hostAt || `住到${host.name}家` : `帮${host.name}做做饭、看看家${hostAt ? ` · ${hostAt}` : ''}`, w: gk ? 3.5 : 1.5, tilt: { a: 0.4 } });
       if (away) ch.push({ k: 'home', label: '回老家养老', sub: `回${S.home.city}，老邻居、老同学都在`, w: 2, tilt: { r: -0.3 } });
       if (!rural && !sick && !minor && S.money > placeInc() * 3 && S.st.hl > 45) ch.push({ k: 'snow', label: '冬天去海南，夏天回来', sub: '每年花一笔房租和路费', w: 1, tilt: { r: 0.4 } });
       if (sick) ch.push({ k: 'rest', label: '在家养着', sub: dis ? '每天做做康复，扶着墙走几步' : '按时吃药、复查，少操心', w: 3 });
@@ -2090,7 +2102,7 @@ export const DEC = {
         title: '退休以后',
         body: `${j === 'farmer' ? '地种不动了，交给了亲戚。' : `${S.age}岁，退休了。`}${pen}${minor ? `${minor.name}才${minor.age}岁，还在上学。` : ''}${gk && !dis ? '子女那边的孙辈还小，' + (f.married && f.partner && f.partner.alive ? '老伴总念叨着' : '你总惦记着') + '想去帮忙。' : ''}往后的日子，打算怎么过？`,
         fact: '2010年人口普查：60岁及以上老人的主要生活来源，城市66%是离退休金，农村41%靠自己劳动、48%靠家人供养',
-        choices: ch.slice(0, 4), ctx: { work, kid: minor?.name, poor },
+        choices: ch.slice(0, 4), ctx: { work, kid: minor?.name, poor, host: host?.name },
       };
     },
     apply: (k, c) => {
@@ -2098,7 +2110,10 @@ export const DEC = {
       // 再干几年、去海南过冬、上老年大学：退休以后怎么过日子，是岔路口但不是人生大事（small，大事是退休本身）；搬去子女那边、回老家是
       if (k === 'rehire') { startRehire(); eff({ so: 1, h: 1 }); return { t: c.poor ? `歇不起，${c.work}。一个月${wan(S.flags.rehire.inc / 12)}，够买米买油。` : `闲不住，${c.work}。每年多挣${wan(S.flags.rehire.inc)}。`, small: 1 }; }
       if (k === 'idle') { eff({ so: 3, h: 2 }); return { t: seedSay('oldIdle', ['不下地以后，你每天吃了早饭就去村口的小卖部门口坐着，和几个老伙计打牌、晒太阳。', '村里唱戏，你搬个板凳去得最早。没戏的日子，就在谁家门口坐一下午，说说谁家的孩子在哪儿打工。']), small: 1 }; }
-      if (k === 'grand') { S.flags.grandHelp = 1; S.flags.oldLive = 'kid'; eff({ so: 3, h: 2, hl: -1, money: -placeInc() * 0.1 }); return { t: (S.flags.grandkids || 0) > 0 ? '搬去子女家，住进了次卧。每天买菜、做饭、接送孙辈，比上班还忙。' : '搬去子女家，住进了次卧。每天买菜、做饭，等他们下班回来。', f: '约41%的60岁及以上老人和成年子女住在一起（中国健康与养老追踪调查 CHARLS 基线）' }; }
+      if (k === 'grand') {
+        const was = S.loc.city, h = moveInKid(kidsAlive().find(x => x.name === c.host)); S.flags.grandHelp = 1; eff({ so: 3, h: 2, hl: -1, money: -placeInc() * 0.1 });
+        const to = `搬去${S.loc.city !== was ? S.loc.city : ''}${h ? `${h.name}家` : '子女家'}，住进了次卧。`;
+        return { t: (S.flags.grandkids || 0) > 0 ? `${to}每天买菜、做饭、接送孙辈，比上班还忙。` : `${to}每天买菜、做饭，等${h ? h.name : '他们'}下班回来。`, f: '约41%的60岁及以上老人和成年子女住在一起（中国健康与养老追踪调查 CHARLS 基线）' }; }
       if (k === 'home') { goHomeOld(); eff({ so: 3, h: 3 }); return `回到了${S.loc.city}。早上去公园打拳，下午和老同学喝茶、打牌。`; }
       if (k === 'snow') { startSnowbird(); eff({ h: 4 }); return { t: '入冬以后，和一群老乡在海南租了间房，住到开春再回来。', f: '2017年10月到2018年4月，在海南过冬的“候鸟”约165万人，多是北方来的老人（海南省数据）', small: 1 }; }
       S.done.dance ??= S.age; // 这里已经写了加入广场舞队：随机事件 dance 不再来一遍

@@ -28,6 +28,7 @@ import { marryKid } from '../kin';
 import { UNI_YEARS, uniFee } from '../finance';
 import { pz } from '../personality';
 import { PLANS } from '../plans';
+import { whereKid, kidCity, kidWhereW } from '../abode';
 
 declare module '../types' {
   interface Kid {
@@ -366,9 +367,11 @@ export const MID_EVENTS: any[] = [
   } },
   // 老了以后：孩子离你多远
   { id: 'kcOld', a: [60, 100], once: 1, w: 5, c: () => { const C = COL(), k = colKid(); return !!C && !!k && S.age - C.at >= 14; }, run: () => {
-    const C = COL(), k = colKid(), t = ta(k);
-    if (C.k === 'near') return `${k.name}就住在${C.city === S.loc.city ? '两站路外' : C.city}，隔三岔五拎着菜过来。你的药吃完了，${t}比你先知道。当年那张志愿表，${t}没再提过。`;
-    if (C.k === 'far') return `过年${k.name}一家从${C.city}回来，住了五天。走的那天，你往后备箱里塞了两箱吃的。车开走了，屋里一下子空了。当年送${t}去${C.city}的时候，你就知道会是这样。`;
+    // 孩子现在离你多远只问 abode.ts（whereKid）：你住进了 Ta 家的、后来搬到了 Ta 那座城市的，不再写「两站路外」「从外地回来」
+    const C = COL(), k = colKid(), t = ta(k), w = whereKid(k);
+    if (w === 'with') return C.k === 'far' ? `你搬来${C.city}，住进了${k.name}家。当年送${t}去${C.city}报到的时候，你没想到，自己最后也落在了这里。` : `你住在${k.name}家，${t}下班进门，先看一眼你的药盒还剩几格。当年那张志愿表，${t}没再提过。`;
+    if (w === 'near' || w === 'town') return `${k.name}${kidWhereW(k)}，${w === 'near' ? '隔三岔五' : '每个周末'}拎着菜过来。你的药吃完了，${t}比你先知道。${C.k === 'near' ? `当年那张志愿表，${t}没再提过。` : `当年送${t}去${C.city}的时候，你没想到最后还能离得这么近。`}`;
+    if (C.k === 'near' || C.k === 'far') return `过年${k.name}一家从${kidCity(k)}回来，住了五天。走的那天，你往后备箱里塞了两箱吃的。车开走了，屋里一下子空了。${C.k === 'far' ? `当年送${t}去${C.city}的时候，你就知道会是这样。` : kidCity(k) === C.city ? `当年那张志愿表填的都是离家近的学校，到头来，是你先离开了${C.city}。` : `当年那张志愿表填的都是离家近的学校，后来${t}还是走远了。`}`;
     return `${k.name}在${C.city}待了快二十年了。${(k.gk || 0) > 0 ? `孙辈叫你的那一声，有点洋腔洋调。` : ''}${t}说接你过去住，你去过两回，住不惯，又回来了。`;
   } },
   // 换一行：十来年以后

@@ -28,6 +28,7 @@ import { anyParent, parentRetired, parentsWord } from '../parents';
 import { hhIncome } from '../housing';
 import { liquidBalance } from '../accounts';
 import { pz } from '../personality';
+import { whereKid } from '../abode';
 
 declare module '../types' {
   interface Kid {
@@ -586,7 +587,8 @@ export const KIDS_EVENTS: any[] = [
     return `过年回去，${k.name}跟你客客气气的，有什么事都先问${p.name}。那天夜里，${p.name}跟你说：「你也看见了，这个家就跟我们${p.sex === 'F' ? '娘儿俩' : '爷儿俩'}过日子似的。」你没接话，${t}在隔壁屋里打游戏，声音开得很大。`;
   } },
   // 老了：小时候没在身边的孩子，现在也不在你身边
-  { id: 'kdOld', a: [62, 88], once: 1, w: 4, c: () => !!lbGrown() && !S.flags.oldLive, run: () => {
+  // 「现在也不在你身边」：Ta 得真在外地、国外（abode.ts 的 whereKid；原来同城的孩子也是「一个月打一次电话」）
+  { id: 'kdOld', a: [62, 88], once: 1, w: 4, c: () => !!lbGrown() && !S.flags.oldLive && ['far', 'abroad'].includes(whereKid(lbGrown())), run: () => {
     const k = lbGrown(), t = ta(k), c = k.close ?? 70;
     if (c >= 60) { eff({ h: 3 }); return { t: `${k.name}打电话来，说要接你去${t}那边住。「小时候没跟你住几年，现在补上。」你在电话这头，半天没说出话来。`, k: 'good' }; }
     eff({ h: -3 });

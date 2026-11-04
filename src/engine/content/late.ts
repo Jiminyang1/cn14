@@ -14,11 +14,10 @@
 // 状态触发的两个（带孙辈、老伴走后）每个月开始时由 lateMonth 判定，事件引出的三个（遗嘱、远行、身后事）由事件 soon() 排进来。
 import type { Fork, Kid, Sex } from '../types';
 import { S } from '../state';
-import { chance, clamp, pick, ri, wpick } from '../rng';
+import { chance, clamp, pick, ri } from '../rng';
 import { eff } from '../stats';
 import { wan } from '../format';
 import { nowM } from '../calendar';
-import { PBY } from '../data';
 import { kidsAlive, sibsAlive } from '../family';
 import { kidClose } from '../actions';
 import { awayFromHome, placeInc, plainHome } from '../place';
@@ -29,6 +28,7 @@ import { goHomeOld } from '../turns';
 import { liquidBalance } from '../accounts';
 import { PAL_KEPT, hill, rite, tibetan, yard } from './echoes';
 import { seedSay } from '../journal';
+import { atKid, hostKid, whereKid, kidCity as cityOfKid, kidWhereW, kidsW, moveInKid, pickHost } from '../abode';
 
 declare module '../types' {
   interface Life { late?: Late }
@@ -68,7 +68,7 @@ const NUM = ['', '一', '两', '三', '四', '五'];
 const homeW = () => rural() ? '村口' : '楼下';
 /** 一个人过的晚年：没有在世的老伴，也没有常来往、成了年的孩子（很少联系的不算），没和孩子住 */
 // 离婚后跟着另一半长大的孩子（ex）还常来往的，也不算一个人过（原来有儿子、后来还搬去和儿子住的人，七十四岁「你说没有家属」）
-const lonely = () => !ptNow() && !S.fam.dating && S.flags.oldLive !== 'kid' && !kidsAlive().some(k => k.age >= 18 && kidClose(k) >= 25);
+const lonely = () => !ptNow() && !S.fam.dating && !atKid() && !kidsAlive().some(k => k.age >= 18 && kidClose(k) >= 25);
 
 // ===== 孙辈 =====
 const NICK: Record<Sex, string[]> = { M: ['豆豆', '乐乐', '壮壮', '小宝', '浩浩', '多多', '果果', '球球'], F: ['朵朵', '妞妞', '糖糖', '贝贝', '安安', '甜甜', '小雨', '果果'] };
@@ -76,16 +76,8 @@ const gkW = (g: GK) => g.ofSex === 'M' ? (g.sex === 'M' ? '孙子' : '孙女') :
 const gpW = (g: GK) => g.ofSex === 'M' ? (S.sex === 'M' ? '爷爷' : '奶奶') : (S.sex === 'M' ? '外公' : '外婆');
 const gkAge = (g: GK) => Math.floor((nowM() - g.bornM) / 12);
 const gkOf = (g: GK) => kidsAlive().find(k => k.name === g.of);
-/** 孩子成家以后住在哪座城市：在大城市、省会的，一部分就在身边；读了本科的多去大城市（估计） */
-function kidCity(k: Kid) {
-  if (k.city) return k.city;
-  const big = S.loc.kind === 'big', cap = S.loc.kind === 'capital', pc = PBY[S.home.p].cities[0];
-  if ((big || cap) && chance(big ? 0.55 : 0.35)) return (k.city = S.loc.city);
-  const p = k.path || '';
-  const w: [string, number][] = p.includes('本科') ? [['深圳', 3], ['上海', 2], ['北京', 2], ['杭州', 2], ['广州', 2], [pc, 3]]
-    : p.includes('大专') ? [[pc, 4], ['深圳', 1], ['广州', 1], ['杭州', 1]] : [[pc, 2], ['深圳', 2], ['广州', 2], ['苏州', 1]];
-  return (k.city = wpick(w));
-}
+/** 孩子成家以后住在哪座城市：按种子推（abode.ts 的 kidCity，日常里问到的也是这一座），问到了就记下来 */
+const kidCity = (k: Kid) => (k.city ||= cityOfKid(k));
 
 // ===== 每个月开始时（decisions.ts 的 monthDecisions 调用） =====
 /** 记下晚年几件事发生的时间（第一个孙辈出生、丧偶），返回这个月该弹出的晚年抉择 */
@@ -190,7 +182,8 @@ export const LATE_DEC = {
         S.flags.grandHelp = 1; tie(kd, 8); eff({ hl: -3, so: c.same ? -1 : -3, h: 3 });
         if (c.ptStay) g.apart = S.age;
         if (c.same) g.same = 1;
-        if (c.same) return `每天早上七点出门，坐四站公交去${kd.name}家，晚上洗完碗再回来。${g.nick}会叫的第一个人，是「${gp}」。`;
+        // 同城的远近照 abode.ts（kidWhereW 说的「两站路外」「城那头」也是这一家）
+        if (c.same) { const far = whereKid(kd) === 'town', r = S.loc.kind === 'rural'; return `每天早上${far ? '六点' : '七点'}出门，${far ? (r ? '坐头一班班车进城' : '坐一个钟头的地铁') : '坐四站公交'}去${kd.name}家，晚上洗完碗再回来。${g.nick}会叫的第一个人，是「${gp}」。`; }
         return `拎着两个大包去了${c.city}，住进了${kd.name}家的次卧。${c.ptStay ? `${p.name}送你到车站，说：「我一个人饿不着。」` : p ? `${p.name}也跟着去了，老两口挤在一间屋里。` : ''}${g.nick}会叫的第一个人，是「${gp}」。`;
       }
       if (k === 'back') {
@@ -209,11 +202,12 @@ export const LATE_DEC = {
     fork: true,
     build: () => {
       const p = S.fam.partner; if (!p || p.alive || S.fam.married) return null;
-      const k = closest(), many = grown().length >= 2, t = ta(p.sex), mo = nowM() - late().wid.m + 1;
-      // 退休以后已经搬去孩子那边了（本地每天过去带孙辈的不算：晚上还回自己家）
-      const there = !!S.flags.grandHelp && !late().gk?.same && k;
+      // 退休以后已经搬去孩子那边了（本地每天过去带孙辈的不算：晚上还回自己家）：问的是接着住在 Ta 家（住的是哪一位，abode.ts 的 hostKid）。
+      // 要搬去和孩子住的，住进哪一位家里也按 abode.ts 的 pickHost：同城的优先，再看亲疏（原来按最亲的那个，住进了外地孩子家，城市却没变）
+      const host = atKid() ? hostKid() : null, there = !!S.flags.grandHelp && !late().gk?.same && !!host;
+      const k = there ? host : pickHost() || closest(), many = grown().length >= 2, t = ta(p.sex), mo = nowM() - late().wid.m + 1;
       const ch: any[] = [there ? { k: 'stay', label: `接着住在${k.name}家`, sub: '有人照应 · 住在别人家，凡事要看脸色', w: 3, tilt: { a: 0.2 } } : { k: 'stay', label: '守着这个家', sub: '一个人住，自在，也冷清', w: 2.5, tilt: { n: 0.2, c: 0.2 } }];
-      if (k && !there) { const c = kidClose(k); ch.push({ k: 'kid', label: `搬去和${k.name}住`, sub: c < 35 ? `${k.name}很少联系，没提过这件事` : `有人照应 · 住在别人家，凡事要看脸色`, off: c < 35, w: 2 * clamp(c / 70, 0.3, 1.5), tilt: { a: 0.3 } }); }
+      if (k && !there && !k.abroad) { const c = kidClose(k), far = cityOfKid(k) !== S.loc.city; ch.push({ k: 'kid', label: far ? `去${cityOfKid(k)}和${k.name}住` : `搬去和${k.name}住`, sub: c < 35 ? `${k.name}很少联系，没提过这件事` : `有人照应 · 住在别人家，凡事要看脸色${far ? ' · 离开住了多年的地方' : ''}`, off: c < 35, w: 2 * clamp(c / 70, 0.3, 1.5), tilt: { a: 0.3 } }); }
       if (awayFromHome() && !S.flags.disabled) {
         const s = sibsAlive()[0], pl = pal();
         ch.push({ k: 'home', label: `回${S.home.city}去`, sub: `${pl && pl.fate === 'home' ? `${pl.name}还在那边 · ` : s ? `${s.rel}还在那边 · ` : ''}离孩子远了`, w: 1.2, tilt: { r: -0.3 } });
@@ -221,7 +215,7 @@ export const LATE_DEC = {
       if (S.age <= 85) ch.push({ k: 'love', label: '再找个老伴', sub: k ? `${many ? '孩子们' : k.name}未必同意` : '找个能说话的人', w: 0.6, tilt: { e: 0.4, r: 0.2 } });
       return {
         title: '老伴走后',
-        body: `${p.name}走了${mo >= 24 ? '两年多' : mo >= 12 ? '一年多' : `${mo}个月`}了。${pick([`${t}的拖鞋还摆在门口，你一直没收。`, '晚上屋里太静，你把电视开着，人坐在阳台上。', `做饭还是习惯做两个人的，剩下的那一份，第二天热了自己吃。`])}${k ? `${many ? '孩子们' : k.name}打电话来，问你以后怎么打算。` : '往后的日子，就剩你一个人了。'}`,
+        body: `${p.name}走了${mo >= 24 ? '两年多' : mo >= 12 ? '一年多' : `${mo}个月`}了。${pick([`${t}的拖鞋还摆在门口，你一直没收。`, '晚上屋里太静，你把电视开着，人坐在阳台上。', `做饭还是习惯做两个人的，剩下的那一份，第二天热了自己吃。`])}${k ? (there ? `晚饭桌上，${k.name}问你以后怎么打算。` : `${many ? '孩子们' : k.name}${whereKid(k) === 'near' ? '过来吃饭' : '打电话来'}，问你以后怎么打算。`) : '往后的日子，就剩你一个人了。'}`,
         choices: ch.slice(0, 4), ctx: { kid: k?.name, there },
       };
     },
@@ -230,8 +224,8 @@ export const LATE_DEC = {
       G.alone = { k, at: S.age, pt: p.name };
       if (k === 'kid' && kd) {
         // 住处已经定了：78 岁的「晚年」（住养老院还是自己住）不再问
-        S.flags.oldLive = 'kid'; S.done.dec_oldcare ??= S.age; tie(kd, 3); eff({ so: 3, h: 1 });
-        return `把家里锁了，搬去了${kd.name}${kd.city ? `在${kd.city}的` : ''}家。${ta(kd.sex)}把朝南的那间屋腾了出来，床上铺的是新买的床单。`;
+        const was = S.loc.city, at = moveInKid(kd) || kd; S.done.dec_oldcare ??= S.age; tie(at, 3); eff({ so: 3, h: 1 });
+        return `把家里锁了，搬去了${at.name}${S.loc.city !== was ? `在${S.loc.city}的` : ''}家。${ta(at.sex)}把朝南的那间屋腾了出来，床上铺的是新买的床单。`;
       }
       if (k === 'home') {
         goHomeOld(); S.flags.grandHelp = undefined; eff({ so: 2, h: 2 });
@@ -243,7 +237,8 @@ export const LATE_DEC = {
         return `${kd ? `你跟${kd.name}说想再找个伴，${ta(kd.sex)}半天没说话。` : ''}你报了老年大学的${pick(['合唱团', '书法班', '交谊舞班', '摄影班'])}，每周去两次。`;
       }
       // 接着住在孩子家、守着这个家：维持现状，是岔路口但不是人生大事（small，大事是老伴走了那一天）
-      if (c.there) { G.alone.k = 'kid'; S.flags.oldLive = 'kid'; S.done.dec_oldcare ??= S.age; eff({ so: 1 }); return { t: `${kd ? kd.name : '孩子'}说：「${me()}，你就安心住着。」你把${p.name}的照片摆在了次卧的床头。`, small: 1 }; }
+      // 原来是去孩子那边带孙辈、临时住着的，这回就在那座城市住下了
+      if (c.there) { G.alone.k = 'kid'; moveInKid(kd); S.done.dec_oldcare ??= S.age; eff({ so: 1 }); return { t: `${kd ? kd.name : '孩子'}说：「${me()}，你就安心住着。」你把${p.name}的照片摆在了次卧的床头。`, small: 1 }; }
       eff({ so: -2 });
       return { t: `${p.name}的东西，你一样一样收进了柜子里，只留下${p.sex === 'M' ? '他的茶杯' : '她的老花镜'}，还放在原来的地方。`, small: 1 };
     },
@@ -278,7 +273,7 @@ export const LATE_DEC = {
       ch.push({ k: 'none', label: '先不立，让他们自己商量', sub: '现在不伤和气', w: 1.2, tilt: { c: -0.3, n: -0.2 } });
       return {
         title: '房子留给谁',
-        body: `你名下有一套${where}的房子，估价约${wan(v)}。${ks.map(k => `${k.name}${k.city && k.city !== S.loc.city ? `在${k.city}` : '离得近'}`).join('，')}。${c && kidClose(c) >= 60 ? `平时来得最勤的是${c.name}。` : ''}${past}`,
+        body: `你名下有一套${where}的房子，估价约${wan(v)}。${ks.map(k => `${k.name}${whereKid(k) === 'with' ? '和你住在一起' : whereKid(k) === 'near' || whereKid(k) === 'town' ? '离得近' : kidWhereW(k)}`).join('，')}。${c && kidClose(c) >= 60 ? `平时来得最勤的是${c.name}。` : ''}${past}`,
         fact: '《民法典》2021年起施行：打印遗嘱、录音录像遗嘱有效，公证遗嘱不再优先',
         choices: ch, ctx: { son: son?.name, carer: c?.name, n: ks.length, v },
       };
@@ -520,7 +515,7 @@ export const LATE_EVENTS: any[] = [
     }
     if (g.care === 'back') {
       eff({ h: -5 });
-      return { t: `${k.name}回来接${g.nick}去${k.city || '城里'}上小学。走的那天，${g.nick}哭着不肯上车，一直喊「${gp}」。车开远了，你还站在${homeW()}。${S.flags.lb ? '小时候，是你站在这里，等爸妈过年回来。' : ''}`, k: 'loss' };
+      return { t: `${k.name}回来接${g.nick}去${kidCity(k)}上小学。走的那天，${g.nick}哭着不肯上车，一直喊「${gp}」。车开远了，你还站在${homeW()}。${S.flags.lb ? '小时候，是你站在这里，等爸妈过年回来。' : ''}`, k: 'loss' };
     }
     eff({ h: -2 });
     return `过年${k.name}一家回来。${g.nick}躲在${k.name}身后，叫了一声「${gp}」就跑开了。你给的红包，${g.nick}先看了看${k.name}，才敢接。`;
@@ -540,12 +535,18 @@ export const LATE_EVENTS: any[] = [
   { id: 'gkCollege', a: [65, 105], once: 1, w: 8, c: () => { const g = late().gk; return !!g && gkAge(g) >= 18 && gkAge(g) <= 19 && !!gkOf(g); }, run: () => {
     const g = late().gk, k = gkOf(g), gp = gpW(g);
     if (g.care === 'go' || g.care === 'back') { eff({ h: 6, so: 2 }); return { t: `${g.nick}考上大学了。录取通知书到的那天，${ta(g.sex)}第一个电话打给了你：「${gp}，我考上了！」你握着电话，半天没说出话来。`, k: 'good' }; }
-    eff({ h: 2 }); return `${g.nick}考上大学了，你是在${k.name}的朋友圈里看到的。你点了个赞，又在下面打了一行字：「好好读书。」`;
+    // 没帮着带的那一家：住在一起的、就在同城的，喜讯是当面听到的；住得远的，是在朋友圈里看到的
+    eff({ h: 2 });
+    const w = whereKid(k);
+    if (w === 'with') return `${g.nick}考上大学了。录取通知书寄到家里，是你签收的。你没拆，一直攥在手里，等${g.nick}放学回来。`;
+    if (w === 'near' || w === 'town') return `${g.nick}考上大学了。${k.name}一家晚上过来报的喜，${g.nick}进门就喊「${gpW(g)}」。你从抽屉里摸出一个早就包好的红包。`;
+    return `${g.nick}考上大学了，你是在${k.name}的朋友圈里看到的。你点了个赞，又在下面打了一行字：「好好读书。」`;
   } },
 
   // ---- 老伴走后（widow）以后 ----
   { id: 'aloneLife', a: [56, 100], once: 1, w: 6, c: () => { const A = late().alone; return !!A && A.k !== 'love' && S.age - A.at >= 2 && !S.fam.married && S.fam.partner?.name === A.pt; }, run: () => {
-    const A = late().alone, k = closest();
+    // 住在谁家就写谁（abode.ts 的 hostKid）：原来写的是最亲的那个孩子，不一定是你住的那一家
+    const A = late().alone, k = A.k === 'kid' ? hostKid() || closest() : closest();
     if (A.k === 'kid' && k) {
       if (kidClose(k) >= 60) { eff({ h: 4, so: 2 }); return { t: `住在${k.name}家，${ta(k.sex)}下班进门第一句话就是：「${me()}，今天吃什么？」你做的菜，一家人吃得精光。`, k: 'good' }; }
       eff({ h: -3 }); return `住在${k.name}家，什么都好，就是夜里睡不着。你想回自己家住几天，又怕${ta(k.sex)}多心，话到嘴边又咽了回去。`;

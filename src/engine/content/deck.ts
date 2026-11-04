@@ -54,17 +54,25 @@ const DAY_PAT: [string, number][] = [
   ['刷脸', 0.3], ['配了一副假牙', 0.3], ['药盒上贴了纸条', 0.3], ['听书，听到天亮', 0.3], ['上楼要歇两次', 0.35], ['忘了带钥匙', 0.35],
   ['看人下棋', 0.3], ['打太极', 0.3], ['养生文章', 0.3], ['图标全换了位置', 0.25], ['种了几盆花', 0.35], ['新闻和天气预报', 0.35],
   ['和几个摊主都成了熟人', 0.35], ['跟着短视频学做菜', 0.3], ['橘子皮', 0.35], ['阅兵和晚会', 0.35],
+  // 七十岁以后撑场面的那几句：谁都说得通，读一遍就记住了，连着玩局局都有。少放，让位给这一生自己的回响（dusk.ts）
+  ['架在额头上', 0.12], ['两副眼镜', 0.12], ['老伙计，今年又少了一个', 0.15], ['年轻的志愿者', 0.15], ['分不清是早上还是下午', 0.2],
+  ['站起来要扶一下桌子', 0.2], ['比天气预报还准', 0.2], ['一碗饭要分两顿吃', 0.2], ['大部分时间坐在窗边', 0.2], ['小夜灯', 0.2],
   // 小时候
   ['干脆面卡片', 0.3], ['友谊长存', 0.3], ['跳皮筋', 0.35], ['扔到了房顶上', 0.35], ['零钱数了三遍', 0.35], ['漫画，藏在床垫底下', 0.3],
   ['录下来又删掉了', 0.35], ['只挑蛋黄的吃', 0.3], ['兔子灯', 0.35], ['猜中了一个灯谜', 0.3], ['《我的暑假》', 0.3], ['包书皮', 0.35],
 ];
 // 按条目（daily.ts、flavor.ts 的条目名）：整条都普遍一些、或者都更具体的。没列的按 P_DAY
-const DAY_ITEM: Record<string, number> = { spring: 0.34, birthday: 0.34, qingming: 0.3, childrenDay: 0.3, lantern: 0.3, winterBreak: 0.3, dragon: 0.3, summer: 0.3, kaixue: 0.3, midautumn: 0.3, national: 0.3, double11: 0.3, winter: 0.3 };
+const DAY_ITEM: Record<string, number> = { spring: 0.34, birthday: 0.34, qingming: 0.3, childrenDay: 0.3, lantern: 0.3, winterBreak: 0.3, dragon: 0.3, summer: 0.3, kaixue: 0.3, midautumn: 0.3, national: 0.3, double11: 0.3, winter: 0.3,
+  // 七十岁以后谁都一样的身体、回忆、天气、老伙计：少拿几张；这一生自己的回响（content/dusk.ts）多半在手里
+  oldBody: 0.28, oldHealth: 0.3, veryOld: 0.3, oldDays: 0.3, oldFolks: 0.3, oldMind: 0.35 };
+/** 七十岁以后这一生自己的回响（content/dusk.ts 的条目，名字都以 dusk 开头）：都是这一生真有过的人和事，说得通的多半在手里 */
+const DUSK_P = 0.85;
 /** 日常的一句：key 是「条目.第几句」（daily.ts 的 say），t 是这一句的字 */
 export const dayHand = (key: string, t: string) => {
   let p: number | undefined;
   for (const [s, q] of DAY_PAT) if (t.includes(s)) { p = q; break; }
-  return inHand('d:' + key, (p ?? DAY_ITEM[key.slice(0, key.lastIndexOf('.'))] ?? P_DAY) * DECK.kDay);
+  const item = key.slice(0, key.lastIndexOf('.'));
+  return inHand('d:' + key, (p ?? DAY_ITEM[item] ?? (item.startsWith('dusk') ? DUSK_P : P_DAY)) * DECK.kDay);
 };
 
 // 状态节点（daily.ts 的 MARKS）：一生只出现一次的那几句。存款、爸妈退休这些是这一生的数据触发的，

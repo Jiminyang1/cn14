@@ -20,6 +20,7 @@ import { awayFromHome, farFromParents, plainHome } from '../place';
 import { bothParents, carer, parentsWord } from '../parents';
 import { grownClose } from '../actions';
 import { hobby } from '../hobby';
+import { atKid, grownAt, hostKid, inCare, kidCity, kidWhereW, kidsW, whereKid } from '../abode';
 
 // 和发小的交情，时间线、小传、标签、离世那一幕都按这两条线说，免得一边写「渐渐走远了」、一边写「做了六十年的朋友」：
 // PAL_LIFE 以上是一辈子的朋友（标签「一辈子的朋友」），PAL_KEPT 以上交情一直还在（走的时候写「做了几十年的朋友」），再低就是走远了
@@ -436,12 +437,12 @@ function ptFuneral() {
   }
   // 之后的日子看住在哪儿：住养老院的、和孩子住在一起的，没有「家里的东西一样也没动」「孩子陪你住了一个月」。
   // 不写碗筷：「老伴走后的春节，多摆了一副碗筷」是日常里的（原来这里也写「习惯摆两副碗筷」，隔一年又读到一遍）
-  const inHome = S.flags.oldLive === 'home', withKid = S.flags.oldLive === 'kid' || !!S.flags.grandHelp && !S.late?.gk?.same;
+  const inHome = inCare(), withKid = atKid(), host = hostKid();
   if (small) out.push(`${small.name}还小，问你${t}什么时候回来。`);
   else if (grown.length && !inHome && !withKid) out.push(seedFresh('ptStay', [`${grown.length >= 2 ? '孩子们轮流' : grown[0].name}陪你住了一个月。`, `${grown.length >= 2 ? '孩子们' : grown[0].name}说要接你过去住，你说不用，家里有你熟悉的东西。`]));
   // 丧偶两回的，第二回不写同一句（seedFresh）
   if (inHome) out.push(seedFresh('ptAfterHome', [`养老院那间屋里，${t}的床空了出来。护工问要不要换个小一点的房间，你说不用。`, `${t}的床头柜你没让人收拾，老花镜、药盒，都还摆在原来的地方。`, `晚上你还是面朝${t}那张床睡，听不见${t}打呼噜，反倒睡不着。`]));
-  else if (withKid) out.push(seedFresh('ptAfterKid', ['那天晚上，你一个人在孩子家的阳台上坐到很晚。孩子们进进出出，说话都放轻了。', `${t}的老花镜你一直放在床头，孩子收拾屋子，你不让动。`, `晚上你一个人在屋里，把${t}的旧衣服叠了又拆、拆了又叠。`]));
+  else if (withKid) out.push(seedFresh('ptAfterKid', [`那天晚上，你一个人在${host ? `${host.name}家` : '孩子家'}的阳台上坐到很晚。${host ? `${host.name}一家` : '孩子们'}进进出出，说话都放轻了。`, `${t}的老花镜你一直放在床头，孩子收拾屋子，你不让动。`, `晚上你一个人在屋里，把${t}的旧衣服叠了又拆、拆了又叠。`]));
   else out.push(seedFresh('ptAfterSelf', [`家里的东西你一样也没动，${t}的牙刷还插在杯子里。`, `${t}的拖鞋还摆在门口，你每天进门都要绕过去。`, `晚上你还是只睡床的一边，另一边留给${t}。`]));
   eff({ money: -Math.round(placeInc() * 0.3 / 100) * 100 });
   return { t: out.join(''), k: 'loss' };
@@ -527,16 +528,19 @@ function bmnLine(r: number): { t: string; who: string } {
     if (S.flags.grandkids && kid) return { t: pick(['第六个本命年。孙辈画了一张画送你，画上的你系着一条大大的红腰带，比人还宽。', '第六个本命年。小孙子听说「本命年要穿红的」，把自己的红领巾解下来，系在了你的手腕上。',
       '第六个本命年。孙辈用压岁钱给你买了一双红袜子，非要看着你穿上。你穿上了，在屋里走了两圈给他们看。', `第六个本命年。一家人在${S.loc.city}的饭店里给你过了七十二岁，孙辈抢着往你碗里夹菜，碗里堆成了小山。`]), who: '孙辈' };
     // 和子女住在一起的，没有「寄来」「回来过年」
-    if (kid && S.flags.oldLive === 'kid') return { t: seedSay('bmn6k', [`第六个本命年。大年三十一早，${kid.name}把一条红腰带放在你枕头边，说是在网上挑了好久。你嘴上说「浪费钱」，当天就系上了。`, `第六个本命年。${kid.name}给你买了一件红毛衣，你说太艳了，穿出去让人笑话。过了几天，你穿着它去楼下晒了一下午太阳。`]), who: kid.name };
-    if (kid) return { t: pick([`第六个本命年。${kid.name}寄来了红袜子，附了一句：「今年少出门，少操心。」`, `第六个本命年。${kid.name}回来过年，从包里掏出一条红腰带，说是在网上挑了好久。你嘴上说「浪费钱」，当天就系上了。`]), who: kid.name };
+    const hk = atKid() ? hostKid() || kid : null; // 住在谁家，就是谁放的（abode.ts）
+    if (hk) return { t: seedSay('bmn6k', [`第六个本命年。大年三十一早，${hk.name}把一条红腰带放在你枕头边，说是在网上挑了好久。你嘴上说「浪费钱」，当天就系上了。`, `第六个本命年。${hk.name}给你买了一件红毛衣，你说太艳了，穿出去让人笑话。过了几天，你穿着它去楼下晒了一下午太阳。`]), who: hk.name };
+    // 同城的孩子不「寄来」
+    if (kid) return { t: pick([whereKid(kid) === 'near' || whereKid(kid) === 'town' ? `第六个本命年。${kid.name}拎着一兜水果过来，最上面放着一双红袜子，说：「今年少出门，少操心。」` : `第六个本命年。${kid.name}寄来了红袜子，附了一句：「今年少出门，少操心。」`, `第六个本命年。${kid.name}回来过年，从包里掏出一条红腰带，说是在网上挑了好久。你嘴上说「浪费钱」，当天就系上了。`]), who: kid.name };
     if (p) return { t: seedSay('bmn6p', [`第六个本命年。${p.name}给你系红腰带，手有点抖，系了三次才系好。`, `第六个本命年。${p.name}说你们俩加起来快一百五十岁了，还系什么红腰带。说完，还是给你系上了。`]), who: p.name };
     return self(seedSay('bmn6s', ['第六个本命年。楼下的老邻居送了你一双红袜子，说她自己也有一双。', '第六个本命年。社区过年发慰问品，里面有一双红袜子。你拿回家，当天就换上了。']));
   }
   if (r === 7) {
-    const kids = kidsAlive().length > 0;
-    const home = S.flags.oldLive === 'kid'; // 和子女住在一起：没有「回来」「临走」
-    return { t: `第七个本命年。老话说「七十三，八十四，阎王不请自己去」。${kids ? home ? seedSay('bmn7h', ['饭桌上谁也没提这句话。那一年，孩子们下班回家都比平时早。', '这句话谁也没提。那一年，孩子们周末哪儿也不去，就在家里陪你看电视。']) : pick(['孩子们谁也不提这句话，只是这一年回来得特别勤。', '过年的饭桌上，谁也没提这句话。临走时，孩子在你床头放了一双红袜子。',
-      `孩子们谁也没提这句话。可那一年，从外地打回来的电话，一个星期比一个星期多。`, '过年那几天，孩子们抢着给你夹菜，谁也不提这句话。你自己倒先笑了：「我还早着呢。」']) : seedSay('bmn7s', ['你自己先把这句话说了出来，笑了一阵。', `你把这句话说给${rural() ? '村口' : '楼下'}的老伙计听，几个人笑了半天，谁也不当真。`])}`, who: kids ? '孩子' : '自己' };
+    const kids = kidsAlive().length > 0, ks = kidsAlive().filter(k => !k.ex), g = kidsW(ks), all = ks.length >= 2 ? '都' : '';
+    // 和子女住在一起：没有「回来」「临走」；「从外地打回来的电话」要有在外地的孩子；一个孩子不写「孩子们」（abode.ts）
+    const home = atKid(), h = hostKid(), hw = h ? h.name : '孩子们', away = grownAt('far', 'abroad').length > 0;
+    return { t: `第七个本命年。老话说「七十三，八十四，阎王不请自己去」。${kids ? home ? seedSay('bmn7h', [`饭桌上谁也没提这句话。那一年，${hw}下班回家都比平时早。`, `这句话谁也没提。那一年，${hw}周末哪儿也不去，就在家里陪你看电视。`]) : pick([`${g}${ks.length >= 2 ? '谁也不提' : '没提'}这句话，只是这一年${away ? '回来' : '来'}得特别勤。`, '过年的饭桌上，谁也没提这句话。临走时，孩子在你床头放了一双红袜子。',
+      away ? `${g}${ks.length >= 2 ? '谁也没提' : '没提'}这句话。可那一年，从外地打回来的电话，一个星期比一个星期多。` : `${g}${ks.length >= 2 ? '谁也没提' : '没提'}这句话。可那一年，${ks.length >= 2 ? '他们' : g}来得比往年勤。`, `过年那几天，${g}抢着给你夹菜，谁也不提这句话。你自己倒先笑了：「我还早着呢。」`]) : seedSay('bmn7s', ['你自己先把这句话说了出来，笑了一阵。', `你把这句话说给${rural() ? '村口' : '楼下'}的老伙计听，几个人笑了半天，谁也不当真。`])}`, who: kids ? '孩子' : '自己' };
   }
   const first = had[0] && had[0] !== '自己' ? had[0] : null;
   return { t: `第${'一二三四五六七八九十'[r - 1]}个本命年。${first ? `有人问你还记不记得第一个本命年。你想了很久，说：「是${first}给我系的红绳。」` : '你已经记不清，第一根红绳是谁给系上的了。'}`, who: '自己' };
@@ -881,8 +885,19 @@ export const ECHO_EVENTS: any[] = [
   } },
 
   // ---- 和孩子的亲疏（actions.ts）：老了以后看得出来 ----
-  { id: 'kidsNear', a: [62, 90], once: 1, w: 5, c: () => (grownClose() ?? 0) >= 75, run: () => { eff({ h: 6, so: 4 }); return { t: S.flags.oldLive === 'kid' ? '一家人住在一起，每天晚上的饭桌都是满的。邻居说你有福气，你嘴上说「他们烦人」，心里高兴。' : '孩子们每个周末都回来，冰箱永远是满的。邻居说你有福气，你嘴上说「他们烦人」，心里高兴。', k: 'good' }; } }, // 和子女同住的不说「回来」
-  { id: 'kidsFar', a: [62, 90], once: 1, w: 5, c: () => { const c = grownClose(); return c != null && c < 35; }, run: () => { eff({ h: -6, so: -3 }); return S.flags.oldLive === 'kid' ? '和孩子住在一个屋檐下，一天也说不上几句话。孩子下班回来就进了自己的屋，门一关，比一个人住还冷清。' : '孩子一年只回来一次，待两天就走。走的那天你送到楼下，转身回来，屋里比原来还空。'; } },
+  { id: 'kidsNear', a: [62, 90], once: 1, w: 5, c: () => (grownClose() ?? 0) >= 75, run: () => {
+    // 和子女同住的不说「回来」；孩子都在外地的不是「每个周末都回来」（abode.ts）
+    eff({ h: 6, so: 4 });
+    const near = grownAt('near', 'town'), far = grownAt('far', 'abroad'), one = far.length === 1 ? far[0] : null;
+    return { t: atKid() ? '一家人住在一起，每天晚上的饭桌都是满的。邻居说你有福气，你嘴上说「他们烦人」，心里高兴。' : near.length ? `${kidsW(near)}每个周末都回来，冰箱永远是满的。邻居说你有福气，你嘴上说「他们烦人」，心里高兴。`
+      : `${one ? `${one.name}在${kidCity(one)}` : '孩子们都在外地'}，可每天晚上的视频一回也没断过。你哪儿疼、药吃没吃，${one ? (one.sex === 'M' ? '他' : '她') : '他们'}比你自己还清楚。邻居说你有福气，你嘴上说「烦人」，心里高兴。`, k: 'good' };
+  } },
+  { id: 'kidsFar', a: [62, 90], once: 1, w: 5, c: () => { const c = grownClose(); return c != null && c < 35; }, run: () => {
+    eff({ h: -6, so: -3 });
+    const near = grownAt('near', 'town')[0];
+    return atKid() ? '和孩子住在一个屋檐下，一天也说不上几句话。孩子下班回来就进了自己的屋，门一关，比一个人住还冷清。'
+      : near ? `${near.name}${kidWhereW(near)}，一个月也难得来一趟。来了坐一会儿，手机响了，就走了。` : '孩子一年只回来一次，待两天就走。走的那天你送到楼下，转身回来，屋里比原来还空。';
+  } },
 
   // ---- 白事之后：过几年还会梦见（丧事本身在去世那个月紧接着写，见 funerals） ----
   { id: 'parDream', a: [20, 95], once: 1, w: 2, c: () => !!lostPar(), run: () => {

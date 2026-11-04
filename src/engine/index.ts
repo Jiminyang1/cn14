@@ -45,3 +45,4 @@ export * from './plans/wed';
 export * from './data';
 export type * from './types';
 export * from './status';
+export * from './abode';

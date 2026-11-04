@@ -42,6 +42,7 @@ import { promoCapSay, promoPm, promoReady, promoSay, promoStuck } from './ladder
 import { planOf } from '../plans';
 import { hobby } from '../hobby';
 import { LIVE_MID, liveFx } from '../budget';
+import { atKid, grownAt, kidCity, kidsW, whereKid } from '../abode';
 
 declare module '../types' {
   interface Flags {
@@ -539,7 +540,7 @@ export const EVENTS = [
       }
       if (t === 'cold') {
         const x = say([[own && S.age < 65, `一场大雪加寒潮，道路结冰，停${kid ? '课' : '课停工'}了好几天。`], [own, `${again ? '又' : ''}来了一场寒潮，水管冻裂了，家里停了三天水。`],
-          [own, '一夜大雪压断了电线，停电停了两天。一家人裹着被子坐在一起，点着蜡烛吃饭。'], [pupil, '下了一场大雪，学校停了课。你和小伙伴在外面堆雪人，手冻得通红也不肯回家。'],
+          [own && (S.fam.married && !!S.fam.partner?.alive || atKid() || kidsAlive().some(k => k.age < 18 && !k.ex)), '一夜大雪压断了电线，停电停了两天。一家人裹着被子坐在一起，点着蜡烛吃饭。'], [pupil, '下了一场大雪，学校停了课。你和小伙伴在外面堆雪人，手冻得通红也不肯回家。'],
           [old, '寒潮来了，你一个冬天没怎么出门，穿着棉袄坐在屋里，手里一直捧着热水杯。'], [own && r, '寒潮过后，地里的菜冻坏了一大片，大棚也压塌了一个。'],
           [own && again, '又是一场寒潮。这回提前给水管裹上了旧棉絮，总算没冻裂。'], [job, '寒潮那几天，早上出门，电动车的坐垫上结了一层霜，手套戴了两层还是冻得发麻。'],
           [inHome, '寒潮来了，养老院不让老人出门，一个星期都关在屋里。你天天趴在窗台上看外面的雪。']]);
@@ -637,13 +638,19 @@ export const EVENTS = [
   { id: 'kidHelpBack', a: [66, 88], once: 1, w: 3, c: () => kidsAlive().some(k => helpBack(k)), run: () => {
     const k = kidsAlive().filter(helpBack).sort((x, y) => Math.abs(y.help) - Math.abs(x.help))[0];
     const ta = k.sex === 'M' ? '他' : '她';
+    // 孩子在哪（abode.ts 的 whereKid）：你就住在 Ta 家的，没有「来接你去家里过年」「接过去住了一个冬天」「很少回来」；在国外的不开车来接
+    const w = whereKid(k), home = w === 'with';
     if (k.help > 0) {
       eff({ h: 3 });
-      if (k.hk !== 'house') return { t: vary('kidHelpCar', [`你住院那几天，${k.name}请了假，在病床边守了两个星期。护士说你家孩子真孝顺。`, `${k.name}开着当年陪嫁的那辆车来接你去家里过年。车已经旧了，${ta}一直没舍得换。`]), k: 'good' };
-      return { t: vary('kidHelpGood', [`你住院那几天，${k.name}请了假，在病床边守了两个星期。护士说你家孩子真孝顺。当年那套婚房的首付，${ta}一直记着。`, S.flags.oldLive === 'kid' || S.flags.grandHelp && !S.late?.gk?.same ? `你住的是${k.name}家朝南的那间屋，是孙辈腾出来的。${ta}说：「这房子当年也有你们的一份。」` : `${k.name}把你接过去住了一个冬天。孙辈的房间腾给了你，${ta}说：「这房子当年也有你们的一份。」`]), k: 'good' }; // 已经跟着孩子住的，不是「接过去住了一个冬天」
+      const car = home ? `周末，${k.name}开着当年陪嫁的那辆车，拉你去郊外转了一圈。车已经旧了，${ta}一直没舍得换。`
+        : w === 'far' ? `${k.name}开了一整天的车，从${kidCity(k)}回来接你去那边过年。开的还是当年陪嫁的那辆车，已经旧了，${ta}一直没舍得换。`
+        : `${k.name}开着当年陪嫁的那辆车来接你去家里过年。车已经旧了，${ta}一直没舍得换。`;
+      const hosp = `你住院那几天，${k.name}${w === 'abroad' ? `从${kidCity(k)}飞了回来` : '请了假'}，在病床边守了两个星期。护士说你家孩子真孝顺。`;
+      if (k.hk !== 'house') return { t: vary('kidHelpCar', w === 'abroad' ? [hosp] : [hosp, car]), k: 'good' };
+      return { t: vary('kidHelpGood', [`你住院那几天，${k.name}${w === 'abroad' ? `从${kidCity(k)}飞了回来` : '请了假'}，在病床边守了两个星期。护士说你家孩子真孝顺。当年那套婚房的首付，${ta}一直记着。`, home ? `你住的是${k.name}家朝南的那间屋，是孙辈腾出来的。${ta}说：「这房子当年也有你们的一份。」` : `${k.name}把你接过去住了一个冬天。孙辈的房间腾给了你，${ta}说：「这房子当年也有你们的一份。」`]), k: 'good' }; // 已经跟着孩子住的，不是「接过去住了一个冬天」
     }
     eff({ h: -3 });
-    return { t: vary('kidHelpSore', [`${k.name}很少回来，逢年过节打个电话，说两句就挂了。有一回喝多了，${ta}说起结婚那年，家里一分钱没帮上。`, `你生病住院，${k.name}来看了一次，坐了半个小时就走了。你想起${ta}结婚那年，你说的那句「房子你们自己想办法」。`]), k: 'bad' };
+    return { t: vary('kidHelpSore', [home ? `住在${k.name}家，一个屋檐下，${ta}一天也跟你说不上几句话。有一回喝多了，${ta}说起结婚那年，家里一分钱没帮上。` : `${k.name}很少回来，逢年过节打个电话，说两句就挂了。有一回喝多了，${ta}说起结婚那年，家里一分钱没帮上。`, `你生病住院，${k.name}来看了一次，坐了半个小时就走了。你想起${ta}结婚那年，你说的那句「房子你们自己想办法」。`]), k: 'bad' };
   } },
   { id: 'famParents', a: [28, 65], gap: 3, max: 5, w: 0.5, c: () => bothParents() && !S.flags.parDiv, run: () => { eff({ h: 2, so: 1 }); return vary('famParents', ['带爸妈去做了一次全面体检，排了一上午的队。爸爸一直说「花这个钱干什么」。', '周末陪妈妈去逛菜市场，她跟每个摊主都介绍「这是我孩子」。', '给爸妈换了一台大电视，遥控器教了三遍。', '过年给爸妈拍了一张合影，洗出来装了框。妈妈把它摆在了电视机旁边。', '带爸妈出去旅游了一趟。爸爸一路上嫌这嫌那，回来以后逢人就讲。', '爸妈结婚纪念日，你订了一家饭店。爸爸说浪费钱，吃完了又让服务员给他们俩拍了张照。', '帮爸妈把老房子的卫生间改成了防滑的，装了扶手。妈妈说：「我们还没老到那个份上。」', `给爸妈买了两张${S.home.city}到海边的车票。妈妈第一次看见海，站在沙滩上，半天没说话。`]); } },
   { id: 'famHome', a: [24, 85], gap: 4, max: 5, w: 0.4, c: () => S.fam.married && !!S.fam.partner && S.fam.partner.alive, run: () => {
