@@ -12,6 +12,8 @@ import { kidClose } from './actions';
 import { MONTHS } from './monthly';
 import { nowM } from './calendar';
 import { PAL_KEPT, PAL_LIFE, rite, tibetan } from './content/echoes';
+import { atKid, hostKid, kidCity, whereKid } from './abode';
+import type { Kid } from './types';
 
 // 换着说：第几次挑就用第几个键，同一条路走下来挑的总是同一句
 let nth = 0;
@@ -56,9 +58,14 @@ function place(il: { treat?: string } | null) {
   if (S.flags.oldLive === 'home') return '养老院';
   if (il?.treat === 'big') return S.loc.kind === 'big' || S.loc.kind === 'capital' ? hospital('end') : '省城大医院';
   if (il?.treat === 'local') return county() ? '县医院' : hospital('end');
-  if (S.flags.oldLive === 'kid') return '孩子家';
+  if (atKid()) return hostW();
   return '家里';
 }
+/** 住在谁家（abode.ts）：写上名字，「在吴禾禾家走了」；孩子先走了、你留下来帮着带孙辈的，还是「孩子家」 */
+const hostW = () => { const h = hostKid(); return h ? `${h.name}家` : '孩子家'; };
+/** 孩子们是不是都在跟前：住在一起、同城的不「赶回来」，在外地、国外的才是（abode.ts 的 whereKid） */
+const away = (ks: Kid[]) => ks.some(k => whereKid(k) === 'far' || whereKid(k) === 'abroad');
+const host = () => atKid() ? hostKid() : null;
 
 // ===== 第一句：几岁、在哪、怎么走的 =====
 function opening(k: string, a: number): string {
@@ -76,7 +83,7 @@ function opening(k: string, a: number): string {
     const y = a - il.at, where = place(il);
     const head = y >= 1 ? `查出${c}的第${y + 1}年，你还是没能挺过去` : `查出${c}还不到一年，你就走了`;
     // 住养老院的：治完了回养老院，最后走在那里（原来写成「走在养老院的病房里」）
-    return il.treat === 'none' ? `${head}。你没有去大医院，在${S.flags.oldLive === 'home' ? '养老院' : S.flags.oldLive === 'kid' ? '孩子家' : '家里'}熬到了最后。` : where === '养老院' ? `${head}，最后走在了养老院里。` : `${head}，走在${where}的病房里。`;
+    return il.treat === 'none' ? `${head}。你没有去大医院，在${S.flags.oldLive === 'home' ? '养老院' : atKid() ? hostW() : '家里'}熬到了最后。` : where === '养老院' ? `${head}，最后走在了养老院里。` : `${head}，走在${where}的病房里。`;
   }
   if (il) return `查出${c}以后，你还没来得及去治，就走了。`;
   if (k === 'dementia') return say([`最后那几年，你渐渐认不出人了。${a}岁，你在${place(null)}走了。`, `${a}岁，你在${place(null)}走了。走之前那几年，你已经记不得自己是谁。`]);
@@ -106,9 +113,17 @@ function company(k: string, a: number): string {
     if (N.pt && a >= 75) return say([`${N.pt.name}在厨房里喊你吃饭，喊了两声，没有人应。`, `${N.pt.name}早上醒来，伸手推了推你，你已经没有了呼吸。`]);
     if (N.pt) return say([`${N.pt.name}接到电话的时候，还在等你回家吃饭。`, `${N.pt.name}赶到的时候，你已经说不出话了。`]);
     if (N.par && a < 50) return `${N.par}白发人送黑发人，${rite() === 'muslim' ? '哭得站不起来' : '在灵前哭得站不起来'}。`;
-    if (N.closeKids.length) return say([`${names(N.closeKids)}连夜赶回来，没能见上最后一面。`, `${names(N.closeKids)}接到电话就往回赶，到家的时候，你已经走了。`, `${names(N.closeKids)}赶到医院的时候，你已经闭上了眼睛。`]);
+    // 住在孩子家的：Ta 就在家里；孩子同城的是赶到医院，在外地的才是连夜往回赶（原来住两站路外、一直同住的，也写「连夜赶回来」）
+    const h = host();
+    if (h && N.kids.includes(h)) return ATTACK.has(k) ? say([`${h.name}听见动静冲进屋，你已经说不出话了。`, `是${h.name}叫的救护车，一路上一直握着你的手。`]) : `${h.name}接到电话赶到医院的时候，你已经闭上了眼睛。`;
+    if (N.closeKids.length) {
+      const ab = N.closeKids.filter(x => whereKid(x) === 'abroad');
+      if (ab.length === N.closeKids.length) return `${names(ab)}从${kidCity(ab[0])}坐了十几个小时的飞机赶回来，没能见上最后一面。`;
+      return away(N.closeKids) ? say([`${names(N.closeKids)}连夜赶回来，没能见上最后一面。`, `${names(N.closeKids)}接到电话就往回赶，到家的时候，你已经走了。`, `${names(N.closeKids)}赶到医院的时候，你已经闭上了眼睛。`])
+        : say([`${names(N.closeKids)}接到电话就赶了过来，到医院的时候，你已经闭上了眼睛。`, `${names(N.closeKids)}赶到的时候，你已经走了。桌上的茶还是温的。`]);
+    }
     // 很少联系的孩子：也来了，只是晚了
-    if (N.kids.length) return `${names(N.kids)}接到电话，第二天才赶到。后事是${N.kids.length > 1 ? '他们' : taW(N.kids[0])}办的。`;
+    if (N.kids.length) return away(N.kids) ? `${names(N.kids)}接到电话，第二天才赶到。后事是${N.kids.length > 1 ? '他们' : taW(N.kids[0])}办的。` : `${names(N.kids)}接到电话赶过来，已经晚了。后事是${N.kids.length > 1 ? '他们' : taW(N.kids[0])}办的。`;
     const G = guardian();
     if (G?.k === 'kin') return `${G.w.name}接到电话连夜赶来，后事都是${taW(G.w)}办的。`;
     if (N.sibs.length) return `是${N.sibs[0].rel}来替你办的后事。`;
@@ -119,9 +134,12 @@ function company(k: string, a: number): string {
   if (N.par && a < 50 && !N.pt) return `${N.par}一直守在床边。白发人送黑发人，${N.par === '爸妈' ? '他们' : N.par === '妈妈' ? '她' : '他'}一下子老了很多。`;
   if (N.pt && N.closeKids.length) return say([`${N.pt.name}握着你的手，${names(N.closeKids)}守在床边${N.gk ? '，孙辈们站在门口不敢出声' : ''}。`, `走的时候，${N.pt.name}、${names(N.closeKids)}都在身边。`]);
   if (N.pt) return say([`${N.pt.name}一直握着你的手，${N.pt.sex === 'M' ? '他' : '她'}说你走的时候很安静。`, `${N.pt.name}在床边守了最后一夜。`]);
-  if (N.closeKids.length) return N.gk >= 2 ? say([`${names(N.closeKids)}${all(N.closeKids)}赶回来了，孙辈们围在床边，屋里挤得站不下。`, `${names(N.closeKids)}${all(N.closeKids)}回来了。孙辈们一个一个进屋叫你，你一个一个应，应到后来，就只是点头。`]) : N.closeKids.length > 1 ? say([`${names(N.closeKids)}守在床边，一直握着你的手。`, `最后那几天，${names(N.closeKids)}轮流陪着你。`]) : say([`${N.closeKids[0].name}守在床边，一直握着你的手。`, `最后那几天，${N.closeKids[0].name}请了假，一直陪着你。`]);
-  if (N.farKids.length) return `${names(N.farKids)}在外地，接到电话往回赶，到的时候已经来不及了。`;
-  if (N.kids.length) return `${names(N.kids)}赶回来，陪你走完了最后一程。`;
+  // 都在跟前的（住在一起、同城）不写「赶回来」
+  if (N.closeKids.length) return N.gk >= 2 ? say([away(N.closeKids) ? `${names(N.closeKids)}${all(N.closeKids)}赶回来了，孙辈们围在床边，屋里挤得站不下。` : `${names(N.closeKids)}${all(N.closeKids)}守在床边，孙辈们挤在门口，屋里站不下。`, `${names(N.closeKids)}${all(N.closeKids)}${away(N.closeKids) ? '回来了' : '来了'}。孙辈们一个一个进屋叫你，你一个一个应，应到后来，就只是点头。`]) : N.closeKids.length > 1 ? say([`${names(N.closeKids)}守在床边，一直握着你的手。`, `最后那几天，${names(N.closeKids)}轮流陪着你。`]) : say([`${N.closeKids[0].name}守在床边，一直握着你的手。`, `最后那几天，${N.closeKids[0].name}请了假，一直陪着你。`]);
+  // 很少联系的孩子（亲疏低）不一定在外地：同城的是「赶过来」
+  const h = host();
+  if (N.farKids.length) return h && N.farKids.includes(h) ? `${h.name}那几天一直在加班。回到家的时候，你已经走了。` : away(N.farKids) ? `${names(N.farKids)}在外地，接到电话往回赶，到的时候已经来不及了。` : `${names(N.farKids)}接到电话赶过来，到的时候已经来不及了。`;
+  if (N.kids.length) return h && N.kids.includes(h) ? `${h.name}请了假，陪你走完了最后一程。` : `${names(N.kids)}${away(N.kids) ? '赶回来' : '赶过来'}，陪你走完了最后一程。`;
   const G = guardian(), m = S.late?.mate?.alive ? S.late.mate : null;
   if (G?.k === 'kin') return `${G.w.name}守在床边。公证书上写好的那些事，${taW(G.w)}一件一件都照着办了。`;
   if (G?.k === 'pal') return `${G.w.name}拄着拐杖来了，在床边坐了一下午。走的时候，${taW(G.w)}握着你的手说：「你先走，我随后就来。」`;

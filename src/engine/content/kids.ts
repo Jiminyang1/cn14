@@ -28,6 +28,7 @@ import { anyParent, parentRetired, parentsWord } from '../parents';
 import { hhIncome } from '../housing';
 import { liquidBalance } from '../accounts';
 import { pz } from '../personality';
+import { whereKid } from '../abode';
 
 declare module '../types' {
   interface Kid {
@@ -586,8 +587,8 @@ export const KIDS_EVENTS: any[] = [
     return `过年回去，${k.name}跟你客客气气的，有什么事都先问${p.name}。那天夜里，${p.name}跟你说：「你也看见了，这个家就跟我们${p.sex === 'F' ? '娘儿俩' : '爷儿俩'}过日子似的。」你没接话，${t}在隔壁屋里打游戏，声音开得很大。`;
   } },
   // 老了：小时候没在身边的孩子，现在也不在你身边
-  // mid.ts 的 kcOld 已经写过这个孩子住在哪儿、来得勤不勤的，不再写
-  { id: 'kdOld', a: [62, 88], once: 1, w: 4, c: () => !!lbGrown() && !S.flags.oldLive && S.done['kcOld.' + lbGrown().name] == null, run: () => {
+  // mid.ts 的 kcOld 已经写过这个孩子住在哪儿、来得勤不勤的，不再写；「现在也不在你身边」：Ta 得真在外地、国外（abode.ts 的 whereKid）
+  { id: 'kdOld', a: [62, 88], once: 1, w: 4, c: () => !!lbGrown() && !S.flags.oldLive && S.done['kcOld.' + lbGrown().name] == null && ['far', 'abroad'].includes(whereKid(lbGrown())), run: () => {
     const k = lbGrown(), t = ta(k), c = k.close ?? 70;
     // 孩子就住在同一座城市的（content/grown.ts 的 Kid.dist）：不是隔着电话，是隔着几站路
     const near = k.dist === 'here' && k.city === S.loc.city;

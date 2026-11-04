@@ -5,7 +5,7 @@ import { Head } from './Head';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   AX, AX_NAME, CAUSE, EDU_LV, FAM_HOUSE_N, JOBS, PBY, S, axWord, calMonth, calYear, leOf, partnerPay, partnerTrait, persWords, placeName, shownZ, statusLabel,
-  loanBal, loanArrears, loanPayY, loveWord, parentIncome, parentRetired, custodian, childSupport, closeWord, parClose, kidClose, parentWorkLoc, awayFromHome, ptJobName, Q_WORD, wan, wanM, monthlyPay, inheritedValue, netWorth, anyParent, opinion, heading, ACTS, actState, forksOf, liveTags,
+  loanBal, loanArrears, loanPayY, loveWord, parentIncome, parentRetired, custodian, childSupport, closeWord, parClose, kidClose, parentWorkLoc, awayFromHome, ptJobName, Q_WORD, wan, wanM, monthlyPay, inheritedValue, netWorth, anyParent, opinion, heading, ACTS, actState, forksOf, liveTags, hostKid,
   type Companion, type Doc, type Partner,
 } from '../engine';
 import { ageK, game } from '../game/controller';
@@ -332,7 +332,7 @@ function myHome() {
   const H = S.house, F = S.flags;
   const own = H ? H.city + ' · 约' + wan(H.v) : '';
   if (H && H.city === S.loc.city) return own;
-  const now = F.oldLive === 'home' ? '住养老院' : F.oldLive === 'kid' || F.grandHelp ? '住在子女家' : S.loc.kind === 'rural' ? '农村自家的房子' : '租房';
+  const now = F.oldLive === 'home' ? '住养老院' : F.oldLive === 'kid' || F.grandHelp ? (hostKid() ? `住在${hostKid().name}家` : '住在子女家') : S.loc.kind === 'rural' ? '农村自家的房子' : '租房';
   return H ? `${now}（${own}）` : now;
 }
 

@@ -16,6 +16,7 @@ import { kinLT, qMonth } from './mortality';
 import { makeName } from './names';
 import { loveOf, partnerInc, partnerJob } from './romance';
 import { placeInc } from './place';
+import { atKid, comeW, kidsW, moveOutKid, settleKids } from './abode';
 
 declare module './types' {
   interface Flags {
@@ -195,9 +196,11 @@ function parentGone(who: 'dad' | 'mom') {
 }
 // 配偶去世：一起走过了几年之外，按怎么认识的、走的时候身边有谁挑一句（seedSay）
 function ptDeathLine(pt: Partner) {
-  const y = S.age - pt.marriedAt, ta = pt.sex === 'M' ? '他' : '她', kids = S.fam.kids.some(k => k.alive && k.age >= 18);
+  const y = S.age - pt.marriedAt, ta = pt.sex === 'M' ? '他' : '她', g = kidsAlive().filter(k => k.age >= 18 && !k.ex), kids = g.length > 0;
+  // 孩子在哪（abode.ts）：外地的「赶回来」，同城的「赶过来」，住在一起的就守在床边；一个孩子写名字，不写「孩子们都」
+  const come = g.some(k => comeW(k) === '赶回来') ? '赶回来了' : g.some(k => comeW(k)) ? '赶过来了' : '守在床边';
   return `${pt.name}去世了，享年${pt.age}岁。` + seedSay('ptDie', [`你们一起走过了${y}年。`, `你们一起走过了${y}年。走的前一天，${ta}还在念叨阳台上的花该浇水了。`, `${ta}是在医院走的，你一直握着${ta}的手。你们一起走过了${y}年。`,
-    [kids, `孩子们都赶回来了。你们一起走过了${y}年，最后那几天，${ta}一直在问你吃饭了没有。`], [pt.how === 'school', `你们是上学时认识的，后来一起走过了${y}年。你到现在还记得${ta}那时候的样子。`],
+    [kids, `${kidsW(g)}${g.length >= 2 ? '都' : ''}${come}。你们一起走过了${y}年，最后那几天，${ta}一直在问你吃饭了没有。`], [pt.how === 'school', `你们是上学时认识的，后来一起走过了${y}年。你到现在还记得${ta}那时候的样子。`],
     [pt.how === 'work', `你们是在单位认识的，那时候${ta}的座位在你斜对面。后来一起走过了${y}年。`], [pt.how === 'blind', `当年是相亲认识的，头一回见面，你们俩都没怎么说话。后来一起走过了${y}年。`]]);
 }
 function familyDeaths() {
@@ -270,10 +273,11 @@ function kidGone(k: Kid) {
     out.push('那以后很久，家里没有人笑过。');
   }
   // 一直跟着这个孩子住的（S.flags.oldLive、grandHelp 都是「和子女住」）：Ta 留下了孩子的，留下来帮着带；没有的，那个家里没有你的孩子了，搬出来
-  const we = f.married && f.partner?.alive;
-  if (!kidsAlive().length && (S.flags.oldLive === 'kid' || S.flags.grandHelp)) {
+  // 住的就是 Ta 家（abode.ts 的 oldWith；去 Ta 那边带孙辈的也是）：原来只看还有没有别的孩子，住在儿子家、儿子走了，还写成住在另一个孩子家
+  const we = f.married && f.partner?.alive, host = atKid() && (S.flags.oldWith === n || !S.flags.oldWith && (S.late?.gk?.of === n || !kidsAlive().length));
+  if (host) {
     if (k.gk) out.push(`${we ? '你们' : '你'}没有搬走，留下来帮着带${ta}的孩子。`);
-    else { S.flags.oldLive = undefined; S.flags.grandHelp = undefined; out.push(we ? `那之后，你们从${ta}家搬了出来。` : `那之后，你从${ta}家搬了出来，一个人住。`); }
+    else { moveOutKid(); out.push(we ? `那之后，你们从${ta}家搬了出来。` : `那之后，你从${ta}家搬了出来，一个人住。`); }
   }
   major(out.join(''), 'loss');
   (S.flags.kidLost ||= []).push({ name: n, sex: k.sex, age: a, at: me, m: nowM(), ...(k.gk ? { gk: k.gk } : {}) });
@@ -396,6 +400,7 @@ function kidsMonth(m: number) {
 }
 // 孩子的生日那个月：每年一次的结婚、生孩子判定
 function kidBirthday(k: Kid) {
+  if (k.age >= 22) settleKids(); // 成家立业的年纪：落脚的城市记下来（abode.ts），你以后搬了家，孩子还在那里
   // 今年要结婚：先由抉择 kidhome 定家里出多少钱。不打算结婚的、离过婚的（再婚在 content/grown.ts 写）不走这一步
   if (k.age >= 23 && k.age <= 38 && !k.married && !k.wed && k.ln !== 'single' && k.div == null && k.rt !== 1 && chance(0.11)) k.wed = 1;
   if (k.married && (k.gk || 0) < 2 && k.age <= 42 && chance(0.12)) {

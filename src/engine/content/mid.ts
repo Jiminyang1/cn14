@@ -32,6 +32,7 @@ import { UNI_YEARS, uniFee } from '../finance';
 import { pz } from '../personality';
 import { PLANS } from '../plans';
 import { GROWN_DEC, GROWN_DOM, GROWN_EVENTS, abroadOf, colDef, colPull, farCity, grownDecisions, grownMonth, midCity, mjOf, nearCity } from './grown';
+import { whereKid, kidCity, kidWhereW } from '../abode';
 
 declare module '../types' {
   interface Kid {
@@ -388,7 +389,7 @@ const abKid = () => kidsAlive().find(k => !k.ex && k.abroad && k.age >= 20);
 /** 老了以后写孩子在哪儿的那一个：落了脚、三十五岁以上、没和你住在一起、没吵翻（离得最近的那个） */
 const DIST_N: Record<string, number> = { here: 0, near: 1, far: 2, abroad: 3 };
 // 留守长大、和你生分的那个，kids.ts 的 kdOld 写过了（一个月打一次电话）：这里不再写
-const oldKid = () => S.flags.oldLive || S.flags.grandHelp ? undefined : kidsAlive().filter(k => !k.ex && k.set != null && k.age >= 35 && !k.live && !k.rent && !(k.feud != null && k.mend == null) && !(S.done.kdOld != null && (k.awayY || 0) >= 5))
+const oldKid = () => S.flags.oldLive || S.flags.grandHelp ? undefined : kidsAlive().filter(k => !k.ex && k.set != null && k.age >= 35 && !k.live && !k.rent && whereKid(k) !== 'with' && !(k.feud != null && k.mend == null) && !(S.done.kdOld != null && (k.awayY || 0) >= 5))
   .sort((a, b) => DIST_N[a.dist || 'here'] - DIST_N[b.dist || 'here'])[0];
 export const MID_EVENTS: any[] = [
   ...GROWN_EVENTS, // 孩子长大以后的回响（grown.ts）
@@ -403,12 +404,13 @@ export const MID_EVENTS: any[] = [
   } },
   // 老了以后：孩子离你多远（和孩子住在一起的、住养老院的不写；和你吵翻了还没和好的不写）
   { id: 'kcOld', a: [60, 100], once: 1, w: 5, c: () => !!oldKid(), run: () => {
-    const k = oldKid(), t = ta(k);
-    if (k.abroad) return sayK('kcOldA', k, [`${k.name}在${k.city}待了快二十年了。${(k.gk || 0) > 0 ? '孙辈叫你的那一声，有点洋腔洋调。' : ''}${t}说接你过去住，你去过两回，住不惯，又回来了。`,
+    const k = oldKid(), t = ta(k), w = whereKid(k);
+    // 现在离你多远只问 abode.ts（whereKid）：你后来搬去了 Ta 那座城市的，不再写「从外地回来」
+    if (w === 'abroad') return sayK('kcOldA', k, [`${k.name}在${k.city}待了快二十年了。${(k.gk || 0) > 0 ? '孙辈叫你的那一声，有点洋腔洋调。' : ''}${t}说接你过去住，你去过两回，住不惯，又回来了。`,
       `${k.name}在${k.land}入了籍。${t}说这样出入方便，你说：「你自己知道就行。」挂了电话，你在阳台上站了很久。`, `每年春节，${k.name}从${k.city}打来视频，隔着屏幕给你拜年。你把手机立在饭桌上，像是${t}也坐在那儿。`]);
-    if (k.dist === 'far') return sayK('kcOldF', k, [`过年${k.name}一家从${k.city}回来，住了五天。走的那天，你往后备箱里塞了两箱吃的。车开走了，屋里一下子空了。`,
+    if (w === 'far' && k.dist !== 'near') return sayK('kcOldF', k, [`过年${k.name}一家从${k.city}回来，住了五天。走的那天，你往后备箱里塞了两箱吃的。车开走了，屋里一下子空了。`,
       `${k.name}在${k.city}，一年回来一趟。每回走，你都说「不用惦记我」，说完自己先转过身去。`, `${k.name}说等退休了就回来陪你。你算了算，那时候你都快九十了。`]);
-    if (k.dist === 'near') return sayK('kcOldN', k, [`${k.name}在${k.city}，开车两三个钟头。你过生日那天，${t}请了假回来，进门先去厨房看了看冰箱。`, `${k.name}说高铁一个钟头，想回就回。可一年下来，也就回来了五六趟。你不怪${t}，${t}忙。`,
+    if (w === 'far') return sayK('kcOldN', k, [`${k.name}在${k.city}，开车两三个钟头。你过生日那天，${t}请了假回来，进门先去厨房看了看冰箱。`, `${k.name}说高铁一个钟头，想回就回。可一年下来，也就回来了五六趟。你不怪${t}，${t}忙。`,
       `${k.name}每个月从${k.city}回来一趟，帮你把药分好，装进一个格子药盒里。`]);
     // 同一座城市：亲的隔三岔五来，不亲的一个月来不了一回
     S.done['kcOld.' + k.name] = S.age; // kids.ts 的 kdOld 不再写这个孩子
