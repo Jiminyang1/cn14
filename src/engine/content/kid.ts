@@ -102,28 +102,30 @@ const firstPay = () => isWorking() && S.jobs.length >= 1 && S.age - S.jobs[0].ag
 // st：年龄段（0 学龄前、1 小学、2 十岁以后），g：同一类（兴趣班和奥数、留守的几道、农村的两道）——抽签时同段、同类的打折
 interface KidQ { id: string; a: [number, number]; p: number; m?: number[]; c?: () => boolean; w: () => number; o?: 1; lite?: 1; st: number | (() => number); g?: string }
 const KID: KidQ[] = [
-  { id: 'kidOut', a: [2, 3], p: 0.8, st: 0, lite: 1, w: () => 0.7 },
+  // 权重：原来几道最常见的（签字、第一次出门、捡钱包、幼儿园第一天、那双球鞋）一半以上的局都有，新玩家第四局就猜得到；压下来，一副牌里的题散一些
+  { id: 'kidOut', a: [2, 3], p: 0.8, st: 0, lite: 1, w: () => 0.45 },
   // 幼儿园第一天：入园那个月由 schedule.ts 排（没上幼儿园的没有）
-  { id: 'kidKg', a: [2, 5], p: 0, st: 0, w: () => rural() ? 0.55 : 0.7 },
+  { id: 'kidKg', a: [2, 5], p: 0, st: 0, w: () => rural() ? 0.35 : 0.45 },
   { id: 'kidClass', a: [5, 7], p: 0.7, st: 0, g: 'class', o: 1, c: () => !rural() && S.q >= 2 && !!parentsWord(), w: () => !rural() && !S.flags.mig && S.q >= 2 ? (S.q >= 4 ? 1.2 : 0.6) : 0 },
   // 跟爸妈去城里上学：快上小学的那个夏天
   { id: 'kidGoCity', a: [5, 7], p: 0.99, m: [5, 6, 7, 8], st: 0, g: 'lb', o: 1, w: () => S.flags.lb === 'both' ? 4 : 0,
     c: () => S.flags.lb === 'both' && bothParents() && !S.flags.parDiv && !S.school && calYear() === entryYear() && !!workCity() },
   // 两种话：民族语言、和普通话差得远的方言（粤闽客吴湘赣晋）常见；只是口音的（东北、华北）不问
   { id: 'kidTongue', a: [6, 9], p: 0.6, st: 1, o: 1, c: () => tongueW() > 0 && !!S.school, w: tongueW },
-  { id: 'kidPet', a: [6, 11], p: 0.45, st: 1, lite: 1, c: () => !!S.school && S.done.pet == null, w: () => 0.9 },
-  { id: 'kidWallet', a: [7, 10], p: 0.6, m: TERM, st: 1, lite: 1, c: () => !!S.school, w: () => 1 },
+  { id: 'kidPet', a: [6, 11], p: 0.45, st: 1, lite: 1, c: () => !!S.school && S.done.pet == null, w: () => 0.6 },
+  { id: 'kidWallet', a: [7, 10], p: 0.6, m: TERM, st: 1, lite: 1, c: () => !!S.school, w: () => 0.6 },
   { id: 'kidSummer', a: [6, 10], p: 0.5, m: [7, 8], st: 1, g: 'lb', o: 1, c: () => S.flags.lb === 'both' && !!parentsWord(), w: () => S.flags.lb === 'both' ? 1.5 : 0 },
   { id: 'kidNY', a: [5, 11], p: 0.5, m: [12, 1], st: 1, g: 'lb', o: 1, c: () => !!outW(), w: () => S.flags.lb ? 3 : 0 },
   { id: 'kidFight', a: [6, 12], p: 0.4, st: 1, c: () => bothParents() && !S.flags.parDiv && !S.flags.lb, w: () => S.flags.lb ? 0 : 0.7 },
   { id: 'kidOly', a: [8, 11], p: 0.6, m: TERM, st: 1, g: 'class', o: 1, c: () => !rural() && S.school === '小学' && !!parentsWord(),
     w: () => !rural() && !S.flags.mig && (S.q >= 4 || S.q >= 3 && S.loc.kind !== 'city') ? 1.5 : 0 },
   { id: 'kidFarm', a: [8, 12], p: 0.5, m: [5, 6, 9, 10], st: 1, g: 'farm', o: 1, c: () => rural() && homeRural() && !!S.school, w: () => S.rural && !S.flags.mig ? 1.5 : 0 },
-  { id: 'kidSign', a: [8, 12], p: 0.5, m: TERM, st: 1, lite: 1, c: () => !!S.school, w: () => 1 },
+  { id: 'kidSign', a: [8, 12], p: 0.5, m: TERM, st: 1, lite: 1, c: () => !!S.school, w: () => 0.65 },
   { id: 'kidBully', a: [8, 12], p: 0.5, m: TERM, st: 2, c: () => !!S.school, w: () => 1 },
-  { id: 'kidMoney', a: [8, 13], p: 0.45, m: [1, 2], st: 2, lite: 1, w: () => 0.9 }, // 压岁钱：春节在 1 月下旬到 2 月中旬
-  { id: 'kidCopy', a: [9, 13], p: 0.5, m: TERM, st: 2, lite: 1, c: () => !!S.school, w: () => 0.8 },
-  { id: 'kidShoes', a: [10, 13], p: 0.6, m: TERM, st: 2, lite: 1, o: 1, c: () => !!S.school, w: () => S.q <= 3 ? (S.rural ? 0.5 : 0.8) : 0 },
+  { id: 'kidMoney', a: [8, 13], p: 0.45, m: [1, 2], st: 2, lite: 1, w: () => 0.6 }, // 压岁钱：春节在 1 月下旬到 2 月中旬
+  { id: 'kidCopy', a: [9, 13], p: 0.5, m: TERM, st: 2, lite: 1, c: () => !!S.school, w: () => 0.7 },
+  // 球鞋是出身题：城里家境一般、又不说方言的孩子，出身题里几乎只剩它（原来四局里三局抽到）：权重压低，出身题本来就少的孩子也不一定先抽出身题（见 kidDeck）
+  { id: 'kidShoes', a: [10, 13], p: 0.6, m: TERM, st: 2, lite: 1, o: 1, c: () => !!S.school, w: () => S.q <= 3 ? (S.rural ? 0.3 : 0.45) : 0 },
   // 县城的初中、回老家读初中：小学最后一年的春天
   { id: 'kidCounty', a: [10, 13], p: 0.99, m: [3, 4, 5, 6], st: 2, g: 'farm', o: 1, w: () => S.rural && !S.flags.mig ? 1.3 : 0,
     c: () => rural() && homeRural() && S.school === '小学' && calYear() === S.schoolEnd && !!(homeWord() || carer()) },
@@ -156,8 +158,9 @@ export function kidDeck(): string[] {
     return q;
   };
   // 先抽一道出身题；出身题多的（留守又是农村的、随迁的）有机会再抽一道
-  const org = KID.filter(q => q.o);
-  if (draw(org)) {
+  // 出身题少的（城里、家境一般、不说方言的：出身题里只剩那双球鞋）不一定先抽一道出身题，原来这样的孩子个个抽到球鞋
+  const org = KID.filter(q => q.o), orgW = org.reduce((t, q) => t + wt(q), 0);
+  if (chance(Math.min(1, orgW / 0.9)) && draw(org)) {
     const rest = org.filter(q => !deck.includes(q.id)).reduce((t, q) => t + wt(q), 0);
     if (rest > 0 && chance(Math.min(0.7, rest / 4))) draw(org);
   }
@@ -819,7 +822,10 @@ export const KID_ECHOES: any[] = [
   { id: 'echoShoes', a: [16, 32], once: 1, w: 6, c: () => !!kp('kidShoes') && working() && firstPay(), run: () => {
     const k = kp('kidShoes'), w = pw0(); eff({ h: 3 });
     if (k === 'want') { const was = kx().shoes || w; return w ? `领到第一个月工资，你给${w}买了一部新手机。${ta(w)}嘴上说浪费，转头就发了朋友圈。你想起那年${was === w ? ta(w) : was}给你买的那双球鞋，那个月家里的菜里很少见到肉。` : `领到第一个月工资，你想起那年${was || '家里'}给你买的那双球鞋。现在你买得起了，却没人可以买给了。`; }
-    if (k === 'skip') return '领到第一个月工资，你想买那双鞋。它早就停产了，你在网上翻了半天，才找到一双复刻的，尺码比当年大了好几号。你还是买了。'; // 隔了十来年，店里不会还有库存
+    // 隔了十来年，店里不会还有库存。几种完全不同的走法（原来一种，六局里两局一字不差）
+    if (k === 'skip') return seedSay('shoesSkip', ['领到第一个月工资，你想买那双鞋。它早就停产了，你在网上翻了半天，才找到一双复刻的，尺码比当年大了好几号。你还是买了。',
+      `领到第一个月工资，你给${w || '家里'}买了一双新鞋。${w ? ta(w) + '问你自己的呢' : '有人问你自己的呢'}，你说不缺。那双球鞋，你后来一直没买。`,
+      '领到第一个月工资，你走进商场的运动鞋店，一双一双看过去。当年那一款早就没有了，你试了一双新的，站在镜子前看了半天，又放了回去。']);
     return `领到第一个月工资那天，你想起那双自己攒钱买的鞋。鞋底磨平了也没扔，现在还在${homeRural() ? '老家' : '家里'}的鞋柜里。`;
   } },
   { id: 'echoFarm', a: [22, 50], once: 1, w: 3, c: () => !!kp('kidFarm') && S.indep && (kp('kidFarm') !== 'study' || !!pw0()), run: () => {

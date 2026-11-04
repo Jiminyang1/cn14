@@ -42,8 +42,9 @@ export const TAGS: [Tag, (L: Life) => boolean][] = [
   [{ k: 'demol', n: '拆二代', d: '家里的老房子拆迁了', r: 2 }, L => L.flags.demol != null],
   [{ k: 'rich', n: '千万家财', d: '存款最多时超过一千万', r: 3 }, L => L.stats.maxMoney >= 1e7],
   [{ k: 'debt', n: '带着债走', d: '离开时还欠着钱', r: 3 }, L => (L.debt || 0) > L.money + 1e4],
-  [{ k: 'firstlove', n: '和初恋走到了一起', d: '少年时喜欢的那个人，后来成了伴侣', r: 3 }, L => !!L.ppl?.crush && loveName(L) === L.ppl.crush.name],
-  [{ k: 'pal', n: '一辈子的朋友', d: '和发小的交情一直没断', r: 1 }, L => !!L.ppl?.pal && L.ppl.pal.close >= PAL_LIFE],
+  [{ k: 'firstlove', n: '和初恋走到了一起', d: '少年时喜欢的那个人，后来成了伴侣', r: 2 }, L => !!L.ppl?.crush && loveName(L) === L.ppl.crush.name],
+  // 早早没了的、闹翻过的发小不算（echoes.ts 的 palFate）
+  [{ k: 'pal', n: '一辈子的朋友', d: '和发小的交情一直没断', r: 1 }, L => !!L.ppl?.pal && L.ppl.pal.close >= PAL_LIFE && L.ppl.pal.fate !== 'early' && L.ppl.pal.fell == null],
   [{ k: 'nowed', n: '自己选的路', d: '决定不结婚，一个人过了这一辈子', r: 2 }, L => !L.fam.partner && L.flags.divorced == null && L.flags.soloAt != null && L.age >= 40],
   [{ k: 'solo', n: '一个人过', d: '一辈子没有结婚', r: 3 }, L => !L.fam.partner && L.flags.divorced == null && L.flags.soloAt == null && L.age >= 40],
   [{ k: 'divorce', n: '离过婚', d: '', r: 2 }, L => L.flags.divorced != null],
@@ -204,12 +205,15 @@ export const MOMENTS: MomentDef[] = [
   { k: 'hero', w: 9, p: 0.04, at: evAt('hero'), t: (L, he, a) => `${a}岁那年夏天，${he}跳进河里，救起了一个落水的孩子。那家人后来每年过年都来看${he}。` },
   { k: 'boom', w: 9, p: 0.018, at: L => venture(L) === 'boom' && joined(L) ? L.done.dec_venture : null, t: (L, he, a) => quitFor(L) ? `${a}岁那年，${he}辞了工作，跟着发小${L.ppl.pal.name}去${L.ppl.pal.city || '外地'}创业，赌赢了。` : `${a}岁那年，${he}把一笔钱投进了发小${L.ppl.pal.name}的公司，几年后翻了好几倍。` },
   { k: 'parEarly', w: 8, p: 0.072, at: L => parEarly(L)?.p.diedAt, t: (L, he, a) => { const x = parEarly(L), w = x.w === 'dad' ? '爸爸' : '妈妈'; return a === 0 ? `${w}在${he}出生那年就走了，${he}不记得${w}的样子。` : `${a}岁那年，${he}的${w}走了。`; } },
-  { k: 'viral', w: 7, p: 0.057, at: evAt('viral'), t: (L, he, a) => `${a}岁那年，${he}随手拍的一段视频火了，一夜之间涨了二十多万粉丝；一个月以后，热度就过去了。` },
+  // 火了的、撞了的是哪一种（events.ts 的 viralK、crashK），小传跟着写
+  { k: 'viral', w: 7, p: 0.04, at: evAt('viral'), t: (L, he, a) => `${a}岁那年，${he}${({ work: '上班时被同事拍下的一段视频', help: '扶起路边一个老人的视频', square: '在广场上跳舞的视频' } as Record<string, string>)[L.flags.viralK] || '随手拍的一段视频'}火了，几十万人看过；一个月以后，热度就过去了。` },
   { k: 'bust', w: 7, p: 0.017, at: L => venture(L) === 'bust' && joined(L) ? L.done.dec_venture : null, t: (L, he, a) => quitFor(L) ? `${a}岁那年，${he}跟着发小${L.ppl.pal.name}去创业，赔光了积蓄。` : `${a}岁那年，${he}投给发小${L.ppl.pal.name}的钱，跟着那家公司一起没了。` },
   { k: 'meh', w: 4, p: 0.01, at: L => venture(L) === 'meh' && quitFor(L) ? L.done.dec_venture : null, t: (L, he, a) => `${a}岁那年，${he}辞了工作，跟着发小${L.ppl.pal.name}去${L.ppl.pal.city || '外地'}创业，干了三年，不赚也不亏。` },
   { k: 'missed', w: 6, p: 0.016, at: L => venture(L) === 'boom' && L.flags.ventureNo != null ? L.flags.ventureNo : null, t: (L, he, a) => `${a}岁那年，发小${L.ppl.pal.name}拉${he}去${L.ppl.pal.city || '外地'}创业，${he}没去；后来那家公司做成了。` },
   { k: 'sibEarly', w: 6, p: 0.02, at: L => sibEarly(L)?.diedAt, t: (L, he, a) => { const x = sibEarly(L); return `${a}岁那年，${he}的${x.rel}走了，才${x.age}岁。`; } },
-  { k: 'crash', w: 6, p: 0.11, at: evAt('crash'), t: (L, he, a) => `${a}岁那年，${he}过马路时被一辆闯红灯的车撞了，在医院躺了三个月。` },
+  { k: 'crash', w: 6, p: 0.04, at: evAt('crash'), t: (L, he, a) => `${a}岁那年，${he}${L.flags.crashK === 'ebike' ? '骑电动车被一辆货车刮倒，锁骨断了' : L.flags.crashK === 'bus' ? '坐的大巴在高速上追了尾，腰伤了，在床上躺了三个月' : '过马路时被一辆闯红灯的车撞了，在医院躺了三个月'}。` },
+  // 发小早早没了（echoes.ts 的 palEarly）
+  { k: 'palEarly', w: 7, p: 0.09, at: L => L.ppl?.pal?.fate === 'early' && !L.ppl.pal.alive ? L.done.palGone : null, t: (L, he, a) => `${a}岁那年，${he}最好的朋友${L.ppl.pal.name}走了，才${a}岁上下。` },
   // 七十五岁以后查出来、挺过来的：说的是又活了多少年（九十三岁查出、九十八岁走的，「治了五年，挺了过来」读着不对）
   { k: 'survivor', w: 5, p: 0.13, at: L => L.flags.survivor ? illAt(L)?.a : null, t: (L, he, a) => { const d = illAt(L).rows.find(r => r[0] === '诊断')?.[1] || '大病', end = L.death?.age ?? L.age; return a >= 75 ? `${a}岁那年，${he}查出了${d}，硬是挺了过来，又过了${end - a}年。` : `${a}岁那年，${he}查出了${d}，治了五年，挺了过来。`; } },
   { k: 'badCredit', w: 5, p: 0.029, at: L => L.flags.badCredit, t: (L, he, a) => `${a}岁那年，房贷还不上，房子被法拍了。` },
@@ -297,6 +301,9 @@ function lateLine(L: Life, he: string): string {
 function palLine(L: Life, he: string) {
   const p = L.ppl?.pal; if (!p) return '';
   const gone = !p.alive && L.done.palGone != null ? L.done.palGone : null;
+  // 早早没了的、闹翻过的（echoes.ts 的 palFate）：说的是那一件事
+  if (p.fate === 'early' && gone != null) return `小时候最好的朋友${p.name}，在${he}${gone}岁那年就走了，${he}记了一辈子。`;
+  if (p.fell != null) return p.made != null ? `小时候最好的朋友${p.name}，${p.fell}岁那年闹翻了，到${p.made}岁才和好。` : `小时候最好的朋友${p.name}，${p.fell}岁那年闹翻了，到最后也没和好。`;
   if (p.close >= PAL_LIFE) return gone != null ? `${p.at}岁时认识的${p.name}，做了${he}一辈子的朋友，在${he}${gone}岁那年先走了。` : `${p.at}岁时认识的${p.name}，做了${he}一辈子的朋友。`;
   if (p.close >= PAL_KEPT) return gone != null ? `小时候最好的朋友${p.name}，交情一直没断，做了${gone - p.at}年的朋友。` : `小时候最好的朋友${p.name}，这些年联系不多，交情一直还在。`;
   return gone != null ? `小时候最好的朋友${p.name}，后来渐渐走远了；${p.name}走的消息，${he}是在老同学群里看到的。` : `小时候最好的朋友${p.name}，后来渐渐走远了。`;
