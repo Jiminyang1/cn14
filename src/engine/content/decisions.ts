@@ -8,10 +8,10 @@ import { BIG, BIRTH_TOTAL, NATION, PBY } from '../data';
 import { CAUSE } from '../mortality';
 import { EDU_LV, HS_NAME, admit, enroll, pickMajor, gkCandidates, gkLines, gkPool, gkRank, gkResolve, gkScore, gkShock, hsTier, schoolStart, tutorFee } from '../education';
 import { gkApps, gkBase, gkLabel, gkMore, gkPick, gkSheet } from './gaokao';
-import { ILL, oop, reimburse } from '../health';
-import { JOBS, RAISE, RESID_LOW, RESID_PENSION_JOBS, civilTry, didJob, gig, gradJob, hire, hireInCity, homeJob, isWorking, pickJob, pickVocMj, quitJob, raise, retire, workInCity } from '../career';
+import { ILL, illSurviveP, oop, reimburse } from '../health';
+import { JOBS, RAISE, RESID_LOW, RESID_PENSION_JOBS, civilP, civilTry, didJob, gig, gradJob, hire, hireInCity, homeJob, isWorking, pickJob, pickVocMj, quitJob, raise, retire, workInCity } from '../career';
 import { supportOf } from '../family';
-import { LOVE_COLD, MEET_HOW, togYrs, READY0, READY_K, becameJob, breakUp, bianzhi, soon, wedAgeOK, wedMark, wedTerms, famSay, famView, feelWord, loveOf, loveWord, noteLove, partnerBrief, selfP, theirWhys, matchmaker, mShift, mutualP, myEdu, partnerInc, partnerJob, partnerLoc, partnerRows, pickW, ptJobName, theirPar, theirView, togetherLine, wedLine, worstOf } from '../romance';
+import { LOVE_COLD, MEET_HOW, togYrs, READY0, READY_K, becameJob, breakUp, bianzhi, soon, wedAgeOK, wedMark, wedTerms, famSay, famView, feelWord, loveOf, loveWord, noteLove, partnerBrief, selfP, theirWhys, matchmaker, mShift, mutualP, myEdu, partnerInc, partnerJob, partnerLoc, partnerRows, pickW, ptJobName, theirPar, theirView, togetherLine, wedLine, worstOf, SLOW_RELENT } from '../romance';
 import { S } from '../state';
 import { log, logLater, nth, nthOf, seedSay, vary } from '../journal';
 import { badCredit, houseAt, houseUp, upsize, rentY, buyNow, houseHelp, houseHere, houseHome, inlawHelp, mate, foreclose, hhIncome, loanBal, loanArrears, loanPayY, planSub, prepayLoans, sellHouse, sellInherited } from '../housing';
@@ -67,7 +67,7 @@ import { careFeeY, maidFeeY, mySize, oldIncomeY, uiMonths } from '../finance';
 const CARE_YEARS = 9;
 import { borrowMoney, changeMoney, liquidBalance } from '../accounts';
 import { inKg } from '../schedule';
-import { KID_HELP, demolDue, demolish, famPayBride, kidHomeCost, lendSib, marryKid, weddingKid } from '../kin';
+import { KID_HELP, SIB_REPAY, demolDue, demolish, famPayBride, kidHomeCost, lendSib, marryKid, weddingKid } from '../kin';
 import { demolBuild } from '../demol';
 import { wedLocal } from './origin';
 import { abroadChoice, abroadHead, famPays, goAbroad, houseHelpWord, illBack, studyNote } from './backing';
@@ -113,8 +113,22 @@ const askAgain = (id: string, n: number, g: number) => {
 /** 这个抉择以前停下来问过几次（build 里用：第二次起换个说法） */
 const asked = (id: string) => S.flags.asks?.[id]?.n || 0;
 
-/** 大概的胜算：一半一半、约几成（工作上的事写出来；婚恋上 Ta 有没有意思不报几成，见 loveSign） */
-const odds = (p: number) => p >= 0.45 && p <= 0.55 ? '一半一半' : `约${'一二三四五六七八九'[clamp(Math.round(p * 10), 1, 9) - 1]}成`;
+// 选项「成了」的几率不写在小字里：写在选项的 p 上（types.ts 的 Choice），界面上统一画成五个圆点（ui/Odds.tsx）。
+// p 就是 apply 里那一次 chance() 用的数，或者按同一个公式算出来；build 里算，不耗随机数
+// 考研：总体录取率约 27%–32%（2024–2025）；名校有推免名额，高得多。再看学识
+const KAOYAN: Record<string, number> = { top: 0.75, '211': 0.6, ben1: 0.38, ben: 0.3, zhuan: 0.15 };
+const kaoyanP = () => clamp((KAOYAN[S.flags.tier] || 0.3) + (S.st.kn - 62) / 50, 0.08, 0.92);
+const CRISIS_SAME = 0.55; // 「35岁」被裁以后找到类似的工作（估计）
+const HOP_ASK = 0.5;      // 拿着 offer 找领导谈，领导松口（估计）
+const MOVE_BZ = 0.5;      // 结了婚两地：有编制的那一位肯辞了跟过来（估计）
+// 感情淡了、婚姻亮红灯，好好谈一次谈得开：合得来、感情还在的大一些，异地的小一些（估计）
+const coldTalkP = (d: Partner) => clamp(0.3 + 0.5 * d.fit - (d.city !== S.loc.city ? 0.15 : 0), 0.1, 0.85);
+const splitTalkP = (p: Partner) => clamp(0.25 + 0.5 * p.fit + ((p.love ?? 63) - 50) / 200, 0.1, 0.8);
+// 异地：Ta 肯不肯辞了工作跟过来看感情，有编制的舍不得；先把婚结了的肯得多（估计）
+const ldrComeP = (d: Partner) => (0.35 + d.love / 250) * (bianzhi(d.jk) ? 0.5 : 1);
+const ldrWedP = (d: Partner) => (0.6 + d.love / 250) * (bianzhi(d.jk) ? 0.6 : 1);
+// 见家长缓一缓：过一阵再见，不同意的每一边各有 SLOW_RELENT 松口（romance.ts 的 meetParents）；两边都松了口才算成
+const slowP = (d: Partner) => (d.par < 0 ? SLOW_RELENT : 1) * (d.tpar < 0 ? SLOW_RELENT : 1);
 const cashLeft = (have = '存款还有') => `${have}${wan(S.money)}${S.debt > 0 ? `，另有欠款${wan(S.debt)}` : ''}`;
 
 // 找工作要花的月数（估计）：降低要求找份普通工作 2–12 个月（平均 7），回老家托亲戚朋友 1–8 个月。
@@ -523,11 +537,10 @@ function laterOf(): [string, string, string] {
   if (S.job === 'seeking') return ['工作还没着落，先不谈', '这一年不再考虑', '工作还没着落，现在没心思谈恋爱'];
   return ['先顾好眼前的事', '这一年不再考虑', '现在没心思谈恋爱'];
 }
-// 相亲的两个人：选项下面写各自是什么样的取舍（条件、合不合得来、Ta 有没有意思）
+// 相亲的两个人：选项下面写各自是什么样的取舍（条件、合不合得来）；Ta 有没有意思是选项上的几率（mutualP）
 function pairSub(p) {
-  const ta = p.sex === 'M' ? '他' : '她', x = mutualP(p);
   const c = [bianzhi(p.jk) && '有编制', p.house && '有房', p.q >= 4 && '家里条件好', p.q <= 2 && '家里条件差些', p.city !== S.loc.city && `在${p.city}`].filter(Boolean);
-  return `${c.length ? c.join('、') : '条件一般'} · ${feelWord(p)}${x >= 0.75 ? ` · ${ta}对你挺上心` : x < 0.55 ? ` · ${ta}没怎么表态` : ''}`;
+  return `${c.length ? c.join('、') : '条件一般'} · ${feelWord(p)}`;
 }
 
 // 晚年再婚以后住哪：住着养老院、跟着孩子住的，交代一句搬去了哪里（原来八十多岁住在养老院里领了证，住处一句没提，以后照样写「养老院那间屋」）。
@@ -736,15 +749,16 @@ export const DEC = {
 
   graduate: {
     fork: true,
+    // 毕业即失业（下面 apply 里按学校层次那一下）是去大城市、留下、回家乡都有的风险，不算哪一条路「成没成」，不画几率
     build: () => {
       const lv = { 大专: 5, 本科: 6, 硕士: 7 }[S.school], top = ['top', '211'].includes(S.flags.tier);
       const ch = [];
       // 深造率：中上游 985 约 53%–75%，211 约 50%–64%，地方本科国内读研约 14%（各校就业质量报告、麦可思）
-      if (lv === 6) ch.push({ k: 'kaoyan', label: S.flags.tier === 'top' || S.flags.tier === '211' ? '读研（保研或考研）' : '考研', sub: '再读三年' + studyNote(), w: { top: 9, '211': 6, ben1: 3, ben: 2.5 }[S.flags.tier] || 2, tilt: { c: 0.4 } });
+      if (lv === 6) ch.push({ k: 'kaoyan', label: S.flags.tier === 'top' || S.flags.tier === '211' ? '读研（保研或考研）' : '考研', sub: '再读三年' + studyNote(), w: { top: 9, '211': 6, ben1: 3, ben: 2.5 }[S.flags.tier] || 2, tilt: { c: 0.4 }, p: kaoyanP() });
       const ab = abroadChoice(lv); if (ab) ch.push(ab.c); // 家里拿得出钱的：出国读研（content/backing.ts）
       // 学法学、中文、历史、哲学的，考公的多（这几个专业对口的岗位里，机关单位占一大块）
       const civW = ['法学', '汉语言文学', '历史', '哲学'].includes(S.flags.major) ? 3.5 : 2;
-      ch.push({ k: 'civil', label: '考公务员或事业编', sub: '稳定，但竞争激烈', w: civW, tilt: { r: -0.3, c: 0.2 } });
+      ch.push({ k: 'civil', label: '考公务员或事业编', sub: '稳定，但竞争激烈', w: civW, tilt: { r: -0.3, c: 0.2 }, p: civilP() });
       ch.push({ k: 'big', label: '去大城市找工作', sub: '工资高，房租也高', w: top ? 4 : 2, tilt: { r: 0.3, e: 0.2 } });
       const U = S.flags.uni;
       if (U && U.prov !== S.home.p && !BIG[U.city]) ch.push({ k: 'stay', label: `留在${U.city}工作`, sub: '读了几年书，已经熟悉这座城市', w: 2 });
@@ -756,9 +770,8 @@ export const DEC = {
       const top = ['top', '211'].includes(S.flags.tier);
       if (k === 'abroad' && ctx.ab) return goAbroad(ctx.ab);
       if (k === 'kaoyan') {
-        // 考研总体录取率约 27%–32%（2024–2025）；名校有推免名额，成功率高得多
-        const base = { top: 0.75, '211': 0.6, ben1: 0.38, ben: 0.3, zhuan: 0.15 }[S.flags.tier] || 0.3;
-        if (chance(clamp(base + (S.st.kn - 62) / 50, 0.08, 0.92))) { admit('硕士', 3); return { t: base >= 0.6 && chance(0.5) ? '拿到了保研名额，免试读研。' : '考上了研究生。', k: 'good', pic: 'master' }; }
+        const base = KAOYAN[S.flags.tier] || 0.3;
+        if (chance(kaoyanP())) { admit('硕士', 3); return { t: base >= 0.6 && chance(0.5) ? '拿到了保研名额，免试读研。' : '考上了研究生。', k: 'good', pic: 'master' }; }
         // 没考上的是岔路口，但不是人生大事（small）：什么都没发生，接下来找工作
         quitJob(); return { t: '考研差了几分，没上线。先找工作吧。', k: 'bad', f: '2026年考研报名343万人，2025年硕士招生123.7万人', small: 1 };
       }
@@ -775,7 +788,7 @@ export const DEC = {
 
   // 考了三次还没考上的不再问：只剩「不考了」，不弹窗（lifecycle.ts 的 openDec），时间线上写放下了考公的书
   civilretry: {
-    build: () => ({ title: '再考一次？', body: `你已经考了${S.flags.civilN || 1}次公务员，这一年都在家里备考。`, choices: [{ k: 'again', label: '再考一年', sub: '全职备考', w: 2, tilt: { r: -0.4, c: 0.3 }, off: (S.flags.civilN || 1) >= 3 }, { k: 'stop', label: '不考了，去找工作', sub: '', w: 3 }] }),
+    build: () => ({ title: '再考一次？', body: `你已经考了${S.flags.civilN || 1}次公务员，这一年都在家里备考。`, choices: [{ k: 'again', label: '再考一年', sub: '全职备考', w: 2, tilt: { r: -0.4, c: 0.3 }, off: (S.flags.civilN || 1) >= 3, p: civilP() }, { k: 'stop', label: '不考了，去找工作', sub: '', w: 3 }] }),
     apply: k => {
       // 再考一年考上了：端上铁饭碗是人生大事（civilretry 本身不是岔路口，原来考上了也不突出）
       if (k === 'again') { S.flags.civilN = (S.flags.civilN || 1) + 1; const r = civilTry(); return r.k === 'good' ? { ...r, x: 1 } : r; }
@@ -887,7 +900,7 @@ export const DEC = {
     fork: true,
     build: () => {
       if (!(JOBS[S.job] && JOBS[S.job].priv)) return null;
-      const ch: Choice[] = [{ k: 'same', label: '找类似的工作，接受降薪', sub: '', w: 3, tilt: { c: 0.3 } }, { k: 'gig', label: '先去送外卖或开网约车', sub: '', w: 1.5 * gigW(), tilt: { r: 0.3 } }, { k: 'boss', label: '拿补偿金自己创业', sub: '风险很大', w: 1, tilt: { r: 0.8 } }];
+      const ch: Choice[] = [{ k: 'same', label: '找类似的工作，接受降薪', sub: '', w: 3, tilt: { c: 0.3 }, p: CRISIS_SAME }, { k: 'gig', label: '先去送外卖或开网约车', sub: '', w: 1.5 * gigW(), tilt: { r: 0.3 } }, { k: 'boss', label: '拿补偿金自己创业', sub: '风险很大', w: 1, tilt: { r: 0.8 } }];
       if (awayFromHome()) ch.push({ k: 'home', label: '回老家', sub: '', w: 1, tilt: { r: -0.4 } }); // 人就在老家的没有这一项
       const why = [loanBal() ? `房贷还欠${wan(loanBal())}` : '', kidsAlive().some(k => k.age < 18) ? '孩子还在上学' : ''].filter(x => x).join('，');
       return {
@@ -901,7 +914,7 @@ export const DEC = {
       const comp = severance(); // 部门被裁撤：N+1 经济补偿
       eff({ h: -6, money: comp });
       logLater(`公司按工龄给了${wan(comp)}的经济补偿。`);
-      if (k === 'same') { if (chance(0.55)) { hire(S.job); raise(0.8); return '投了上百份简历，几个月后找到了一份类似的工作，工资降了两成。'; } quitJob(); return { t: '投了上百份简历，大多数没有回音。', k: 'bad' }; }
+      if (k === 'same') { if (chance(CRISIS_SAME)) { hire(S.job); raise(0.8); return '投了上百份简历，几个月后找到了一份类似的工作，工资降了两成。'; } quitJob(); return { t: '投了上百份简历，大多数没有回音。', k: 'bad' }; }
       if (k === 'gig') return gig();
       if (k === 'boss') { eff({ money: -placeInc() * 1.5 }); hire(wpick({ boss: 1, shop: 2 })); return `拿出积蓄开了一家${pick(['奶茶店', '小饭馆', '便利店', '培训工作室', '网店'])}。`; }
       const H = homeCity(); hire(pickJob({ L: H, last: S.job }), H); const pw = parentsWord();
@@ -922,7 +935,7 @@ export const DEC = {
         title: '跳槽？', body: `${who}。对方开的工资高${more}，听说活也更多。你在现在这家${ey >= 1 ? `干了${ey}年` : '干了不到一年'}。`,
         choices: [
           { k: 'hop', label: '跳过去', sub: `工资高${more} · 更忙（健康↓）${ey >= 3 ? ` · 在这家攒的${ey}年工龄从头算` : ''}`, w: 2, tilt: { r: 0.3 } },
-          { k: 'ask', label: '拿着offer找领导谈', sub: '领导松口就涨一点工资，不松口就照旧；一半一半', w: 1, tilt: { e: 0.3, a: -0.2 } },
+          { k: 'ask', label: '拿着offer找领导谈', sub: '领导松口就涨一点工资，不松口就照旧', w: 1, tilt: { e: 0.3, a: -0.2 }, p: HOP_ASK },
           { k: 'stay', label: '留在原来的地方', sub: ey >= 5 ? '熟门熟路，人头也熟' : '不折腾', w: 2.5, tilt: { a: 0.2 } },
           { k: 'boss', label: '干脆辞职自己干', sub: `拿出约${wan(placeInc() * 1.2)}本钱，成不成看运气`, w: 0.4, tilt: { r: 0.5 } },
         ],
@@ -934,8 +947,8 @@ export const DEC = {
       const n = nth('hopAsk');
       if (k === 'stay') return n > 1 ? vary('hopStay', ['又有公司来挖你，你没挪窝。', '猎头又打来电话。你听完，说再考虑考虑，就没了下文。']) : null;
       if (k === 'ask') {
-        // 领导松不松口：一半一半（写在选项下面）
-        if (chance(0.5)) { raise(1.05); return n > 1 ? '又有公司来挖你。你拿着offer去找领导，领导给你涨了一点工资，你留了下来。' : '你拿着offer去找领导谈。领导沉默了一会儿，给你涨了一点工资。'; }
+        // 领导松不松口（选项上的几率）
+        if (chance(HOP_ASK)) { raise(1.05); return n > 1 ? '又有公司来挖你。你拿着offer去找领导，领导给你涨了一点工资，你留了下来。' : '你拿着offer去找领导谈。领导沉默了一会儿，给你涨了一点工资。'; }
         return n > 1 ? '又有公司来挖你。你拿着offer去找领导，领导说「再看看」，就没了下文。你也没走。' : '你拿着offer去找领导谈。领导说「我理解，但今年真没有名额」。你没走。';
       }
       // 涨工资统一走 raise（career.ts）：涨得多的人越往上越难涨，实际涨幅可能不到 RAISE.hop
@@ -990,14 +1003,14 @@ export const DEC = {
         return {
           title: '相亲', body: (p.city !== S.loc.city && q.city !== S.loc.city ? `${matchmaker()}在老家托人介绍了两个人，回家时各见了一面。` : `${matchmaker()}托人介绍了两个人，你各见了一面。`) + `${tv || ''}${say}`, card,
           choices: [
-            { k: 'go', label: `和${p.name}接着处`, sub: pairSub(p), w: pickW(p), tilt: { e: 0.3 } },
-            { k: 'go2', label: `和${q.name}接着处`, sub: pairSub(q), w: pickW(q), tilt: { e: 0.3 } },
+            { k: 'go', label: `和${p.name}接着处`, sub: pairSub(p), w: pickW(p), tilt: { e: 0.3 }, p: mutualP(p) },
+            { k: 'go2', label: `和${q.name}接着处`, sub: pairSub(q), w: pickW(q), tilt: { e: 0.3 }, p: mutualP(q) },
             { k: 'pass', label: '两个都不合适', sub: '', w: 0.7, tilt: { n: 0.3 } },
             later,
           ], ctx: {},
         };
       }
-      // 这个人身上最要紧的那一条取舍（romRub）：选项照着它写。Ta 对你有没有意思不报几成，写成一句看得见的事（loveSign）
+      // 这个人身上最要紧的那一条取舍（romRub）：选项照着它写。Ta 答不答应是选项上的几率（mutualP）；正文里还有一句看得见的事（loveSign）
       const blind = p.how === 'blind', old = S.age >= 55, R = romRub(p);
       const away = p.city !== S.loc.city, ta = p.sex === 'M' ? '他' : '她';
       const body = (blind ? (away ? `${matchmaker()}在老家托人介绍了${p.name}。回家时见了一面，${feelWord(p)}。` : `${matchmaker()}托人介绍了${p.name}。见了一面，${feelWord(p)}。`)
@@ -1006,7 +1019,7 @@ export const DEC = {
       return {
         title: blind ? '相亲' : old ? '老来伴' : p.how === 'reunion' ? '重逢' : '心动', body, card: partnerRows(p),
         choices: [
-          { k: 'go', label: goL, sub: R.sub, w: pickW(p), tilt: blind ? { e: 0.3 } : { e: 0.5, r: 0.3 } },
+          { k: 'go', label: goL, sub: R.sub, w: pickW(p), tilt: blind ? { e: 0.3 } : { e: 0.5, r: 0.3 }, p: mutualP(p) },
           { k: 'pass', label: R.pass || (blind ? '觉得不合适' : old ? '就做个伴，说说话' : '只做朋友'), sub: R.passSub || '', w: 0.7, tilt: { n: 0.3 } },
           // 现在不想谈：一段时间里不再遇见新的人（还在读书的到毕业，否则一年）；改选「恋爱」重心就是又想谈了
           later,
@@ -1059,7 +1072,7 @@ export const DEC = {
         body: `你和${d.name}在一起${yrs ? yrs + '年' : '快一年'}了。${ldr ? `你在${S.loc.city}，${ta}在${d.city}，见一面要提前好几个星期安排。` : '这几个月话越来越少，一开口就吵。'}`,
         card: partnerRows(d, { love: true }),
         choices: [
-          { k: 'talk', label: '好好谈一次', sub: '也许能说开，也许谈不拢', w: 1 + d.fit * 2, tilt: { a: 0.4, e: 0.2 } },
+          { k: 'talk', label: '好好谈一次', w: 1 + d.fit * 2, tilt: { a: 0.4, e: 0.2 }, p: coldTalkP(d) },
           { k: 'drag', label: '就这么拖着', sub: `${d.name}可能会先开口`, w: 1, tilt: { c: -0.3, n: 0.2 } },
           { k: 'split', label: '分手', sub: '', w: 0.8, tilt: { n: 0.3, a: -0.2 } },
         ],
@@ -1069,8 +1082,8 @@ export const DEC = {
       const d = S.fam.dating, ldr = d.city !== S.loc.city;
       if (k === 'split') { breakUp(d, '', -5, ldr ? 'ldr' : 'cold'); return null; }
       if (k === 'drag') { d.drag = nowM(); return null; }
-      // 谈得开的可能：合得来的大一些，异地的小一些（估计）。谈不拢就算拖着了
-      if (chance(clamp(0.3 + 0.5 * d.fit - (ldr ? 0.15 : 0), 0.1, 0.85))) {
+      // 谈得开的几率见 coldTalkP。谈不拢就算拖着了
+      if (chance(coldTalkP(d))) {
         d.love = clamp(d.love + 20, 0, 100); d.coldAt = undefined; eff({ h: 2 });
         return { t: ldr ? `你请了几天假去${d.city}找${d.name}，两个人把话都说开了。` : '你们找了个周末，把憋着的话都说开了。', k: 'good' };
       }
@@ -1102,7 +1115,7 @@ export const DEC = {
         title: '见家长', body: mine + theirs, card: partnerRows(d, { love: true }),
         choices: [
           { k: 'stick', label: '坚持在一起', sub: d.par < 0 ? '家里不高兴，以后结婚家里可能不帮衬' : `${d.name}家里不高兴，结婚时要求会更多`, w: 1.5 * clamp(d.love / 60, 0.3, 1.6), tilt: { a: -0.2, r: 0.3 } },
-          { k: 'slow', label: '先缓一缓', sub: '过一阵再见，家里也许会松口', w: 1.2, tilt: { c: 0.3 } },
+          { k: 'slow', label: '先缓一缓', sub: '过一阵再见', w: 1.2, tilt: { c: 0.3 }, p: slowP(d) },
           { k: 'split', label: '听家里的，分手', sub: '', w: 0.4 + (d.love < 50 ? 0.8 : 0), tilt: { a: 0.3, n: 0.2 } },
         ],
       };
@@ -1137,27 +1150,27 @@ export const DEC = {
       // （五十岁以后不在这里谈；谈婚论嫁的那一张单子也就记下「谈过了」，见 wedOccs）
       const wed = wedAgeOK(d) && S.age - d.metAt >= 1 && S.age < 50 && !T.wantHouse && d.love >= 50;
       const ch: Choice[] = [
-        { k: 'come', label: `让${d.name}跟你过来`, sub: bianzhi(d.jk) ? `${ta}有编制，过来就得辞掉；愿不愿意，看感情` : `${ta}要辞掉那边的工作；愿不愿意，看感情`, w: 2, tilt: { e: 0.3 } },
+        { k: 'come', label: `让${d.name}跟你过来`, sub: bianzhi(d.jk) ? `${ta}有编制，过来就得辞掉` : `${ta}要辞掉那边的工作`, w: 2, tilt: { e: 0.3 }, p: ldrComeP(d) },
         { k: 'ldr', label: '先异地', sub: '见面少了，感情容易淡', w: 1.5, tilt: { c: 0.2 } },
         { k: 'split', label: '分手', sub: '', w: 0.4 + (d.love < 50 ? 1 : 0), tilt: { a: -0.3 } },
       ];
-      if (wed) ch.splice(1, 0, { k: 'wed', label: `先把婚结了，让${d.name}跟你走`, sub: `${wedCost(d, T)}；${ta}${bianzhi(d.jk) ? '要辞掉编制' : '要辞掉那边的工作'}，结了婚${ta}多半肯，也看感情`, w: 1, tilt: { r: 0.2, e: 0.2 } });
+      if (wed) ch.splice(1, 0, { k: 'wed', label: `先把婚结了，让${d.name}跟你走`, sub: `${wedCost(d, T)}；${ta}${bianzhi(d.jk) ? '要辞掉编制' : '要辞掉那边的工作'}`, w: 1, tilt: { r: 0.2, e: 0.2 }, ...(ldrWedP(d) < 1 ? { p: ldrWedP(d) } : {}) }); // 感情满了、没编制的，一定肯：不画
       return { title: '异地', body: `你去了${S.loc.city}，${d.name}还在${d.city}做${ptJobName(d)}。`, card: partnerRows(d, { love: true }), choices: ch };
     },
     apply: k => {
       const d = S.fam.dating;
       if (k === 'keep') return null;
       if (k === 'wed') {
-        // 结了婚肯不肯跟过来：比只是谈着的时候愿意得多，有编制的还是舍不得一些（估计）
+        // 结了婚肯不肯跟过来（ldrWedP）
         d.wo = { ...(d.wo || {}), first: 1 }; d.wn = (d.wn || 0) + 1;
-        if (chance((0.6 + d.love / 250) * (bianzhi(d.jk) ? 0.6 : 1))) { const T = wedTerms(d); d.wh = T.wh; return DEC.marry.apply('yes', T); }
+        if (chance(ldrWedP(d))) { const T = wedTerms(d); d.wh = T.wh; return DEC.marry.apply('yes', T); }
         d.wq = { met: false, house: !!S.house, push: false, at: nowM() };
         return { t: `你跟${d.name}说，先把婚结了，一起走。${d.name}想了很久，说那边的${bianzhi(d.jk) ? '编制' : '工作'}放不下。你们开始异地恋。`, k: 'bad', small: 1 };
       }
       if (k === 'split') { breakUp(d, '', -5, 'ldr'); return null; }
       if (k === 'ldr') { const n = nth('ldr'); return { t: n === 1 ? '你们开始异地恋。' : n === 2 ? `你和${d.name}又分在了两座城市，接着异地。` : `又是两座城市。你和${d.name}在电话里算了算，下一回见面得等到过年。`, minor: 1 }; }
-      // 愿不愿意过来看感情；有编制的舍不得（估计）
-      if (chance((0.35 + d.love / 250) * (bianzhi(d.jk) ? 0.5 : 1))) {
+      // 愿不愿意过来（ldrComeP）
+      if (chance(ldrComeP(d))) {
         d.city = S.loc.city; partnerJob(d); eff({ h: 3 });
         return { t: `${d.name}辞了工作，跟你来了${S.loc.city}，${becameJob(d)}。`, k: 'good', small: 1 };
       }
@@ -1200,7 +1213,7 @@ export const DEC = {
         title: '婚姻亮了红灯', body: `你和${p.name}结婚${yrs ? yrs + '年' : '不到一年'}了。${kids ? `孩子${kids > 1 ? '们' : ''}还小，` : ''}这几个月，两个人都知道出了问题，谁也没先开口。`,
         card: [['结婚', `${yrs}年`], ['孩子', kids ? `${kids}个还没成年` : '没有未成年的孩子'], ['感情', loveWord(p.love ?? 63)]],
         choices: [
-          { k: 'talk', label: '好好谈一次', sub: '也许能回到从前，也许谈不拢', w: 1 + p.fit * 2, tilt: { a: 0.4, c: 0.2 } },
+          { k: 'talk', label: '好好谈一次', w: 1 + p.fit * 2, tilt: { a: 0.4, c: 0.2 }, p: splitTalkP(p) },
           { k: 'stay', label: kids ? '为了孩子，先这么过着' : '就这么过着', sub: `${p.name}可能会先提离婚`, w: kids ? 2 : 1, tilt: { c: 0.3, n: 0.2 } },
           // 自动抉择里离婚的权重：感情还过得去的很低，只有感情坏透了才高；孩子还小的、五十五岁以后的再低一些
           // （原来不看感情至少 0.8，六十六岁、孩子都成了家的也会自动选「离婚」）
@@ -1212,8 +1225,8 @@ export const DEC = {
       const p = S.fam.partner;
       if (k === 'divorce') return divorce(p);
       if (k === 'stay') { p.stay = nowM(); return null; }
-      // 谈得开的可能：合得来、感情还在的大一些（估计）。谈不拢就只能先这么过着
-      if (chance(clamp(0.25 + 0.5 * p.fit + ((p.love ?? 63) - 50) / 200, 0.1, 0.8))) {
+      // 谈得开的几率见 splitTalkP。谈不拢就只能先这么过着
+      if (chance(splitTalkP(p))) {
         p.crisis = undefined; p.love = clamp((p.love ?? 63) + 15, 0, 100); eff({ h: 4 });
         return { t: `你们找了个晚上，把这些年憋着的话都说了。${p.name}哭了，你也是。`, k: 'good', small: 1 };
       }
@@ -1319,15 +1332,16 @@ export const DEC = {
         title: '一起走？', body: `${doneAge('wedMove') != null ? `这些年，你们已经为工作分开过一回。这回你又要去${S.loc.city}了` : `你要去${S.loc.city}了`}。${p.name}在${p.city}做${ptJobName(p)}${kids ? '，孩子也在那边上学' : ''}。`,
         card: [['结婚', `${S.age - p.marriedAt}年`], ['感情', loveWord(p.love ?? 63)]],
         choices: [
-          { k: 'come', label: `让${p.name}跟你过来`, sub: bz ? `${ta}有编制，过来就得辞掉，未必肯` : `${ta}要辞掉那边的工作`, w: bz ? 1 : 3, tilt: { e: 0.3 } },
+          // 有编制的一半不肯走（画成几率）；没有编制的一定跟过来，不画
+          { k: 'come', label: `让${p.name}跟你过来`, sub: bz ? `${ta}有编制，过来就得辞掉` : `${ta}要辞掉那边的工作`, w: bz ? 1 : 3, tilt: { e: 0.3 }, ...(bz ? { p: MOVE_BZ } : {}) },
           { k: 'apart', label: '两地分居', sub: '周末夫妻，感情容易淡；过一两年也许能调到一起', w: bz ? 2 : 1, tilt: { c: 0.2 } },
         ],
       };
     },
     apply: k => {
       const p = S.fam.partner, ta = p.sex === 'M' ? '他' : '她';
-      // 有编制的有一半不肯走（写在选项下面）
-      if (k === 'come' && !(bianzhi(p.jk) && !chance(0.5))) {
+      // 有编制的有一半不肯走（选项上的几率）
+      if (k === 'come' && !(bianzhi(p.jk) && !chance(MOVE_BZ))) {
         const was = bianzhi(p.jk); p.city = S.loc.city; partnerJob(p); p.love = clamp((p.love ?? 63) - (was ? 4 : 1), 0, 100);
         // 一起走、两地分居都是岔路口，但不算人生大事（small）：大事是搬去哪座城市那一条
         return was ? { t: `${p.name}辞了编制，跟你来了${S.loc.city}。${ta}嘴上没说什么，收拾东西收拾了很久。`, k: 'bad', small: 1 } : { t: `${p.name}辞了工作，跟你来了${S.loc.city}，${becameJob(p)}。`, small: 1 };
@@ -1672,6 +1686,8 @@ export const DEC = {
 
   illness: {
     fork: true, // 陪床的人见下面的 careBy
+    // 去大医院、在本地治的几率是挺过这五年（health.ts 的 illSurviveP）；保守治疗不是在「治」，不画几率。
+    // 中风留下残疾（下面 apply 里那一下）是治好了也可能有的后果，不算成没成
     build: () => {
       const k = S.flags.ill.k, I = ILL[k] || ILL.cancer, ins = reimburse('local').emp ? '职工医保' : '城乡居民医保';
       const sub = w => `总费用约${wan(I.cost[w])}，${ins}报销后自付约${wan(oop(k, w))}`;
@@ -1693,8 +1709,8 @@ export const DEC = {
       return {
         title: '治疗', body: `${CAUSE[k]}。${again}医生说要尽快决定治疗方案。你参加的是${ins}。`, fact: facts[k], ctx: { fam: B.fam },
         choices: [
-          { k: 'big', label: S.loc.kind === 'big' ? '去最好的三甲医院' : '去大城市的三甲医院', sub: sub('big') + (S.loc.kind === 'big' || S.loc.kind === 'capital' ? '' : '（异地就医，报销少一些）') + B.note, w: (can ? 3 : 1) * (kid ? 1.6 : 1) * (S.age >= 80 ? 0.5 : 1) },
-          { k: 'local', label: '在本地医院治', sub: sub('local'), w: can && kid ? 2 : 3 },
+          { k: 'big', label: S.loc.kind === 'big' ? '去最好的三甲医院' : '去大城市的三甲医院', sub: sub('big') + (S.loc.kind === 'big' || S.loc.kind === 'capital' ? '' : '（异地就医，报销少一些）') + B.note, w: (can ? 3 : 1) * (kid ? 1.6 : 1) * (S.age >= 80 ? 0.5 : 1), p: illSurviveP(k, 'big') },
+          { k: 'local', label: '在本地医院治', sub: sub('local'), w: can && kid ? 2 : 3, p: illSurviveP(k, 'local') },
           { k: 'none', label: '保守治疗，不折腾了', sub: `自付约${wan(oop(k, 'none'))}`, w: noneW * (kid ? 0.3 : 1) },
         ],
       };
@@ -1847,6 +1863,7 @@ export const DEC = {
   // 兄弟姐妹来借钱：一生最多停下来问两回（再往后按性格自己定）。第二回接着第一回写：上回借了没还、上回按时还了、上回你没借；
   // 借钱的事由换一个，金额按这一回的事由、Ta 的年纪和你手上的钱（原来两回一字不差，都是「先借3.7万元」）
   sibloan: {
+    // 借出去的几率是还不还得回来（kin.ts 的 lendSib 判定用的 SIB_REPAY.p）
     quiet: d => askAgain('sibloan', 2, 0) ? false : autoPick(d),
     build: () => {
       const adults = sibsAlive().filter(s => s.age >= 22); if (!adults.length || S.money <= 0) return null;
@@ -1870,8 +1887,8 @@ export const DEC = {
         body: `${past}${ask}你手上有${wan(S.money)}。`,
         fact: last ? undefined : '向父母、兄弟姐妹、朋友借钱是中国家庭借钱的主要渠道之一，越穷的家庭越依赖这类借款（基于中国家庭金融调查的研究）',
         choices: [
-          { k: 'all', label: owed ? `再借${wan(amt)}` : cold ? `这回借吧，${wan(amt)}` : `借${wan(amt)}`, sub: owed ? `上回的${wan(last.amt)}还没还` : cold ? '把上回的疙瘩解开' : same && was === 'paid' ? `上回${s.rel}说话算话` : '亲兄弟姐妹，不打借条', w: owed ? 0.8 : same && was === 'paid' ? 3 : 2.5, tilt: { a: 0.5 } },
-          { k: 'half', label: owed ? `借${wan(half)}，让${s.rel}打个借条` : `先借${wan(half)}`, sub: owed ? '亲兄弟，明算账' : '说手头只有这么多', w: 2 },
+          { k: 'all', label: owed ? `再借${wan(amt)}` : cold ? `这回借吧，${wan(amt)}` : `借${wan(amt)}`, sub: owed ? `上回的${wan(last.amt)}还没还` : cold ? '把上回的疙瘩解开' : same && was === 'paid' ? `上回${s.rel}说话算话` : '亲兄弟姐妹，不打借条', w: owed ? 0.8 : same && was === 'paid' ? 3 : 2.5, tilt: { a: 0.5 }, p: SIB_REPAY.p },
+          { k: 'half', label: owed ? `借${wan(half)}，让${s.rel}打个借条` : `先借${wan(half)}`, sub: owed ? '亲兄弟，明算账' : '说手头只有这么多', w: 2, p: SIB_REPAY.p },
           { k: 'no', label: owed ? '这回不借了' : cold ? '还是不借' : '不借', sub: owed ? '上回的钱也不提了，就当两清' : cold ? '以后怕是不怎么来往了' : '可能伤感情', w: owed || cold ? 2 : 1.2, tilt: { a: -0.4, c: 0.2 } },
         ],
         ctx: { rel: s.rel, amt, half, why: W.k, was: same ? was : '', iou: owed },
@@ -2007,7 +2024,7 @@ export const DEC = {
       if (!(JOBS[S.job] && JOBS[S.job].priv) || doneAge('crisis') === S.age || S.done.promo === S.age) return null; // 这一年刚升过职的也不上名单
       // 失业保险金能领几个月按缴费年数算（finance.ts 的 uiMonths）；S.jobY 是这一行干了几年（跳槽了也接着算），所以写「这一行」
       const pct = ri(1, 3) * 10, n = severance(), ui = uiMonths(), again = (S.nth?.layList || 0) > 0;
-      // 每一条路的把握和代价都写在下面：托关系看人缘和在这家干了多久（看得见的依据），找下家看本事和年纪
+      // 每一条路的代价写在下面，几率画在选项上：托关系看人缘和在这家干了多久（看得见的依据），找下家看本事和年纪
       const so = S.st.so, ey = Math.floor(S.empY || 0);
       const ties = [so >= 65 ? '你人缘好' : so < 45 ? '你在公司里没什么人脉' : '你人缘一般', ey >= 5 ? `在这家干了${ey}年，给领导办过不少事` : ey < 2 ? '来了才一两年，领导和你不熟' : ''].filter(Boolean).join('，');
       return {
@@ -2016,9 +2033,10 @@ export const DEC = {
         card: [['如果被裁', `在这家公司干了${(S.empY || 0) >= 1 ? `${Math.floor(S.empY)}年` : '不到一年'}，按N+1补偿约${wan(n)}`], ['失业保险金', !S.flags.empIns ? '没交过失业保险' : ui ? `最长可以领${ui}个月` : '失业保险交了不满一年，领不了']],
         fact: '《劳动合同法》第47条：经济补偿按在本单位的工作年限，每满一年支付一个月工资；第40条：没有提前30天通知的，再额外支付一个月工资。2025年全国城镇调查失业率平均5.2%（国家统计局）',
         choices: [
-          { k: 'stay', label: '拼命加班，表现给领导看', sub: `连着几个月加班（健康↓）；留下的把握${odds(KEEP.stay)}`, w: 3, tilt: { c: 0.5 } },
-          { k: 'connect', label: '找领导吃饭，托托关系', sub: `${ties}；请客送礼约${wan(placeInc() * 0.05)}，留下的把握${odds(KEEP.connect())}`, w: 1.5, tilt: { e: 0.5 } },
-          { k: 'next', label: '悄悄投简历，先找好下家', sub: `${S.age >= 35 ? `${S.age}岁，不好找` : '年轻，好找一些'}；找到下家的把握${odds(KEEP.next())}，找不到也可能留下`, w: 2, tilt: { r: 0.4 } },
+          { k: 'stay', label: '拼命加班，表现给领导看', sub: '连着几个月加班（健康↓）', w: 3, tilt: { c: 0.5 }, p: KEEP.stay },
+          { k: 'connect', label: '找领导吃饭，托托关系', sub: `${ties}；请客送礼约${wan(placeInc() * 0.05)}`, w: 1.5, tilt: { e: 0.5 }, p: KEEP.connect() },
+          // 几率是找到下家；找不到的，名单上也不一定有你（KEEP.nextStay），写成一句
+          { k: 'next', label: '悄悄投简历，先找好下家', sub: `${S.age >= 35 ? `${S.age}岁，不好找` : '年轻，好找一些'}；找不到也不一定被裁`, w: 2, tilt: { r: 0.4 }, p: KEEP.next() },
           { k: 'take', label: '主动去谈，拿N+1走人', sub: `稳拿约${wan(n)}，马上走人`, w: 1, tilt: { n: -0.3, a: 0.2 } },
         ],
       };

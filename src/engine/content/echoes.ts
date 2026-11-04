@@ -1028,6 +1028,10 @@ function lostKid(y0: number, y1: number, gk = false) {
 declare module '../types' {
   interface Flags { ventureNo?: number; crushOk?: number } // 没跟发小去创业是几岁；初中递的纸条对方回了「我也是」
 }
+// 发小那家公司后来的样子（估计）：做起来了 / 不赚不亏 / 倒了。选项上的几率是做起来
+const VENTURE_R: [string, number][] = [['boom', 3], ['meh', 4], ['bust', 3]];
+const VENTURE_OK = VENTURE_R[0][1] / VENTURE_R.reduce((t, x) => t + x[1], 0);
+const PAL_REPAY = 0.3; // 借给发小的钱还得回来（估计；多半还不上，为了这笔钱闹翻的是 palFall）
 export const ECHO_DEC = {
   // 发小拉你合伙创业：真正的大起大落。去不去，那家公司后来的样子都是一样的（p.venture），只是你在不在里面。
   // 辞职跟着干的结果是人生大事；没去、只投了点钱的还是岔路口，但不是大事（small，见 lifecycle.ts 的 resolveDec）
@@ -1035,14 +1039,15 @@ export const ECHO_DEC = {
     fork: true,
     build: () => {
       const p = pal(); if (!p || !isWorking()) return null;
-      p.venture ||= wpick([['boom', 3], ['meh', 4], ['bust', 3]]);
+      p.venture ||= wpick(VENTURE_R);
       const all = Math.round(Math.max(S.money * 0.6, 0) / 1e3) * 1e3, part = Math.round(Math.max(S.money * 0.25, 0) / 1e3) * 1e3;
       return {
         title: '合伙', body: `${p.name}在${p.city}做的事情，说得头头是道：已经拉到了一笔投资，缺一个信得过的人。要你辞职过去，股份给你一成。`,
         fact: '大多数新创办的小企业撑不过五年。',
         choices: [
-          { k: 'all', label: '辞职，跟着干', sub: `投进去${wan(all)} 赌一把：可能翻好几倍，也可能全赔`, w: 1, tilt: { r: 0.8 } },
-          { k: 'part', label: '不辞职，只投点钱', sub: part >= 1e3 ? `投${wan(part)}` : '手头没什么钱', off: part < 1e3, w: 1.2, tilt: { r: 0.3 } },
+          // 几率是公司做起来（钱翻几倍）；跟着干和只投钱是同一家公司，几率一样
+          { k: 'all', label: '辞职，跟着干', sub: `投进去${wan(all)}，辞了现在的工作 · 做起来能翻好几倍，倒了就全赔`, w: 1, tilt: { r: 0.8 }, p: VENTURE_OK },
+          { k: 'part', label: '不辞职，只投点钱', sub: part >= 1e3 ? `投${wan(part)}` : '手头没什么钱', off: part < 1e3, w: 1.2, tilt: { r: 0.3 }, ...(part >= 1e3 ? { p: VENTURE_OK } : {}) },
           { k: 'no', label: '算了，过安稳日子', sub: '', w: 2.5, tilt: { r: -0.6, n: 0.3 } },
         ], ctx: { all, part },
       };
@@ -1079,9 +1084,10 @@ export const ECHO_DEC = {
       return {
         title: '借钱', body: `${p.name}说手头周转不开，想借${wan(amt)}，「最多两年就还」。你们${S.age - p.at}年的交情，这些年${ta(p)}过得一直不太顺。`,
         choices: [
-          { k: 'all', label: `借${wan(amt)}`, sub: '可能还，也可能不还', w: 1.5, tilt: { a: 0.5 } },
-          { k: 'half', label: `借一半，${wan(amt / 2)}`, sub: '', w: 1.5, tilt: { c: 0.3 } },
-          { k: 'no', label: '说自己手头也紧', sub: '这份交情可能就淡了', w: 1, tilt: { a: -0.5 } },
+          // 几率是钱还不还得回来
+          { k: 'all', label: `借${wan(amt)}`, w: 1.5, tilt: { a: 0.5 }, p: PAL_REPAY },
+          { k: 'half', label: `借一半，${wan(amt / 2)}`, w: 1.5, tilt: { c: 0.3 }, p: PAL_REPAY },
+          { k: 'no', label: '说自己手头也紧', sub: '这份交情就淡了', w: 1, tilt: { a: -0.5 } },
         ], ctx: { amt },
       };
     },
@@ -1091,7 +1097,7 @@ export const ECHO_DEC = {
       const amt = k === 'all' ? ctx.amt : ctx.amt / 2;
       eff({ money: -amt }); p.close += k === 'all' ? 15 : 5;
       // 借钱的是闹翻的那一条（palFall）：多半没还上，为了这笔钱闹翻；还上了的，这份交情反倒更深了
-      p.loan = { amt, at: S.age, back: chance(0.3) ? S.age + ri(2, 7) : null };
+      p.loan = { amt, at: S.age, back: chance(PAL_REPAY) ? S.age + ri(2, 7) : null };
       return { t: `你把${wan(amt)}转了过去。` + seedSay('palLoan', [`${p.name}发来一长串语音，你没听完。`, `${p.name}回了一句「谢了」，后面跟着三个抱拳的表情。`, '转账的备注里，你写的是「不急」。', `${p.name}说等缓过来了请你喝酒。你说好。`]), small: 1 };
     },
   },

@@ -402,10 +402,11 @@ export function quitJob(why = '离职', c: 'gray' | 'red' = 'gray') {
 // 考了三回以后还在考的：一回一个样子
 const CIVIL_LATE = [(n: number) => `第${n}次没考上。你没跟家里说，第二天照常早起去图书馆。`, () => '又落榜了。考场上认识的那几个人，有的考上了，有的不考了。',
   () => '成绩出来，还是差一点。复习资料从头又翻了一遍，书边都卷了。', () => '没考上。家里人在电话里说：「要不就算了吧。」你没接话。'];
+/** 考公考上的几率：看学识、学历、学校（抉择单上画成几率，和 civilTry 判定用的是同一个数） */
+export const civilP = () => clamp(0.07 + (S.st.kn - 60) / 120 + (S.edu >= 6 ? 0.05 : 0) + (S.edu >= 7 ? 0.05 : 0) + tierK() * 0.3, 0.03, 0.4);
 export function civilTry() {
   S.flags.civilAt = nowM();
-  const p = clamp(0.07 + (S.st.kn - 60) / 120 + (S.edu >= 6 ? 0.05 : 0) + (S.edu >= 7 ? 0.05 : 0) + tierK() * 0.3, 0.03, 0.4);
-  if (chance(p)) { hire('civil', homeCity()); S.flags.civilRetry = 0; eff({ h: 6 }); return { t: `考上了！在${S.loc.city}当了公务员。家里人逢人就说。`, k: 'good', f: '2026年度国考过审371.8万人，约98人竞争一个岗位' }; }
+  if (chance(civilP())) { hire('civil', homeCity()); S.flags.civilRetry = 0; eff({ h: 6 }); return { t: `考上了！在${S.loc.city}当了公务员。家里人逢人就说。`, k: 'good', f: '2026年度国考过审371.8万人，约98人竞争一个岗位' }; }
   // 没考上：再考的，第二回起接着前一回写
   const n = nth('civilFail');
   quitJob(); S.flags.civilRetry = 1; eff({ h: -4 });

@@ -200,6 +200,9 @@ const lead = (id: string, setup: (ctx: any) => string, fn: (k: string, ctx: any)
 };
 
 // ===== 抉择 =====
+// 选项上画成几率的那几下（估计）：等到了失主、纸条回了「我也是」、朋友保住了秘密。
+// 站出来挨不挨打、抄作业被不被看出来不画：挨了打那个同学照样成了朋友，被看出来也只是罚抄，不算这一条路「没成」
+const WALLET_BACK = 0.5, CRUSH_NOTE = 0.4, CRUSH_FRIEND = 0.5;
 export const KID_DEC = {
   kidOut: {
     quiet: q('kidOut'),
@@ -593,7 +596,7 @@ export const KID_DEC = {
       choices: [
         { k: 'teacher', label: '交给老师', sub: '人际↑ 可能被全校表扬', w: 3, tilt: { c: 0.4, a: 0.3 } },
         { k: 'keep', label: '偷偷留下来', sub: '多了两百块零花钱 心里发慌（幸福↓）', w: 1, tilt: { c: -0.5, a: -0.3 }, noWhy: true },
-        { k: 'back', label: '站在原地等失主回来', sub: '可能要等很久 回家晚了要挨骂', w: 1, tilt: { e: -0.3, a: 0.2 } },
+        { k: 'back', label: '站在原地等失主回来', sub: '等不来，回家晚了要挨骂', w: 1, tilt: { e: -0.3, a: 0.2 }, p: WALLET_BACK }, // 几率：失主回来了
       ],
     }),
     apply: lead('kidWallet', () => '放学路上，你在路边捡到一个钱包，里面有两百块钱。', k => {
@@ -602,7 +605,7 @@ export const KID_DEC = {
       if (k === 'teacher') { eff({ h: 1, so: 1 }); return seedSay('wallet', ['你把钱包交给了老师。失主送来一面锦旗，校长在升旗仪式上念了你的名字。', '你把钱包交给了老师。失主是个卖菜的阿姨，第二天提着一袋橘子找到了学校，非要塞给你。',
         '你把钱包交给了老师。失主找到学校的时候，钱包里的钱一分没少。校长在升旗仪式上念了你的名字。']); }
       if (k === 'keep') { eff({ h: -1, money: 200 }); return '你把钱藏在了书包夹层里。买了几次零食，每次都心里发慌。'; }
-      if (chance(0.5)) { kx().wait = 1; eff({ h: 2 }); return '你在路边等了快一个小时，一个阿姨急匆匆地跑回来，翻着钱包直说谢谢，塞给你一袋橘子。'; }
+      if (chance(WALLET_BACK)) { kx().wait = 1; eff({ h: 2 }); return '你在路边等了快一个小时，一个阿姨急匆匆地跑回来，翻着钱包直说谢谢，塞给你一袋橘子。'; }
       eff({ h: -1 }); return '你在路边等到天黑，也没人来。回家晚了，挨了一顿骂。第二天，你把钱包交给了老师。';
     }),
   },
@@ -667,16 +670,17 @@ export const KID_DEC = {
     build: () => ({
       title: '喜欢的人', body: `你发现自己总是忍不住看班里的${meetCrush().name}。`,
       choices: [
-        { k: 'note', label: '递一张纸条', sub: '可能被班主任截住', w: 1, tilt: { r: 0.5, e: 0.3 } },
+        // 几率：对方回了「我也是」（没回的，纸条落在班主任手里）；朋友替你保守了秘密（没保住的，第二天全班都知道）
+        { k: 'note', label: '递一张纸条', w: 1, tilt: { r: 0.5, e: 0.3 }, p: CRUSH_NOTE },
         { k: 'secret', label: '藏在心里', sub: '谁也不知道', w: 3, tilt: { e: -0.3, n: 0.3 } },
-        { k: 'friend', label: '告诉最好的朋友', sub: '可能第二天全班都知道', w: 1, tilt: { e: 0.4 } },
+        { k: 'friend', label: '告诉最好的朋友', w: 1, tilt: { e: 0.4 }, p: CRUSH_FRIEND },
       ],
     }),
     apply: k => {
       mark('kidCrush', k);
-      if (k === 'note') { if (chance(0.4)) { S.flags.crushOk = 1; shape({ r: 0.1, e: 0.1 }); eff({ h: 1 }); return '对方回了一张纸条，只有三个字：「我也是。」你把它夹在了日记本里。'; } shape({ r: 0.1, n: 0.08 }); eff({ h: -2 }); return '纸条被传到了一半，落在了班主任手里。'; }
+      if (k === 'note') { if (chance(CRUSH_NOTE)) { S.flags.crushOk = 1; shape({ r: 0.1, e: 0.1 }); eff({ h: 1 }); return '对方回了一张纸条，只有三个字：「我也是。」你把它夹在了日记本里。'; } shape({ r: 0.1, n: 0.08 }); eff({ h: -2 }); return '纸条被传到了一半，落在了班主任手里。'; }
       if (k === 'secret') { shape({ e: -0.04, r: -0.05 }); return '你什么都没说。毕业那天，你看着那个人的背影，想了很久。'; }
-      if (chance(0.5)) { shape({ n: 0.1, e: -0.05 }); eff({ h: -2 }); return '第二天，全班都知道了。'; }
+      if (chance(1 - CRUSH_FRIEND)) { shape({ n: 0.1, e: -0.05 }); eff({ h: -2 }); return '第二天，全班都知道了。'; }
       shape({ e: 0.1, a: 0.06 }); eff({ so: 1 }); return '最好的朋友帮你保守了秘密，还帮你打听到了对方喜欢什么。';
     },
   },

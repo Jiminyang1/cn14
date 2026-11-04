@@ -8,13 +8,14 @@ import * as E from '../src/engine';
 import { applyInput } from '../src/game/replay';
 import { newRun } from '../src/game/runlog';
 import { altLives } from '../src/game/altlife';
+import { oddsDots, oddsPct } from '../src/ui/Odds';
 
 const argv = process.argv.slice(2);
 const flag = (f: string) => argv.includes(f);
 
 type Pop = { a: number; id: string; title: string; choices: { label: string; sub?: string; off?: boolean; k: string; p?: number }[]; pick: string; next?: { head: string; opts: { label: string; p?: number }[]; i: number } };
-// 选项的几率，和界面上一样画成五个圆点加「约X%」（ui/Odds.tsx）
-const odds = (p?: number) => p == null ? '' : `  ${'●'.repeat(Math.max(1, Math.min(5, Math.round(p * 5))))}${'○'.repeat(5 - Math.max(1, Math.min(5, Math.round(p * 5))))} 约${Math.round(p * 20) * 5}%`;
+// 选项的几率，和界面上一样画成五个圆点加「约X%」（ui/Odds.tsx 的 oddsDots、oddsPct）
+const odds = (p?: number) => p == null ? '' : `  ${'●'.repeat(oddsDots(p))}${'○'.repeat(5 - oddsDots(p))} 约${oddsPct(p)}%`;
 
 // 和界面上开着「自动抉择」一样：每个弹窗先抽签、再按抽中的选，两条都记进局日志（「另一个你」要用它重放）
 function live(seed: number) {
