@@ -2,7 +2,7 @@
 // 人生标签；人生大事、这一生的时间、感情线、同一秒建档的人、材料在后面；履历表、这一生的钱、一生曲线收在最下面的「档案附件」里
 // （见 AGENTS.md「回看这一生」）。
 import { useEffect, useState, type ReactNode } from 'react';
-import { CAUSE, EDU_LV, LT, PBY, S, TAG_N, lifeTime, deathText, forksOf, keyForks, loveLine, inheritedValue, lifeStory, lifeTags, loanBal, mainJob, lifeMajors, netWorth, persWords, shownZ, wan, wanM, willAfter, type Fork } from '../engine';
+import { CAUSE, EDU_LV, LT, PBY, S, TAG_N, lifeTime, deathText, forkCount, forksOf, keyForks, loveLine, inheritedValue, lifeStory, lifeTags, loanBal, mainJob, lifeMajors, netWorth, persWords, shownZ, wan, wanM, willAfter, type Fork } from '../engine';
 import { game } from '../game/controller';
 import { ALT_MAX, altOne, byDiff, type AltLife } from '../game/altlife';
 import { loadPast } from '../game/storage';
@@ -45,11 +45,11 @@ function useAlts(forks: Fork[]): Alts {
     if (none.length) setAlts(a => ({ ...a, ...Object.fromEntries(none) }));
     if (!run || !me?.death) return;
     const todo = forks.flatMap((f, n) => Array.from({ length: Math.min(ALT_MAX, f.ks?.length || 0) }, (_, i) => [n, i] as const));
-    const got: AltLife[][] = forks.map(() => []);
+    const got: AltLife[][] = forks.map(() => []), seen = new Set<string>(); // 那一生最后的样子：一页上同一句只用一次
     let j = 0, cancel = () => {};
     const step = () => {
       if (j >= todo.length || S !== me) return;
-      const [n, i] = todo[j++], x = altOne(run, forks[n], i, me);
+      const [n, i] = todo[j++], x = altOne(run, forks[n], i, me, seen);
       if (x) got[n].push(x);
       if (j >= todo.length || todo[j][0] !== n) { const r = byDiff(got[n]); setAlts(a => ({ ...a, [n]: r.length ? r : null })); }
       cancel = idle(step);
@@ -164,7 +164,7 @@ export function End() {
         {story.map((s, i) => <p key={i}>{s}</p>)}
       </EndSec>
 
-      {forks.length > 0 && <EndSec no={++no} title="岔路口" meta={walked > forks.length ? `走过 ${walked} 个 · 列 ${forks.length} 个` : null}>
+      {forks.length > 0 && <EndSec no={++no} title="岔路口" meta={walked > forks.length ? forkCount(walked, forks.length) : null}>
         <ul className="forks">
           {forks.map((f, i) => <ForkRow key={i} f={f} alts={alts[i]} />)}
         </ul>

@@ -12,7 +12,7 @@
 // 九十岁以后（快进的十年）留几件有分量的事：四世同堂、九十大寿、那一桌老同学就剩你了、百岁。
 // 回响事件和 echoes.ts 的一样排进每年的随机事件位置（events.ts 并进 EVENTS）；抉择由 decisions.ts 并进 DEC，
 // 状态触发的两个（带孙辈、老伴走后）每个月开始时由 lateMonth 判定，事件引出的三个（遗嘱、远行、身后事）由事件 soon() 排进来。
-import type { Kid, Sex } from '../types';
+import type { Fork, Kid, Sex } from '../types';
 import { S } from '../state';
 import { chance, clamp, pick, ri, wpick } from '../rng';
 import { eff } from '../stats';
@@ -334,7 +334,7 @@ export const LATE_DEC = {
         pl.close += 15;
         const owed = pl.loan && pl.loan.back == null ? '当年借的那笔钱，谁也没提。' : '';
         if (pl.fate === 'home') return { t: `回${t.place}看${pl.name}。${ta(pl.sex)}骑着电动三轮来车站接${p ? '你们' : '你'}，头发全白了。你们去小时候的学校门口坐了一下午，说的全是那时候的事。${owed}`, k: 'good' };
-        return { t: `${we}坐了${t.place === '北京' || t.place === '上海' ? '五个小时' : '大半天'}的高铁去${t.place}看${pl.name}。${ta(pl.sex)}的孙子都上初中了。你们喝了一顿酒，${ta(pl.sex)}喝多了，拉着你说：「那年我们约好考同一所高中，你还记不记得？」${owed}`, k: 'good' };
+        return { t: `${we}坐了${t.place === '北京' || t.place === '上海' ? '五个小时' : '大半天'}的高铁去${t.place}看${pl.name}。${ta(pl.sex)}的孙子都上初中了。你们喝了一顿酒，${ta(pl.sex)}喝多了，拉着你说：「${vowAsk(pl.vow)}」${owed}`, k: 'good' };
       }
       if (k === 'city') return { t: `${we}去了${t.place}。${t.sub.replace('没去成的地方', '')}没来的地方，现在到处是高楼，地铁线多得看不过来。你在${pick(['江边', '老街口', '天桥上'])}站了很久，想：要是当年来了……`, k: 'good' };
       if (k === 'uni') return { t: `${we}回了一趟${t.place}。${uniN()}的大门换了，宿舍楼还是那几栋。你在当年住过的那栋楼下站了很久，一个学生过来问：「${S.sex === 'M' ? '爷爷' : '奶奶'}，您找谁？」`, k: 'good' };
@@ -446,6 +446,21 @@ function graveOpts() {
   return o;
 }
 
+/** 想起自己当年的中考、高考：按当年选的那一条（f.k）和后来真的去了哪儿说成一句话，不用按钮上的字（「最后选了『读普通高中，三年后考大学』」） */
+function examThen(f: Fork): string {
+  const k = f.k || '', u = S.flags.uni, uni = u ? (uniN() === '学校' ? `${u.city}的一所学校` : uniN()) : '';
+  if (f.id === 'zhongkao') return k === 'gao' ? '，那年考上了高中' : k === 'priv' ? '，家里花钱让你上了民办高中' : k === 'voc' ? '，最后去读了职高'
+    : k === 'redo' ? '，那年没考好，又读了一年初三' : k === 'work' ? '，那年没再读下去，早早出来干了活' : '';
+  if (k === 'redo') return `，那年没考好，又复读了一年${uni ? `，第二年考上了${uni}` : ''}`;
+  if (k === 'work') return '，那年没去读大学，直接出来工作了';
+  return uni ? `，后来考上了${uni}` : S.edu < 5 ? '，那年没有被录取' : '';
+}
+
+/** 老了以后发小提起的那个约定：按小时候真约过的那一种说（content/echoes.ts 的 Pal.vow） */
+const vowAsk = (v?: string) => v === 'gao' ? '那年我们约好考同一所高中，你还记不记得？' : v === 'city' ? '小时候我们说好了，长大一起去大城市。你还记不记得？'
+  : v === 'base' ? '咱们那个「秘密基地」，你还记不记得在哪儿？' : v === 'wed' ? '小时候拉过钩，谁先结婚另一个就去当伴郎伴娘。你还记不记得？'
+  : v === 'swap' ? '小时候换给我的那个东西，我到现在还留着。你的那个呢？' : '小时候的那些事，你还记不记得？';
+
 // ===== 晚年的回响 =====
 /** 讲了一辈子的那件事：从走过的岔路口、小时候的处境里挑一件 */
 function taleOf(): string | null {
@@ -518,8 +533,7 @@ export const LATE_EVENTS: any[] = [
   { id: 'gkExam', a: [65, 100], once: 1, w: 5, c: () => { const g = late().gk, a = g && gkAge(g); return (a === 15 || a === 18) && !!gkOf(g) && !!S.forks?.some(f => f.id === (a === 15 ? 'zhongkao' : 'gaokao')); }, run: () => {
     const g = late().gk, a = gkAge(g), f = S.forks.find(x => x.id === (a === 15 ? 'zhongkao' : 'gaokao')), k = gkOf(g);
     const ex = a === 15 ? '中考' : '高考';
-    // 高考那个抉择选的是「填报志愿」：说考上了哪儿
-    const then = f.pick.startsWith('填报') ? (S.flags.uni ? `，后来考上了${uniN() === '学校' ? `${S.flags.uni.city}的一所学校` : uniN()}` : '') : `，最后选了「${f.pick}」`;
+    const then = examThen(f);
     return `${g.nick}${ex}，${k.name}紧张得睡不着，你倒是很平静。你想起自己${f.a}岁那年的${ex}${then}。这些话你没跟${g.nick}说，只往${ta(g.sex)}书包里塞了两个煮鸡蛋。`;
   } },
   // 孙辈考上大学

@@ -121,7 +121,12 @@ const forkStill = (f: { a: number; id: string; alt: string[] }) => f.a >= 15 && 
   && !(f.id === 'single' && (S.loves || []).some(l => l.wed != null && l.wed > f.a));
 
 // 想起当年没选的那条路，用自己的话说（原来是「要是当年选了『分手』」，把弹窗标题和选项原样塞进引号里，像机器写的）
-function forkThought(f: Fork, alt: string): string {
+// 职高毕业那年没去的那份工作：按学的专业说（原来一律是「进了厂当技术工人」，学护理的那一条是去医院当护士）
+const VOC_ALT: Record<string, string> = {
+  护理: '去医院当了护士，现在大概已经带着一群小护士了', 学前教育: '去幼儿园当了老师，现在教过的孩子都该工作了', 烹饪: '去饭馆后厨学了手艺，现在大概有了自己的小馆子',
+  电子商务: '去电商公司做了运营，现在会在做什么', 汽车维修: '去修车厂当了技工，现在大概已经是带徒弟的老师傅了',
+};
+function forkThought(f: Fork, alt: string, altLabel = ''): string {
   const a = f.a, k = f.k || '', n = S.age - a, pw = parentsWord();
   const who = f.title.startsWith('妈妈') ? '妈妈' : '爸爸', t = who === '妈妈' ? '她' : '他';
   const kidsN = S.fam.kids.filter(x => x.alive).length;
@@ -146,11 +151,12 @@ function forkThought(f: Fork, alt: string): string {
       : alt === 'civil' ? '有时会想，要是毕业那年考了编，日子会不会安稳些。可安稳日子是什么样的，你也说不太清。'
       : alt === 'home' ? `有时会想，要是毕业那年回了家乡，现在${pw ? `离${pw}很近，周末回去吃顿饭，走路就到` : '大概天天走在小时候走过的那几条街上'}。`
       : alt === 'kaoyan' ? '有时会想，要是毕业那年接着读了研，现在走的会不会是另一条路。'
+      : alt === 'abroad' ? `有时会想，要是毕业那年去${altLabel.match(/去(.+?)读研/)?.[1] || '国外'}读了研，现在会在哪儿，说着哪一种话。`
       : '有时会想，要是毕业那年留在了读书的那座城市，现在会认识些什么人。',
     bigcity: () => k === 'go' ? `有时会想，要是${a}岁那年没去大城市、留在了老家，日子大概会简单一些，离家也近一些。`
       : `${a}岁那年没去大城市。有时在电视上看到那里的楼，你会想，那里本来也可能有一扇窗户是你的。`,
     vocgrad: () => alt === 'zhuan' ? '有时会想，要是职高毕业那年接着去读了大专，现在会在做什么。'
-      : alt === 'skilled' ? '有时会想，要是职高毕业那年进了厂当技术工人，现在大概已经是带徒弟的老师傅了。'
+      : alt === 'skilled' ? `有时会想，要是职高毕业那年${VOC_ALT[S.flags.vocMj] || '进了厂当技术工人，现在大概已经是带徒弟的老师傅了'}。`
       : '有时会想，要是职高毕业那年去了大城市打工，现在会在哪儿。',
     parentcare: () => alt === 'back' ? `有时会想起${who}病倒的那一年。要是那时候辞了工作回去照顾，能不能多陪${t}一些日子？`
       : `有时会想起${who}病倒的那一年。那时候拿的主意，到现在你也说不清对不对。`,
@@ -758,7 +764,7 @@ export const ECHO_EVENTS: any[] = [
   { id: 'echoFork', a: [45, 80], once: 1, w: 3, c: () => !!S.forks?.some(forkStill), run: () => {
     // 想的是真正另一条路：「要是当年选了还没想好，再处处看」不算
     const f = pick(S.forks.filter(forkStill)), ix = f.alt.map((_, i) => i), real = ix.filter(i => !/再说|再处处看/.test(f.alt[i])), i = pick(real.length ? real : ix);
-    return forkThought(f, f.ks?.[i] || '');
+    return forkThought(f, f.ks?.[i] || '', f.alt[i]);
   } },
 
   // ---- 孩子先走（family.ts 的 kidGone）：头几年的忌日、生日，Ta 留下的孩子长大了，老了以后还会算 Ta 今年该多大 ----
