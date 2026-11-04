@@ -2,12 +2,13 @@
 //   npm run life -- <种子>            完整时间线：抉择弹窗（● 选中，✕ 不能选）、★ 人生大事、〈〉 脚注，最后是结局回顾
 //   npm run life -- <种子> --brief    只打印弹窗和人生大事
 //   npm run life -- dup [局数]        跑很多局（默认 12），统计：每种弹窗弹了几次、一局里重复出现的同一句话、每十年的抉择数、标签
-// 结局回顾和结局页一样：离世那一幕（立过遗嘱的，接着是你走以后那套房子怎么样了）、小传、3–5 个岔路口（每个带「另一个你」：换一条路重走出来的一生）、标签。
+// 结局回顾和结局页一样：离世那一幕（立过遗嘱的，接着是你走以后那套房子怎么样了）、小传、3–5 个岔路口（每个岔路口没走的路都走一遍，
+// 按「另一个你」和这一生差得多不多挑）、标签。
 // 判断好不好玩，靠真的去读（见 AGENTS.md「测试和校准」）。
 import * as E from '../src/engine';
 import { applyInput } from '../src/game/replay';
 import { newRun } from '../src/game/runlog';
-import { altLives } from '../src/game/altlife';
+import { forkCands, pickForks } from '../src/game/altlife';
 import { oddsDots, oddsPct } from '../src/ui/Odds';
 
 const argv = process.argv.slice(2);
@@ -66,7 +67,7 @@ if (argv[0] === 'dup') {
     for (const [s, c] of cnt) if (c >= 2) { const d = dupIn.get(s) || { n: 0, lives: 0 }; d.n += c; d.lives++; dupIn.set(s, d); }
     for (const t of E.lifeTags(L)) tagN.set(t.n, (tagN.get(t.n) || 0) + 1);
     forks += E.keyForks(L).length;
-    console.log(`种子 ${seed}：${L.name} ${L.death.age}岁 ${E.CAUSE[L.death.cause]}　条目${L.log.length} 大事${L.log.filter(e => e.x).length} 弹窗${pops.length} 岔路口${E.keyForks(L).length}/${E.forksOf(L).length}　时刻：${E.storyMoments(L).map(m => m.k).join(' ') || '—'}`);
+    console.log(`种子 ${seed}：${L.name} ${L.death.age}岁 ${E.CAUSE[L.death.cause]}　条目${L.log.length} 大事${L.log.filter(e => e.x).length} 弹窗${pops.length} 岔路口${E.keyForks(L).length}/${E.forksOf(L).length}　线：${E.storyThreads(L).map(t => t.k).join(' ') || '—'}　时刻：${E.storyMoments(L).map(m => m.k).join(' ') || '—'}`);
   }
   console.log(`\n共 ${n} 局：条目 ${entries}（每局 ${(entries / n).toFixed(0)}），大事每局 ${(majors / n).toFixed(1)}，脚注每局 ${(foot / n).toFixed(1)}，岔路口每局 ${(forks / n).toFixed(1)}`);
   console.log('\n--- 弹窗（总次数 / 出现在几局）---');
@@ -105,16 +106,15 @@ if (argv[0] === 'dup') {
   const after = E.willAfter(L);
   if (after) console.log(after);
   console.log('\n' + E.lifeStory(L).join('\n'));
-  console.log(`\n岔路口（${E.forkCount(E.forksOf(L).length, E.keyForks(L).length)}）：`);
-  const seen = new Set<string>(); // 和结局页一样：「那一生最后的样子」一页上同一句只用一次
-  for (const f of E.keyForks(L)) {
+  // 和结局页一样：每个岔路口没走的路都走一遍，按另一个你和这一生差得多不多挑（game/altlife.ts 的 pickForks），
+  // 走出来一样的几条路合成一条，「那一生最后的样子」一页上同一句只用一次
+  const picks = pickForks(run, L);
+  console.log(`\n岔路口（${E.forkCount(forkCands(run, L).length, picks.length)}）：`);
+  for (const { f, alts } of picks) {
     console.log(`  ${f.a}岁 ${f.title} —— ${f.pick}${f.alt && f.alt.length ? '　没选：' + f.alt.join(' / ') : ''}`);
     // 和结局页一样：选了以后怎么样了（那一条的原话）
     if (f.res) console.log(`        ${f.res}`);
-    // 几条路走出来一样的（比如两条路都没找到工作），合成一行
-    const by = new Map<string, string[]>();
-    for (const x of altLives(run, f, L, undefined, seen)) by.set(x.line, [...(by.get(x.line) || []), x.label]);
-    for (const [line, ls] of by) console.log(`        另一个你（${ls.join(' / ')}）：${line}`);
+    for (const x of alts) console.log(`        另一个你（${x.label}）：${x.line}`);
   }
   console.log('\n标签：' + E.lifeTags(L).map(t => `${t.n}${t.r > 1 ? '·' + ['', '', '少见', '罕见'][t.r] : ''}`).join('　'));
 }

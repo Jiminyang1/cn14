@@ -177,3 +177,30 @@ test('the end page fits a 375px phone', () => {
     expect(html).not.toMatch(/style="[^"]*width:\s*\d{3,}px/);
   }
 });
+
+// 小传写这一生最强的那条线：多年的感情分了手又重逢、把孩子送回老家、和发小闹翻到最后、发小早早走了。
+// 线里写了的事不再单拎出来当一件「时刻」（发小走了不写两遍）。按故事线的标签跟着这几条线走。无界面的人生跑得快，从一批里找
+test('the story follows the strongest thread of the life, and the tags follow it too', () => {
+  const got = { reunion: 0, lb: 0, fell: 0, early: 0 };
+  for (let i = 0; i < 260; i++) {
+    E.birth(50000 + i * 17, { headless: true });
+    const L = E.S;
+    while (L.phase === 'life') E.runHeadlessYear();
+    const st = E.lifeStory(L).join(''), tags = E.lifeTags(L).map(t => t.k), th = E.storyThreads(L);
+    expect(th.length).toBeLessThanOrEqual(E.THREADS.n);
+    for (const t of th) expect(st).toContain(t.t);
+    for (const m of E.storyMoments(L)) for (const t of th) expect(t.covers || []).not.toContain(m.k);
+    const p = L.ppl?.pal;
+    // 发小早早走了：小传里写一遍（读书后面那一句），「时刻」里不再写一遍
+    if (p?.fate === 'early' && !p.alive && L.done.palGone != null) { const m = E.lifeMoments(L).find(x => x.k === 'palEarly'); expect(m && st.includes(m.t), st).toBe(false); expect(st).toContain(p.name); got.early++; }
+    if (tags.includes('reunion')) { got.reunion++; if (th.some(t => t.k === 'love')) expect(st).toContain('又走到了一起'); }
+    if (th.some(t => t.k === 'lb')) { got.lb++; expect(st).toContain('老家'); expect(tags.some(k => ['lbdad', 'lbmom', 'twolb'].includes(k))).toBe(true); }
+    if (p?.fell != null && p.made == null) { got.fell++; expect(tags).toContain('palfell'); expect(st).not.toContain('渐渐走远了'); }
+    // 一辈子一份工作：真的只有一段有工资的工作
+    if (tags.includes('onejob')) expect(L.jobs.filter(j => E.JOBS[j.job]?.m > 0).length).toBe(1);
+  }
+  expect(got.reunion).toBeGreaterThan(0);
+  expect(got.lb).toBeGreaterThan(0);
+  expect(got.fell).toBeGreaterThan(0);
+  expect(got.early).toBeGreaterThan(0);
+});
