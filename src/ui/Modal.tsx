@@ -59,7 +59,7 @@ function Choice({ n, on, picked, disabled, onClick, children, p }: { n: number; 
 function AutoFoot() {
   return (
     <div className="ds-foot">
-      <span>{S.auto ? '自动抉择中…' : '选定后记入档案，不能更改。'}</span>
+      <span>{S.auto ? '自动抉择中…' : ''}</span>
       <label className="chk"><input type="checkbox" checked={!!S.auto} onChange={e => game.setAuto(e.target.checked)} /> 之后自动抉择</label>
     </div>
   );

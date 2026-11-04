@@ -223,7 +223,7 @@ test('gaokao: first what to study, then where; options carry no notes, schools c
       for (const o of opts) {
         expect(o.sub).toBeUndefined();
         expect(o.p).toBeGreaterThan(0); expect(o.p).toBeLessThanOrEqual(1);
-        expect(o.label.startsWith(o.name)).toBe(true);
+        expect(o.label).toMatch(/^\S.* · \S+$/); // 「校名 · 城市」，没有校名的是「一所省属重点大学 · 郑州」
         if (c.k !== 'any') expect(o.apps[0].major).toBe(c.k.slice(3));
       }
     }

@@ -120,7 +120,8 @@ function schoolsFor(score: number, hp: string, pool: any[], cands: any[], m: Maj
     const keep = m ? o.r.reduce((a, x) => a + x.ok, 0) : 1;
     // 单子上只写校名和城市（普通院校的名字里已经有城市）。几率：认准专业的是这所学校录到这个专业的把握（进了学校、被调剂走的不算），
     // 先看学校的是进这所学校的把握——冲、稳、保不写字，看几率就知道
-    out.push({ label: named(u) ? `${u.name} · ${u.city}` : u.name, name: u.name, p: m ? f.ok : f.p, apps: rs.map(r => ({ i: idx(cands, r.u), major: r.m.n })), w: w * 0.4 ** low * keep * keep, tilt });
+    // 没有校名的（「河南郑州的一所省属重点大学」）也写成「一所省属重点大学 · 郑州」，和有校名的一个格式
+    out.push({ label: named(u) ? `${u.name} · ${u.city}` : `${u.name.slice(u.name.lastIndexOf('的') + 1)} · ${u.city}`, name: u.name, p: m ? f.ok : f.p, apps: rs.map(r => ({ i: idx(cands, r.u), major: r.m.n })), w: w * 0.4 ** low * keep * keep, tilt });
   };
   // 自动的人生挑哪一所：多半挑稳的；敢闯的冲，不爱折腾的、和家里亲的留在近处。先看学校的冲得多一些
   // 冲的那所高出一截的（稳的是专科、冲的是本科；冲的是 985、211，稳的不是这一层）：冲的人多一倍

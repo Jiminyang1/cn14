@@ -6,6 +6,7 @@ import { applyInput, replay } from '../src/game/replay';
 import { newRun, type RunLog } from '../src/game/runlog';
 import { altRun } from '../src/game/altlife';
 import { GkSchools, Modal } from '../src/ui/Modal';
+import { oddsDots, oddsPct } from '../src/ui/Odds';
 
 const stable = (v: unknown) => JSON.stringify(v, (_k, x) => x && typeof x === 'object' && !Array.isArray(x) ? Object.fromEntries(Object.keys(x).sort().map(k => [k, x[k]])) : x);
 
@@ -50,7 +51,7 @@ test('the sheet first asks what to study; picking a major shows where to go, wit
   expect(two).toContain(P.d.ctx.head[base]);
   // 每所学校右侧：五个圆点（实心 = round(p×5)，至少一个）加「约X%」，和 Odds.tsx 一样；第一张上没有
   for (const o of P.d.ctx.opts[base]) {
-    const n = Math.max(1, Math.round(o.p * 5)), pct = Math.round(o.p * 20) * 5;
+    const n = oddsDots(o.p), pct = oddsPct(o.p); // 约多少夹在 5%–95% 之间
     expect(two).toContain(`<span class="odds" aria-label="约${pct}%"><span class="dots">${'●'.repeat(n)}${'○'.repeat(5 - n)}</span><small>约${pct}%</small></span>`);
   }
   expect(html).not.toContain('class="odds"');
