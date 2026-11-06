@@ -53,8 +53,10 @@ test('living costs: household size and income set the share of income spent', ()
   // 再省也省不过吃穿的底线；底线就是拮据
   expect(E.livingCost(0, c, 1)).toBeCloseTo(c / 12 * E.FLOOR, 6);
   expect(E.tierOf(E.livingCost(0, c, 1), c, 1)).toBe(0);
-  // 普通人家（两口子一年到手十万、一个上学的孩子）照常过是普通，省着过就成了拮据，过好一点是小康
-  const q = E.incUnits(100000 / 12, 0, y0), n = E.familySize(2, [9]);
+  // 普通人家（两口子一年到手十四万、一个上学的孩子）照常过是普通，省着过就成了拮据，过好一点是小康；一年到手十万的照常过也是拮据
+  const q = E.incUnits(140000 / 12, 0, y0), n = E.familySize(2, [9]);
+  const q10 = E.incUnits(100000 / 12, 0, y0);
+  expect(E.tierOf(E.livingCost(q10, c, n), c, n)).toBe(0);
   expect(E.tierOf(E.livingCost(q, c, n), c, n)).toBe(1);
   expect(E.tierOf(E.livingCost(q, c, n, 'save'), c, n)).toBe(0);
   expect(E.tierOf(E.livingCost(q, c, n, 'more'), c, n)).toBe(2);
@@ -291,6 +293,26 @@ test('a child at college: fees every September, out of the household, student lo
   life.age += 3; life.money = 1000000; delete life.statement;
   E.moneyMonth(sep);
   expect(life.statement.events).toBe(0);
+});
+
+test('a teenager\'s classes are paid first, before the family decides how to live; a lost job tightens living at once', () => {
+  const life = household();
+  E.moneyMonth(0);
+  const q0 = life.incQ;
+  // 孩子十三岁：补习班、学杂费先拿出来（burden.ts），记进生活开销，不算进档位
+  life.fam.kids = [{ name: '小雨', sex: 'F', bornAt: 27, bornM: 0, age: 13, alive: true }];
+  life.incQ = undefined;
+  E.moneyMonth(0);
+  checkStatement(life.statement);
+  expect(E.kidCostY()).toBeGreaterThan(0);
+  expect(life.incQ).toBeCloseTo(E.incUnits(life.statement.income - E.kidCostY() / 12, life.money, E.placeInc()), 0);
+  expect(life.incQ).toBeLessThan(q0);
+  // 丢了工作：当月就按新的收入过，一下子最多少三成，不等到过生日
+  const q1 = life.incQ;
+  life.job = 'seeking';
+  E.moneyMonth(1);
+  checkStatement(life.statement);
+  expect(life.incQ).toBeCloseTo(q1 * 0.7, 6);
 });
 
 test('a car costs upkeep every month, counted in living costs but not in the living tier', () => {

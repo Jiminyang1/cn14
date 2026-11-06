@@ -23,6 +23,7 @@ import { carUpkeepY } from './actions';
 import { familySize, floorCost, incUnits, LIVE_MID, liveX, livingCost, POOR_LONG, poorStep, styleOf, tierOf } from './budget';
 import { invBal } from './plans/invest';
 import { dibaoMonth, freshAidMonth, frugalEnd, frugalK, kidAdvMonth, kidSupportY, tightMonth } from './tight';
+import { burdenMonth, kidCostY, parAidY, parGiveY } from './burden';
 
 declare module './types' {
   interface Life {
@@ -32,7 +33,10 @@ declare module './types' {
     uiOn?: boolean; // 这一段待业已经办了领取
     net?: number;   // 现在的年收入（到手）：这个月到手的钱 × 12（S.income 是税前）
     tier?: number;  // 这一年照计划过的是哪一档（budget.ts 的 TIERS，每年过生日定）；经济独立以后才有。每个月实际过的是账单上的 tier
-    incQ?: number;  // 这一年的收入相当于当地几个人的（budget.ts 的 incUnits，每年过生日定）
+    incQ?: number;  // 这一年的收入相当于当地几个人的（budget.ts 的 incUnits，每年过生日、换了工作、丢了工作时定）
+    incJob?: string; // 定 incQ 时干的是哪一行（换了、丢了就重新定）
+    debtTop?: number; // 这一回欠得最多的时候欠了多少（还清那天写一句）
+    poorLongA?: number; // 上一回写「好几年了，日子一直紧巴巴的」是几岁
     poorM?: number; // 拮据的月份（budget.ts 的 poorStep）：攒多了就是长期拮据
     liveX?: number; // 这个月每人实际花的钱是当地的几倍（budget.ts 的 liveX）
     tierSaid?: number; tierSaidA?: number; tierPrev?: number; // 时间线上一次写的是哪一档、几岁写的；再上一次写的是哪一档（又回到那一档就是来回跳）
@@ -131,6 +135,25 @@ export function goIndep() {
     `毕业了，助学贷款也到了要还的时候。账上欠着${x}，你把还款日设在了发工资的第二天。`, `开始工作了，${x}的助学贷款跟着你一起毕了业。`]), 'ev'); S.stuDebt = 0; }
 }
 export const REL_REF = 0.84;
+// 欠着钱的，每个月先拿出欠款的 1/DEBT_PLAN 还（估计：两年还清），最多拿出到手收入的 DEBT_PLAN_MAX
+const DEBT_PLAN = 24, DEBT_PLAN_MAX = 0.4;
+// 丢了工作、退休那个月，日子一下子紧下来：最多比原来少这么多（平常收入少了每年最多少一成半，budget.ts 的 HABIT）
+const HABIT_LOST = 0.7;
+// 还清了一大笔欠款（至少当地人均收入的三成）的那个月写一句：紧日子的盼头
+function debtLine() {
+  const d = S.debt || 0;
+  if (d > 1) { if (d > (S.debtTop || 0)) S.debtTop = d; return; }
+  const top = S.debtTop || 0; S.debtTop = 0;
+  if (top < placeInc() * 0.3 || S.flags.frugal) return; // 节衣缩食的还清了，tight.ts 的 frugalEnd 写
+  const w = who(), x = wan(top);
+  const t = nthOf('debtClear', [
+    seedSay('debtClear1', [`最后一笔欠款还上了。前前后后欠了${x}，你把借条从抽屉里翻出来，撕了。`, `欠的${x}，终于一分不剩地还清了。那天晚上你睡得特别沉。`,
+      [!!w.pt, `还清最后一笔钱的那天，你和${w.pt}去楼下的小馆子炒了两个菜，要了一瓶啤酒。`], [w.kid, `欠的${x}还清了。周末你带孩子去吃了一顿肯德基，孩子问今天是什么日子。`],
+      [w.rural, `欠的${x}还清了。过年回村里，你挨家挨户把人情还上，腰杆也直了些。`]]),
+    seedSay('debtClear2', [`又把欠的${x}还清了。你把记账的本子翻到新的一页，在最上面写了个「存」字。`, '欠的钱又还清了。你跟自己说，往后手里一定得留点余钱。']),
+  ]);
+  if (t) log(t, 'good');
+}
 // 存款按年 1%：活期几乎没有利息，一年定期约 1%（2025 年）。钱不随年份涨（都是今天的钱），利息不能再高：物价也在涨，多出来的利息就是白赚的
 const SAVE_INT_M = fpow(1.01, 1 / MONTHS), DEBT_INT_M = fpow(1.04, 1 / MONTHS);
 
@@ -193,10 +216,17 @@ export function moneyMonth(m: number) {
   const maid = S.flags.maid && !inCare && S.flags.oldLive !== 'kid' ? maidFeeY() / MONTHS : 0;
   const rentDue = maid + (inCare ? careFeeY() / MONTHS
     : !ownHere && S.loc.kind !== 'rural' && S.flags.oldLive !== 'kid' && !S.flags.grandHelp ? rentY(H.hp, size > 1) / MONTHS : 0);
-  if (S.incQ == null || m === 0) {
+  const jobKey = S.job || '';
+  if (S.incQ == null || m === 0 || S.incJob !== jobKey) {
     // 日子按月供、房租交完剩下的钱过（「每个月一发工资，先把房贷还上，剩下的才是自己的」）：背着房贷的人家吃穿上省一些，
-    // 不然收入一少（退休、失业）房贷就断。存款也算理财和基金里的钱（plans/invest.ts）：钱挪进去不该让日子突然变紧
-    S.incQ = incUnits(Math.max(0, hh - loanPayY() / MONTHS - rentDue), S.money + invBal(), H.inc, S.incQ);
+    // 不然收入一少（退休、失业）房贷就断。存款也算理财和基金里的钱（plans/invest.ts）：钱挪进去不该让日子突然变紧。
+    // 孩子的班、给爸妈的钱（burden.ts）也先拿出来；欠着钱的，每个月先拿出一份还债（DEBT_PLAN）。
+    // 换了工作、丢了工作当月就重新算：丢了工作的那个月起就要省，不等到过生日（原来被裁以后照旧过了大半年，存款垫着，看不出来）
+    const owe = Math.min((S.debt || 0) / DEBT_PLAN, hh * DEBT_PLAN_MAX);
+    const fixed = loanPayY() / MONTHS + rentDue + (kidCostY() + parGiveY() - parAidY()) / MONTHS + owe;
+    const lost = S.incJob != null && S.incJob !== jobKey && (S.job === 'seeking' || S.job === 'retired');
+    S.incQ = incUnits(Math.max(0, hh - fixed), S.money + invBal(), H.inc, S.incQ, lost ? HABIT_LOST : undefined);
+    S.incJob = jobKey;
     const t = tierOf(livingCost(S.incQ, H.live, size, styleOf()), H.live, size);
     // 时间线只在日子真的变了的时候写：和上一次写的那档不一样，并且离上一次写已经三年以上（收入一年好一年坏、档位来回跳的不写）
     // 一生里写不了几回：又回到上上一回那一档的（来回跳）隔八年以上，写过三回以后隔六年以上
@@ -222,18 +252,26 @@ export function moneyMonth(m: number) {
   S.debt = (S.debt || 0) + debtInterest;
   const reserve = basic + rentDue;
   const debtRepaid = repayDebt(Math.max(0, S.money - reserve));
+  debtLine();
+  // 孩子的补习班、学杂费，给爸妈的钱（burden.ts）：只从余钱里出，交不上的那几个月就停了
+  const bd = burdenMonth(Math.max(0, S.money - reserve));
+  S.money -= bd.kid + bd.par; transfers -= bd.par;
   // 档位里必要以外的部分，加上候鸟过冬这类晚年的开销（turns.ts）：只从余钱里出
   // 养车（油钱、保险、停车、保养）也只从余钱里出，记进生活开销，但不算日子过得好坏（档位、增减益只看吃穿用度）
   const car = Math.min(carUpkeepY() / MONTHS, Math.max(0, S.money - reserve));
   S.money -= car;
   const extra = Math.min(full - Math.min(full, basic) + lateLife.cost, Math.max(0, S.money - reserve));
   S.money -= extra;
-  const living = basicPaid + extra + car;
+  const living = basicPaid + extra + car + bd.kid;
   // 这个月实际过的是哪一档：钱不够、只付得起底线的，就是拮据（住养老院的按计划的算）
-  const tierNow = inCare ? S.tier : tierOf(living - car, H.live, size);
-  S.liveX = inCare ? LIVE_MID : liveX(living - car, H.live, size); // 过得好坏的增减益看它（budget.ts 的 liveFx）
+  const tierNow = inCare ? S.tier : tierOf(living - car - bd.kid, H.live, size);
+  S.liveX = inCare ? LIVE_MID : liveX(living - car - bd.kid, H.live, size); // 过得好坏的增减益看它（budget.ts 的 liveFx）
   S.poorM = poorStep(S.poorM, tierNow);
-  if (S.poorM === POOR_LONG) { const t = nthOf('poorLong', ['好几年了，日子一直紧巴巴的。人也跟着憔悴了。', '又是好几年紧巴巴的日子。镜子里的人，看着比实际年纪老。']); if (t) log(t, 'bad'); }
+  // 拮据的月份在三年上下来回的，隔几年才再写一回；这一年刚写过「日子慢慢稳了下来」的不写
+  if (S.poorM === POOR_LONG && S.age - (S.poorLongA ?? -99) >= 6 && !(S.tierSaidA === S.age && (S.tierSaid ?? 0) > 0)) {
+    S.poorLongA = S.age;
+    const t = nthOf('poorLong', ['好几年了，日子一直紧巴巴的。人也跟着憔悴了。', '又是好几年紧巴巴的日子。镜子里的人，看着比实际年纪老。']); if (t) log(t, 'bad');
+  }
   const depositInterest = S.money * (SAVE_INT_M - 1);
   S.money += depositInterest;
   const previous = S.statement;

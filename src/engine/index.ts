@@ -22,6 +22,7 @@ export * from './budget';
 export * from './tax';
 export * from './housing';
 export * from './tight';
+export * from './burden';
 export * from './romance';
 export * from './education';
 export * from './lifecycle';
