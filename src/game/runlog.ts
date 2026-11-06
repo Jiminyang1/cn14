@@ -18,6 +18,7 @@ export interface RunLog {
   seed: number;
   version: string;      // 代码版本（git commit，有未提交的改动时带 -dirty）
   startedAt: string;
+  day?: string;         // 今日人生：哪一天的（seed.ts 的 dayKey），往世里标出来
   inputs: Input[];
   events: RunEvent[];
 }
@@ -25,14 +26,19 @@ export interface RunLog {
 const MAX_EVENTS = 1000;
 const pad = (n: number) => String(n).padStart(2, '0');
 
-/** 局 ID：开始时间 + 种子（36 进制），例如 20261016-1532-k3x9q1 */
-export function runId(seed: number, d = new Date()) {
-  return `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}-${(seed >>> 0).toString(36)}`;
+/** 局 ID：开始时间 + 种子（36 进制），例如 20261016-1532-k3x9q1。
+ *  同一个种子可以开很多局（今日人生、抄来的档案号、同一个婴儿再过一遍），同一分钟里又开了一局的，后面加 -2、-3，日志不会混在一起 */
+export function runId(seed: number, d = new Date(), n = 1) {
+  return `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}-${(seed >>> 0).toString(36)}${n > 1 ? '-' + n : ''}`;
 }
-export const seedOfRunId = (id: string) => parseInt(id.split('-').pop(), 36) | 0;
+export const seedOfRunId = (id: string) => parseInt(id.split('-')[2], 36) | 0;
 
-export function newRun(seed: number, version: string): RunLog {
-  return { id: runId(seed), seed, version, startedAt: new Date().toISOString(), inputs: [], events: [] };
+/** taken：这个局 ID 已经用过了（浏览器里留着的那几局） */
+export function newRun(seed: number, version: string, taken: (id: string) => boolean = () => false): RunLog {
+  const d = new Date();
+  let n = 1;
+  while (taken(runId(seed, d, n))) n++;
+  return { id: runId(seed, d, n), seed, version, startedAt: d.toISOString(), inputs: [], events: [] };
 }
 
 export function pushEvent(run: RunLog, ev: { type: string; [k: string]: unknown }): RunEvent {

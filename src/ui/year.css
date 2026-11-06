@@ -89,6 +89,7 @@
 .yr-afx em { font-style: normal; font-size: 11.5px; line-height: 20px; padding: 0 7px; border-radius: 10px; background: var(--tint); color: var(--ink2); }
 .yr-afx em.up { color: var(--good); }
 .yr-afx em.dn { color: var(--seal); }
+.yr-am .odds { display: flex; justify-content: flex-end; margin-top: 6px; }
 .yr-am { text-align: right; font-size: 14px; }
 .yr-am small { display: block; font-size: 11.5px; color: var(--muted); }
 .yr-am small.dn { color: var(--seal); }
@@ -166,6 +167,7 @@
   .yr-seg7 button, .yr-seg button { height: 36px; }
   .yr-act { grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; }
   .yr-am { grid-column: 1; grid-row: 2; text-align: left; display: flex; gap: 8px; align-items: baseline; }
+  .yr-am .odds { margin-top: 0; }
   .yr-go { grid-row: 1 / 3; grid-column: 2; height: 44px; padding: 0 16px; }
   .yr-kp4 { grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: 12px; }
   .yr-pick { grid-template-columns: 1fr; }

@@ -5,7 +5,7 @@ import { Head } from './Head';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   AX, AX_NAME, CAUSE, EDU_LV, FAM_HOUSE_N, JOBS, PBY, S, axWord, calMonth, calYear, leOf, partnerPay, partnerTrait, persWords, placeName, shownZ, statusLabel,
-  loanBal, loanArrears, loanPayY, loveWord, parentIncome, parentRetired, custodian, childSupport, closeWord, parClose, kidClose, parentWorkLoc, awayFromHome, ptJobName, Q_WORD, wan, wanM, monthlyPay, inheritedValue, netWorth, anyParent, opinion, heading, ACTS, actState, forksOf, liveTags,
+  loanBal, loanArrears, loanPayY, loveWord, parentIncome, parentRetired, custodian, childSupport, closeWord, parClose, kidClose, parentWorkLoc, awayFromHome, ptJobName, Q_WORD, wan, wanM, monthlyPay, inheritedValue, netWorth, anyParent, opinion, heading, ACTS, actState, forksOf, liveTags, hostKid,
   type Companion, type Doc, type Partner,
 } from '../engine';
 import { ageK, game } from '../game/controller';
@@ -132,7 +132,7 @@ function Group({ n, meta, children }: { n: string; meta?: string; children: Reac
 }
 function ParentP({ who }: { who: 'mom' | 'dad' }) {
   const p = S.fam[who], male = who === 'dad', ret = parentRetired(p, male);
-  return <Person rel={male ? '父亲' : '母亲'} age={p.age} facts={[ret ? '退休了' : p.job, parentWhere(p, ret)]} close={S.age >= 18 && S.indep ? kin(parClose()) : undefined}
+  return <Person rel={male ? '父亲' : '母亲'} name={p.name} age={p.age} facts={[ret ? '退休了' : p.job, parentWhere(p, ret)]} close={S.age >= 18 && S.indep ? kin(parClose()) : undefined}
     who={{ sex: male ? 'M' : 'F', age: p.age, id: who + S.seed }} />;
 }
 const SIB_SEX: Record<string, 'M' | 'F'> = { 哥哥: 'M', 弟弟: 'M', 姐姐: 'F', 妹妹: 'F' };
@@ -147,7 +147,7 @@ export function People() {
   for (const who of ['dad', 'mom'] as const) {
     const p = f[who], male = who === 'dad', w: Who = { sex: male ? 'M' : 'F', age: p.age, id: who + S.seed };
     if (p.alive) home.push(<ParentP key={who} who={who} />);
-    else gone.push(<Person key={who} rel={male ? '父亲' : '母亲'} age={'享年' + p.age} facts={[youThen(p.diedAt)]} gone who={w} />);
+    else gone.push(<Person key={who} rel={male ? '父亲' : '母亲'} name={p.name} age={'享年' + p.age} facts={[youThen(p.diedAt)]} gone who={w} />);
   }
   f.sibs.forEach((x, i) => {
     const w = { sex: x.sex || SIB_SEX[x.rel] || 'M', age: x.age, id: 'sib' + i + S.seed };
@@ -168,7 +168,7 @@ export function People() {
   f.kids.forEach((k, i) => {
     const rel = k.sex === 'M' ? '儿子' : '女儿', w = { sex: k.sex, age: k.age, id: k.name };
     if (k.alive) mine.push(<Person key={'k' + i} rel={rel} name={k.name} age={k.age} who={w}
-      facts={[k.path && k.path.replace(/^考上了/, ''), k.ex && k.age < 18 && '跟着对方', k.married != null && '成家了']}
+      facts={[k.path && k.path.replace(/^考上了/, ''), k.ex && k.age < 18 && '跟着对方', !k.ex && k.away && '在老家', k.married != null && '成家了']}
       close={k.age >= 12 ? kin(kidClose(k)) : undefined} />);
     else gone.push(<Person key={'k' + i} rel={rel} name={k.name} age={'享年' + k.age} gone who={w} />);
   });
@@ -332,7 +332,7 @@ function myHome() {
   const H = S.house, F = S.flags;
   const own = H ? H.city + ' · 约' + wan(H.v) : '';
   if (H && H.city === S.loc.city) return own;
-  const now = F.oldLive === 'home' ? '住养老院' : F.oldLive === 'kid' || F.grandHelp ? '住在子女家' : S.loc.kind === 'rural' ? '农村自家的房子' : '租房';
+  const now = F.oldLive === 'home' ? '住养老院' : F.oldLive === 'kid' || F.grandHelp ? (hostKid() ? `住在${hostKid().name}家` : '住在子女家') : S.loc.kind === 'rural' ? '农村自家的房子' : '租房';
   return H ? `${now}（${own}）` : now;
 }
 

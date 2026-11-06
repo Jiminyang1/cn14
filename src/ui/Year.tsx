@@ -4,10 +4,11 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import {
   ACTS, FOCUS, PLANS, Q_WORD, S, TIERS, actState, actsShown, anyParent, closeWord, focusList, focusMore, kidClose, kidsAlive, liquidBalance,
-  monthlyPay, myLiving, parClose, partnerPay, planOf, planOpt, plansShown, slotN, slotW, styleFx, wan, type MonthlyStatement,
+  monthlyPay, myLiving, parClose, partnerPay, peek, planOf, planOpt, plansShown, slotN, slotW, styleFx, wan, type MonthlyStatement,
 } from '../engine';
 import { game } from '../game/controller';
 import { famLine } from './Sidebar';
+import { Odds } from './Odds';
 import { dots } from './util';
 import './year.css';
 
@@ -62,7 +63,7 @@ function YearSheet({ tab0 }: { tab0: string }) {
   const acts = actsShown();
   const groups = GROUPS.filter(([g]) => acts.some(k => ACTS[k].g === g)).map(([g, n]) => {
     const st = acts.filter(k => ACTS[k].g === g).map(actState), ok = st.filter(x => x.ok).length;
-    return { g, n, ok, r: ok ? '' : st.some(x => x.why === '手头的钱不够') ? '钱不够' : '做过了' };
+    return { g, n, ok, r: ok ? '' : st.some(x => x.why === '手头的钱不够') ? '钱不够' : st.some(x => x.why === '今年已经做过了') ? '做过了' : '' };
   });
   const last = S.statement;
   const nav = (k: string, label: string, right?: React.ReactNode, badge?: number) =>
@@ -165,7 +166,8 @@ function PlanPage({ pm }: { pm: ReturnType<typeof perMonth> }) {
 }
 
 // ===== 一次性的行动：一类一页 =====
-function ActRows({ keys }: { keys: string[] }) {
+// 有几率的（考证、戒烟）：几率画在右边价钱的下面，和抉择单上的选项一样靠右（Odds.tsx）
+export function ActRows({ keys }: { keys: string[] }) {
   const [said, setSaid] = useState<string | null>(null);
   const doIt = (k: string) => { const n0 = S.log.length; game.act(k); setSaid(S.log.length > n0 ? S.log[0].t : null); };
   return <>
@@ -174,7 +176,7 @@ function ActRows({ keys }: { keys: string[] }) {
       return <div key={k} className={'yr-act' + (st.ok ? '' : ' off')}>
         <div><b>{A.n}</b><span>{A.d()}</span>
           {A.fx && <span className="yr-afx">{A.fx().map(t => <em key={t} className={/[+↑]/.test(t) ? 'up' : /[−↓]/.test(t) ? 'dn' : undefined}>{t}</em>)}</span>}</div>
-        <div className="yr-am"><span className="mono">{st.cost > 0 ? '约 ' + wan(st.cost) : '不花钱'}</span>
+        <div className="yr-am"><span className="mono">{st.cost > 0 ? '约 ' + wan(st.cost) : A.self ? '' : '不花钱'}</span>{A.p && <Odds p={peek(A.p)} />}
           {!st.ok && <small className={short > 0 ? 'dn' : undefined}>{short > 0 ? `还差 ${wan(short)}` : st.why === '今年已经做过了' ? '今年做过了' : st.why}</small>}</div>
         <button type="button" className="yr-go" disabled={!st.ok} onClick={() => doIt(k)}>去做</button>
       </div>;
@@ -198,7 +200,7 @@ function ActPage({ g, title }: { g: string; title: string }) {
 }
 
 // ===== 理财：钱放在哪（持续的计划）+ 现在放了多少、今年赚了多少；理财类的一次性行动也放这里 =====
-const RATE: Record<string, string> = { bank: '一年约 1.5%', wealth: '一年约 2%–3%', fund: '跟着股市涨跌' };
+const RATE: Record<string, string> = { bank: '一年约 1%', wealth: '一年约 2%', fund: '跟着股市涨跌' };
 const RULE: Record<string, string> = { bank: '随用随取', wealth: '留半年生活费，其余一半', fund: '留半年生活费，其余三成' };
 function MoneyPage() {
   const P = PLANS.invest, cur = planOf('invest'), I = S.inv;

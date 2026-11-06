@@ -5,7 +5,7 @@ import { BIRTH_TOTAL, PBY, PROVS } from './data';
 import { CAUSE_REAL, Q0_NAT, QX_NAT } from './real.generated';
 import { S } from './state';
 import { clamp, wpick } from './rng';
-import { hlExp } from './stats';
+import { griefH, hlExp } from './stats';
 import { log } from './journal';
 import { MONTHS, perMonth } from './monthly';
 import { nowM } from './calendar';
@@ -93,6 +93,14 @@ export const DIAG = {
   liver: '一直觉得累，查出来是肝硬化。',
   resp: '咳嗽和气短越来越重，确诊为慢性阻塞性肺病。',
 };
+/** 同一种病第二回确诊（上一回治好了、挺过来了）：接着上一回写，不是一字不差的同一句 */
+export const DIAG2 = {
+  cancer: '复查的时候又发现了一个阴影。上一回挺过来了，这一回，医生说是新长的。',
+  heart: '胸口又疼了起来，又被送进了医院。还是心脏的血管，这回堵的是另一根。',
+  stroke: '又中风了一回。这一次，半边身子麻了一整天也没缓过来。',
+  liver: '那种累又回来了。复查的结果出来，肝上的毛病又重了。',
+  resp: '咳嗽又重了，喘得爬不了楼。医生说，肺上的老毛病又犯了。',
+};
 // npm run calib -- mortk。按月判定以后重调（原来 M 1.43、F 1.57）：大病治疗按月判满 5 年（原来按年只判到约 4.6 年）、
 // 确诊后等着治疗的几个月里其他死因照常存在，女性的模拟寿命短了约 0.4 岁，F 调到 1.51；男性不用动。
 // 这是在「确诊后一两个月内就弹出治疗抉择」（日程按月以后）的前提下校准的
@@ -116,16 +124,24 @@ export function pickCause() {
   const w = { ...row[2] };
   if (w.maternal) w.maternal = S.sex === 'F' && perinatal() ? w.maternal * MATERNAL_K[S.age < 35 ? 'young' : 'old'] : 0;
   if (w.dementia && S.age < 60) w.dementia *= fexp(0.2 * (S.age - 59));
-  if (w.suicide && S.st.h < 35) w.suicide *= 2.5;
+  // 长久的痛苦（幸福一直很低）让自杀多一些。送走孩子的悲伤照样压着幸福（stats.ts 的 griefH 和那一下的重击），但不算进这一条：
+  // 对一个游戏来说，「孩子走了，接着自己也走了」太沉。孩子走后三年里不落在这一项上（读起来就是因为孩子），十年里不放大，
+  // 之后比的是去掉悲伤那一份的幸福。整体的自杀占比不变（npm run calib -- sim）
+  const lostY = Math.min(Infinity, ...(S.flags.kidLost || []).map(x => S.age - x.at));
+  if (w.suicide && lostY < 3) w.suicide = 0;
+  else if (w.suicide && S.st.h - griefH() < 35 && lostY >= 10) w.suicide *= 2.5;
   if (w.cancer && S.flags.smoke) w.cancer *= 1.4;
   if (w.traffic) w.traffic *= PBY[S.loc.p].trafK || 1; // 各省交通事故死亡率差异（统计年鉴 24-6）
   return wpick(w);
 }
 export function milestone() {
   const l = LT().l[S.age], sx = S.sex === 'M' ? '男孩' : '女孩', pv = PBY[S.born].n;
+  // 每一次换一种说法：60 岁说「已经不在了」的，80 岁说「还活着」的，90、100 岁说「每十个、每一百个里剩几个」
+  const pct = l * 100, few = (k: number) => Math.max(1, Math.round(l * k));
   if (S.age === 5) log(`五岁生日。在${pv}，同年出生的孩子里大约每千人有${Math.max(1, Math.round((1 - l) * 1000))}人没能活到五岁。你走过了这一关。`, 'ms');
-  else {
-    const pct = l * 100;
-    log(`${S.age}岁。同一年在${pv}出生的${sx}里，${pct >= 99.5 ? '几乎所有人都还活着' : `大约${pct >= 10 ? Math.round(pct) : pct.toFixed(1)}%还活着`}。`, 'ms');
-  }
+  else if (S.age < 70) log(`${S.age}岁。同一年在${pv}出生的${sx}里，大约${Math.max(1, Math.round(100 - pct))}%已经不在了。`, 'ms');
+  else if (S.age < 85) log(`${S.age}岁。同一年在${pv}出生的${sx}里，大约${Math.round(pct)}%还活着。`, 'ms');
+  else if (S.age < 95) log(`${S.age}岁。和你同一年在${pv}出生的${sx}，${l >= 0.1 ? `每十个里只剩${CN[few(10)]}个` : `每一百个里只剩${few(100)}个`}还在。`, 'ms');
+  else log(`${S.age}岁。同一年在${pv}出生的${sx}，${l >= 0.001 ? `每一千个里只有${few(1000)}个` : '几乎没有人'}活到了今天。`, 'ms');
 }
+const CN = ['零', '一', '两', '三', '四', '五', '六', '七', '八', '九', '十'];

@@ -3,10 +3,12 @@
 // 原来（b2eb735 以前）只有房贷断供会弹出抉择；看病透支、房租和养老院付不起欠下的钱，玩家没有任何办法，只能挂在账上滚利息，
 // 死时欠着钱的人里四成名下还有房、八成有在世的子女。
 import { S } from './state';
-import { log } from './journal';
+import { log, nthOf } from './journal';
 import { wan } from './format';
 import { MONTHS } from './monthly';
 import { repayDebt } from './accounts';
+import { nowM } from './calendar';
+import { homeIncome, homeParents, homeWord } from './parents';
 
 declare module './types' {
   interface Life {
@@ -45,9 +47,16 @@ export function frugalEnd() {
 export const DIBAO_M = { city: 799.7, rural: 594.9 };
 export const DIBAO_ASSET_Y = 1;
 export const dibaoStdY = () => (S.loc.kind === 'rural' ? DIBAO_M.rural : DIBAO_M.city) * MONTHS;
+// 没成家、爸妈还在的：未婚子女和父母算一户，爸妈的收入、存款一起算（父母离了婚的，算你跟着的那一位）。
+// 原来只看你自己：家境优渥、刚毕业还没找到工作的孩子，手上没钱、没收入，也去社区申请了低保。现在家里也穷、或者没有家人，才领得到
+const parentsInHH = () => S.fam.married ? 0 : homeParents().filter(w => S.fam[w].alive).length;
 /** 一家 size 口人、每月到手 incM：符不符合低保的条件 */
-export const dibaoOK = (incM: number, size: number) =>
-  !S.house && !(S.inheritedHomes && S.inheritedHomes.length) && S.money < dibaoStdY() * size * DIBAO_ASSET_Y && incM * MONTHS < dibaoStdY() * size;
+export function dibaoOK(incM: number, size: number) {
+  if (S.house || (S.inheritedHomes && S.inheritedHomes.length)) return false;
+  const n = parentsInHH(), std = dibaoStdY() * (size + n);
+  const inc = incM * MONTHS + (n ? homeIncome() : 0), cash = S.money + (n ? Math.max(0, S.famMoney || 0) : 0);
+  return cash < std * DIBAO_ASSET_Y && inc < std;
+}
 /** 月底：领着低保的，这个月补多少（按差额补到标准）；不再符合条件的停发 */
 export function dibaoMonth(incM: number, size: number) {
   if (!S.flags.dibao) return 0;
@@ -68,8 +77,8 @@ export function kidSupportY(cons: number) {
 export const grownKids = () => S.fam.kids.some(k => k.alive && k.age >= 25);
 // 向子女开口：子女先拿出最多三年的生活费帮你还债（估计），之后每月给你的钱先扣回这笔，扣完照常给
 export const KID_ADV_Y = 3;
-export function askKids(cons: number) {
-  const x = Math.min(S.debt || 0, kidSupportY(cons) * KID_ADV_Y);
+export function askKids(cons: number, need = S.debt || 0) {
+  const x = Math.min(need, kidSupportY(cons) * KID_ADV_Y);
   S.money += x; S.kidAdv = (S.kidAdv || 0) + x;
   repayDebt(x);
   return x;
@@ -93,6 +102,23 @@ export function askParents(cons: number) {
   S.famMoney -= x; S.money += x;
   repayDebt(x);
   return x;
+}
+/** 找谁要钱：父母离了婚的，是你跟着的那一位（原来写「找爸妈要钱」） */
+export const parWord = () => homeWord() || '爸妈';
+
+// ===== 刚出校门：家里接济 =====
+// 经济独立的头一年（刚毕业、刚出来干活）手头紧，家里拿得出钱的，先是家里接济：不弹窗，时间线上写一句。
+// 家里也拿不出的，头一年先扛着，满一年还紧，才问「手头紧了」。原来一毕业就是「毕业去向」「还没有工作」「手头紧了」连着弹，
+// 家境好的孩子也自动去社区申请了低保，小传里写成「日子实在过不下去」
+export const FRESH_M = 12;
+export const freshOut = () => S.indepM != null && nowM() - S.indepM < FRESH_M;
+/** 月底（finance.ts）：刚出校门、手头紧了，家里接济 */
+export function freshAidMonth(inc: number, cons: number) {
+  if (!freshOut() || !tightDue(inc) || !parentsCan()) return;
+  const x = askParents(cons), w = parWord();
+  S.tightM = 0;
+  const t = nthOf('freshAid', [`刚出来，钱不够花。${w}转来${wan(x)}，电话里只说：「先顾好自己，别省着吃。」`, `${w}又转来${wan(x)}。你说等发了工资就还，${w}说：「还什么还。」`]);
+  if (t) log(t, 'ev');
 }
 
 // ===== 换小房子 =====

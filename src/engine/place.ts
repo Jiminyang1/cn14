@@ -9,6 +9,10 @@ import { chance, pick, wpick } from './rng';
 import { loveMove, partnerInc, soon } from './romance';
 import { log } from './journal';
 
+// 平原上的老家：去村小走的是田埂，不是山路；坟在村外的祖坟地，没有「后山」（河南、山东的村子没有山可走）
+const PLAIN = new Set(['HA', 'SD', 'HE', 'JS', 'TJ', 'BJ', 'SH', 'HL', 'JL', 'LN', 'NM', 'XJ', 'NX', 'AH', 'HB']);
+export const plainHome = () => PLAIN.has(S.home.p);
+
 // ===== 地点、收入、房价 =====
 export const MUNI = new Set(['BJ', 'SH', 'TJ', 'CQ']);
 export function placeName(L = S.loc) {
@@ -111,4 +115,5 @@ export function migrantCity(cross = null, from = S.home.p) {
 }
 
 // ===== 抉择用到的小工具 =====
-export const homeCity = () => S.home.kind === 'rural' ? cityLoc(S.home.p) : S.home;
+// 家乡的城市：老家在农村的，是老家所在的那座城市（原来在全省随便抽一座：毕节的孩子「回家乡」回到了遵义）
+export const homeCity = () => S.home.kind === 'rural' ? cityLoc(S.home.p, S.home.city) : S.home;

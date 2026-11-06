@@ -41,9 +41,9 @@ test('living costs: household size and income set the share of income spent', ()
   const c = 29300, y0 = 54188; // 全国城镇每人日常开销（去掉折算的房租）、人均收入
   const share = (incY: number, adults: number, kids: number[], k = 'normal') =>
     E.livingCost(E.incUnits(incY / 12, 0, y0), c, E.familySize(adults, kids), k) * 12 / incY;
-  // 一般收入的人家花掉一半多一点；两口子都上班最能存钱，有了孩子花得多，只有一个人挣钱的更紧
-  expect(share(60000, 1, [])).toBeGreaterThan(0.45);
-  expect(share(60000, 1, [])).toBeLessThan(0.7);
+  // 一般收入的人一个人过，日常开销花掉六七成（房子另算，budget.ts 的 LIVE_K）；两口子都上班最能存钱，有了孩子花得多，只有一个人挣钱的更紧
+  expect(share(60000, 1, [])).toBeGreaterThan(0.6);
+  expect(share(60000, 1, [])).toBeLessThan(0.85);
   expect(share(120000, 2, [])).toBeLessThan(share(60000, 1, []));
   expect(share(120000, 2, [9])).toBeGreaterThan(share(120000, 2, []));
   expect(share(120000, 2, [3, 9])).toBeGreaterThan(share(120000, 2, [9]));
@@ -53,8 +53,10 @@ test('living costs: household size and income set the share of income spent', ()
   // 再省也省不过吃穿的底线；底线就是拮据
   expect(E.livingCost(0, c, 1)).toBeCloseTo(c / 12 * E.FLOOR, 6);
   expect(E.tierOf(E.livingCost(0, c, 1), c, 1)).toBe(0);
-  // 普通人家照常过是普通，省着过就成了拮据，过好一点是小康
-  const q = E.incUnits(120000 / 12, 0, y0), n = E.familySize(2, [9]);
+  // 普通人家（两口子一年到手十四万、一个上学的孩子）照常过是普通，省着过就成了拮据，过好一点是小康；一年到手十万的照常过也是拮据
+  const q = E.incUnits(140000 / 12, 0, y0), n = E.familySize(2, [9]);
+  const q10 = E.incUnits(100000 / 12, 0, y0);
+  expect(E.tierOf(E.livingCost(q10, c, n), c, n)).toBe(0);
   expect(E.tierOf(E.livingCost(q, c, n), c, n)).toBe(1);
   expect(E.tierOf(E.livingCost(q, c, n, 'save'), c, n)).toBe(0);
   expect(E.tierOf(E.livingCost(q, c, n, 'more'), c, n)).toBe(2);
@@ -75,7 +77,9 @@ test('higher pensions improve cash flow instead of being spent in full', () => {
     checkStatement(life.statement);
     return life.money - 1000000;
   });
-  expect(changes[1] - changes[0]).toBeGreaterThan((120000 - 24000) / 12 * 0.7); // 多出来的养老金至少存下七成
+  // 钱多了花得也多（budget.ts 的 LIVE_E），但不会全花掉：多出来的养老金至少存下三成
+  expect(changes[1] - changes[0]).toBeGreaterThan((120000 - 24000) / 12 * 0.3);
+  expect(changes[1] - changes[0]).toBeLessThan((120000 - 24000) / 12 * 0.8);
   expect(changes[1]).toBeGreaterThan(0);
 });
 
@@ -219,7 +223,7 @@ test('parents pay mortgages from their actual funds while employed', () => {
     E.familyMoneyMonth(1);
     return life.famMoney;
   });
-  expect(balances[0] - balances[1]).toBeCloseTo(E.annualPay(500000, 0.031, 20) / 12 * fpow(1.015, 1 / 12), 5);
+  expect(balances[0] - balances[1]).toBeCloseTo(E.annualPay(500000, 0.031, 20) / 12 * fpow(1.01, 1 / 12), 5);
 });
 
 test('retirement keeps established consumption habits when pension income falls', () => {
@@ -264,6 +268,89 @@ test('estate liabilities are settled before inheritance without duplicating asse
   expect(life.money).toBe(100000); expect(E.inheritedValue()).toBe(900000);
   E.inherit();
   expect(E.inheritedValue()).toBe(900000);
+});
+
+// ===== 钱流到看得见的地方（2026-11）=====
+test('a child at college: fees every September, out of the household, student loan when short', () => {
+  const life = household();
+  const kid: E.Kid = { name: '小明', sex: 'M', bornAt: 22, bornM: 22 * 12, age: 18, alive: true, path: '考上了一所不错的本科' };
+  life.fam.kids = [kid];
+  const sep = E.monthOfCal(9);
+  life.month = sep; life.money = 1000000;
+  const fee = E.uniFee('本科');
+  E.moneyMonth(sep);
+  expect(kid.uni).toBe(life.age * 12 + sep + 4 * 12); // 本科四年
+  expect(life.statement.events).toBeCloseTo(-fee, 6); // 学费生活费记在「其他」
+  expect(E.mySize()).toBe(1);                                      // 住在学校，不算家里吃饭的人
+  checkStatement(life.statement);
+  // 第二年开学，手上的钱不够：不够的部分孩子办助学贷款（每年不超过上限，超出的才是你的欠款）
+  life.age += 1; life.money = 5000; delete life.statement;
+  const fee2 = E.uniFee('本科');
+  E.moneyMonth(sep);
+  expect(kid.uniLoan).toBe(1);
+  expect(life.debt || 0).toBeLessThanOrEqual(Math.max(0, fee2 - 5000 - E.STU_LOAN_CAP['本科']) + 1e-6);
+  // 毕业以后不再交
+  life.age += 3; life.money = 1000000; delete life.statement;
+  E.moneyMonth(sep);
+  expect(life.statement.events).toBe(0);
+});
+
+test('a teenager\'s classes are paid first, before the family decides how to live; a lost job tightens living at once', () => {
+  const life = household();
+  E.moneyMonth(0);
+  const q0 = life.incQ;
+  // 孩子十三岁：补习班、学杂费先拿出来（burden.ts），记进生活开销，不算进档位
+  life.fam.kids = [{ name: '小雨', sex: 'F', bornAt: 27, bornM: 0, age: 13, alive: true }];
+  life.incQ = undefined;
+  E.moneyMonth(0);
+  checkStatement(life.statement);
+  expect(E.kidCostY()).toBeGreaterThan(0);
+  expect(life.incQ).toBeCloseTo(E.incUnits(life.statement.income - E.kidCostY() / 12, life.money, E.placeInc()), 0);
+  expect(life.incQ).toBeLessThan(q0);
+  // 丢了工作：当月就按新的收入过，一下子最多少三成，不等到过生日
+  const q1 = life.incQ;
+  life.job = 'seeking';
+  E.moneyMonth(1);
+  checkStatement(life.statement);
+  expect(life.incQ).toBeCloseTo(q1 * 0.7, 6);
+});
+
+test('a car costs upkeep every month, counted in living costs but not in the living tier', () => {
+  const run = (car: boolean) => { const life = household(); life.money = 1000000; if (car) life.flags.car = 35; E.moneyMonth(1); checkStatement(life.statement); return life.statement; };
+  const no = run(false), yes = run(true);
+  expect(E.carUpkeepY()).toBeGreaterThan(0);
+  expect(yes.living - no.living).toBeCloseTo(E.carUpkeepY() / 12, 6);
+  expect(yes.tier).toBe(no.tier);
+});
+
+test('a hired caregiver for an ill parent is paid monthly from the parents\' account', () => {
+  const famAfter = (nurse: boolean) => {
+    const life = household();
+    for (const p of [life.fam.mom, life.fam.dad]) { p.alive = true; p.age = 76; p.jk = 'farmer'; }
+    life.fam.mom.ill = 2; if (nurse) life.fam.mom.nurse = 1;
+    life.famMoney = 500000; life.famDebt = 0; life.famHouse = { type: 'own', v: 500000 };
+    E.familyMoneyMonth(1);
+    return life.famMoney;
+  };
+  expect(famAfter(false) - famAfter(true)).toBeCloseTo(E.nurseY() / 12 * fpow(1.01, 1 / 12), 3);
+});
+
+test('trading up sells the old house, pays off its mortgage and starts a new one', () => {
+  const life = household();
+  life.money = 800000; life.house.at = 30;
+  life.loans = [{ kind: 'com', bal: 200000, rate: 0.031, years: 15, pay: E.annualPay(200000, 0.031, 15) }];
+  const O = E.houseUp();
+  expect(O.plan).toBeTruthy();
+  const cash = life.money;
+  E.upsize(O);
+  expect(life.house.m2).toBe(E.UP_M2);
+  expect(life.house.v).toBe(O.price);
+  expect(E.loanBal()).toBeCloseTo(O.plan.parts.reduce((t, p) => t + p.bal, 0), 6);
+  expect(life.money).toBeCloseTo(cash + O.net - O.plan.down, 6); // 卖旧房到手的钱先付新房的首付，多的留下、不够的从存款出
+});
+
+test('rent: a single person shares a flat, a family rents a whole one', () => {
+  expect(E.rentY(10000, true)).toBeGreaterThan(E.rentY(10000, false) * 2);
 });
 
 test('monthly statements reconcile throughout complete simulated lives', () => {

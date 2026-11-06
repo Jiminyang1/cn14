@@ -6,6 +6,7 @@ import { CAUSE, milestone } from './mortality';
 import { CROSS_PROV, LABOR_OUT, NATION, PROVS, REGION_OF } from './data';
 import { DEC } from './content/decisions';
 import { fireDaily } from './content/daily';
+import { funerals } from './content/echoes';
 import { EVMAP } from './content/events';
 import { focusMonth } from './focus';
 import { JOBS, isWorking, mainJob, retire, retireAge } from './career';
@@ -27,6 +28,7 @@ import { actsMonth, actsYear } from './actions';
 import { plansMonth, plansYear } from './plans';
 import { loveMonth } from './romance';
 import { makeName } from './names';
+import { ethHome } from './content/origin';
 import { balanceW, persInit, persWords, persYear, shape, shownOf, tiltW, whyPick } from './personality';
 
 // ===== 出生 =====
@@ -46,10 +48,10 @@ export function birth(seed, opts: { year?: number; headless?: boolean } = {}) {
   let eth = '汉族', r = rnd();
   for (const [e, sh] of p.eth) { if (r < sh) { eth = e; break; } r -= sh; }
   S.eth = eth;
-  const L = cityLoc(p.id);
+  const L = ethHome(cityLoc(p.id), eth); // 少数民族多半生在聚居的地方（content/origin.ts）
   if (S.rural) L.kind = 'rural';
   S.loc = L; S.home = { ...L }; S.places = [L.city];
-  const nm = makeName(S.sex, eth);
+  const nm = makeName(S.sex, eth, undefined, S.birthYear);
   S.name = nm.full; S.surname = nm.sur;
 
   // 父母：和你本人同一套「学历 → 职业 → 工资」逻辑生成；家境由他们的收入反推（js/parents.js）
@@ -62,6 +64,10 @@ export function birth(seed, opts: { year?: number; headless?: boolean } = {}) {
     dad: makeParent('M', Math.round(clamp(momAge + gauss(2.5, 2.5), 20, 55)), S.rural, p.id),
     sibs: [], partner: null, married: false, kids: [], dating: null,
   };
+  // 爸妈的名字：按他们自己的出生年代起（九十年代、八十年代的名字），爸爸和你同姓。用在出生登记表、人际关系上
+  const F0 = S.fam;
+  F0.dad.name = makeName('M', eth, S.surname || undefined, S.birthYear - F0.dad.age, [S.name]).full;
+  F0.mom.name = makeName('F', eth, undefined, S.birthYear - F0.mom.age, [S.name]).full;
   S.indep = false;
   S.famMoney = 0; // 出生后在 planYear 之前设置
   const sexes = olderSibSexes(S.order - 1);
@@ -100,13 +106,18 @@ export function birth(seed, opts: { year?: number; headless?: boolean } = {}) {
 }
 export function birthText() {
   const f = S.fam;
-  const order = S.order === 1 ? '你是家里第一个孩子' : `你上面有${f.sibs.map(s => s.rel).join('和')}`;
+  // 哥哥姐姐按称呼数一数，年纪大的那一类在前：「两个姐姐」「一个哥哥和两个姐姐」（原来写成「姐姐和姐姐」）
+  const n: Record<string, number> = {};
+  for (const s of f.sibs) n[s.rel] = (n[s.rel] || 0) + 1;
+  const order = S.order === 1 ? '你是家里第一个孩子' : `你上面有${Object.keys(n).map(r => `${['', '一', '两', '三', '四', '五'][n[r]] || n[r]}个${r}`).join('和')}`;
   const where = S.flags.mig ? `出生在${placeName()}。你的户口在${placeName(S.home)}，爸妈在这里打工` : `出生在${placeName()}`;
   return `${S.birthYear}年${S.birthMonth}月，你${where}，是个${S.sex === 'M' ? '男孩' : '女孩'}。${order}。`;
 }
 
 // ===== 年度计划 =====
-export const MILESTONES = [1, 5, 15, 30, 50, 65, 80, 90, 100];
+// 里程碑：和同一年出生的人比一比还剩多少（mortality.ts 的 milestone）。只挑数字有分量的几岁：
+// 1、15、30 岁时几乎所有人都还在，读了也没感觉；一生读两三次就够，每次说法不一样
+export const MILESTONES = [5, 60, 80, 90, 100];
 // 调用前 S.month 已经是 0（出生时、endYear 长一岁时设好），年初结算里的 calYear()、nowM() 才是生日那个月的
 export function planYear() {
   yearStart();
@@ -144,28 +155,38 @@ export function fire(e) {
     const ev = EVMAP[e.id];
     if (!ev || (ev.c && !ev.c())) return;
     S.done[ev.id] = S.age;
+    (S.evN ||= {})[ev.id] = (S.evN[ev.id] || 0) + 1; // 一生里第几次（事件的 max、文字里的「又」）
     S.recent = [ev.id, ...S.recent].slice(0, 8);
     let r; moneyAround(() => moveLabel(r), () => { r = ev.run(); });
-    out(r, 'ev', !!ev.big);
+    out(r, 'ev', !!ev.big, ev.id);
   } else if (e.type === 'dec') openDec(e.id);
   else if (e.type === 'ms') milestone();
   else if (e.type === 'day') fireDaily(e.id);
 }
 // quiet：这一次不值得停下来问玩家（又认识了一个人、又一年要不要结婚……），顺其自然地定下，时间线上只写结果（见 AGENTS.md「抉择」）。
-// 返回 true 按自动抉择抽；返回一个选项的 k 就选它（维持现状，比如「再处处看」「暂时不要」：大事不能不问玩家就替 Ta 定了）
+// 返回 true 按自动抉择抽；返回一个 k 就选它（维持现状，比如「再处处看」「暂时不要」：大事不能不问玩家就替 Ta 定了；
+// 也可以是选项单上没有的 k，由 apply 自己处理，比如「keep」什么都不变）。
+// 勾了「自动抉择」的，玩家已经把抉择交给了电脑：返回 k 的也按自动抉择抽，和无界面的人生一样
+// decHook.stop：「另一个你」（game/altlife.ts）要在一个顺其自然定下的抉择上换一条路，那一次就照常停下来
+export const decHook: { stop?: (id: string) => boolean } = {};
 export function openDec(id) {
   const D = DEC[id]; if (!D) return;
   const d = D.build(); if (!d) return;
   S.done['dec_' + id] = S.age;
   if (S.headless) { resolveDec(id, d, autoPick(d)); return; }
+  // 能选的只剩一项（比如买房全被银行拒了，只剩「继续租房」）：不是选择，不弹窗，静静按那一项结算
+  const live = d.choices.filter(c => !c.off);
+  if (live.length === 1) { resolveDec(id, d, live[0].k, true); return; }
   const q = D.quiet && D.quiet(d);
-  if (q) { resolveDec(id, d, typeof q === 'string' ? q : autoPick(d), true); return; }
+  if (q && !decHook.stop?.(id)) { resolveDec(id, d, typeof q === 'string' && !S.auto ? q : autoPick(d), true); return; }
   S.pending = { type: 'dec', id, d };
 }
 // 自动抉择：按选项的权重抽，权重再乘上性格的倾向（tilt）。性格把选中的那一项抬高了不少时，记下理由（resolveDec 写在记录下面）
-// 基础权重先做份额修正（balanceW）：性格只决定谁选哪一项，人群里选各项的比例和不看性格时一样
+// 基础权重先做份额修正（balanceW）：性格只决定谁选哪一项，人群里选各项的比例和不看性格时一样。
+// 画着几率的选项（p）按几率打折：成的把握不到三成五的，越小越少选（原来自动的人生照样去选只有一成的「悄悄投简历」、只有5%的考公）
+export const pW = (p?: number) => p == null ? 1 : Math.max(0.08, Math.min(1, p / 0.35));
 export function autoPick(d) {
-  const cs = d.choices.filter(c => !c.off), ts = cs.map(c => c.tilt), w0 = cs.map(c => c.w == null ? 1 : c.w);
+  const cs = d.choices.filter(c => !c.off), ts = cs.map(c => c.tilt), w0 = cs.map(c => (c.w == null ? 1 : c.w) * pW(c.p));
   const wb = S.pers ? balanceW(w0, ts) : w0, w = cs.map((c, i) => wb[i] * tiltW(c.tilt));
   const k = wpick(cs.map((c, i) => [c.k, w[i]]));
   if (S.pers) {
@@ -174,15 +195,26 @@ export function autoPick(d) {
   }
   return k;
 }
-// fork：一生里的岔路口。记下选了哪条、没选的有哪几条，结局回顾里列出来；结果记成人生大事
+// fork：一生里的岔路口。记下选了哪条、没选的有哪几条，结局回顾里列出来；结果记成人生大事。
+// 没问玩家就定下的（quiet、只剩一项）不算岔路口；结果带 minor 的（「再等等」这类维持现状）也不算，也不记成大事。
+// 结果带 small 的还是岔路口（结局回顾里列、「另一个你」能换一条路），只是这个结果本身不是人生大事：
+// 名单上没有你、Ta 不肯过来、请了护工、怀上了（出生那天才是大事）……见 AGENTS.md「轻重」
+// 记下在这一年的哪个时刻（t）、选的和没选的各是哪个 k：「另一个你」靠这些找到那一次抉择、换成另一条路重走
+// 两步的抉择（高考：先定专业、再定学校，content/gaokao.ts）：k 是「第一步|第二步」，D.base 取出第一步、D.label 说成一句；
+// 没走的路是第一步上别的几项。结果里带 pick 的（「学了临床医学，去了武汉」），岔路口那一行写它
 export function resolveDec(id, d, k, quiet = false) {
-  const c = d.choices.find(x => x.k === k) || { label: k.startsWith('apply:') ? '填报志愿：' + JSON.parse(k.slice(6)).apps.map(a => d.ctx.cands[a.i].name).join('、') : k };
+  const D = DEC[id], k0 = D.base ? D.base(k) : k;
+  const c = d.choices.find(x => x.k === k0) || { label: k }, label = D.label ? D.label(k, d) : c.label;
   S.pending = null;
-  if (!quiet) log(`${d.title} —— ${c.label}`, 'choice', d.why && d.why.k === k ? d.why.t : null);
-  const fork = !!DEC[id].fork;
-  const r = moneyAround(() => d.title.replace(/[？?]$/, ''), () => DEC[id].apply(k, d.ctx || {}));
-  if (fork && !S.headless) (S.forks ||= []).push({ a: S.age, id, title: d.title, pick: c.label, alt: d.choices.filter(x => x.k !== k && !x.off).map(x => x.label), res: r ? (typeof r === 'string' ? r : r.t) : null });
-  out(r, 'ev', fork);
+  if (!quiet) log(`${d.title} —— ${label}`, 'choice', d.why && d.why.k === k ? d.why.t : null);
+  const r = moneyAround(() => d.title.replace(/[？?]$/, ''), () => D.apply(k, d.ctx || {}));
+  const fork = !!D.fork && !(r && typeof r === 'object' && r.minor);
+  if (fork && !quiet && !S.headless) {
+    const alt = d.choices.filter(x => x.k !== k0 && !x.off);
+    S.forks ||= [];
+    S.forks.push({ a: S.age, t: S.t, id, title: d.title, pick: (r && typeof r === 'object' && r.pick) || label, k, alt: alt.map(x => x.label), ks: alt.map(x => x.k), res: r ? (typeof r === 'string' ? r : r.t) : null });
+  }
+  out(r, 'ev', fork && !(r && typeof r === 'object' && r.small), 'dec_' + id);
 }
 // 无界面的人生（同伴、校准）一次跑完一年：和有界面时一样按月推进、记下每件事发生在什么时候，只是抉择会被自动做掉
 export function runHeadlessYear() { tickTo(1); }
@@ -209,6 +241,7 @@ function endMonth(m: number) {
   plansMonth();
   moneyMonth(m);
   familyMonth(m);
+  funerals(); // 家人这个月走了的，丧事紧跟着去世那一条写
   loveMonth(m);
   actsMonth();
   if (S.phase !== 'life') return;

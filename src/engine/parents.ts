@@ -34,8 +34,16 @@ export function carer() {
 export const momAlive = () => S.fam.mom.alive, dadAlive = () => S.fam.dad.alive;
 export const bothParents = () => S.fam.mom.alive && S.fam.dad.alive;
 export const anyParent = () => S.fam.mom.alive || S.fam.dad.alive;
-/** 还在世的父母怎么称呼：「爸妈」「爸爸」「妈妈」，都不在了是 null */
-export const parentsWord = () => bothParents() ? '爸妈' : momAlive() ? '妈妈' : dadAlive() ? '爸爸' : null;
+/** 还在世的父母怎么称呼：「爸妈」「爸爸」「妈妈」，都不在了是 null。
+ *  父母离了婚、两人都在世的，是你跟着的那一位（原来离婚二十年了还写「回去看爸妈」「爸妈打来电话」「找爸妈要钱」） */
+/** 送回老家的孩子是谁带大的：你的爸妈里，孩子出生以后还在的那几位（born：孩子出生那年你几岁）。
+ *  你是儿子说爷爷奶奶，是女儿说外公外婆；一位也不在的（不该发生）说「老人」。原来一律「爷爷奶奶带大的」，奶奶在孙子出生前七年就走了 */
+export function gpRaised(born: number) {
+  const f = S.fam, up = (p: { alive: boolean; diedAt?: number }) => p.alive || (p.diedAt ?? -1) > born;
+  const d = up(f.dad), m = up(f.mom), M = S.sex === 'M';
+  return d && m ? (M ? '爷爷奶奶' : '外公外婆') : d ? (M ? '爷爷' : '外公') : m ? (M ? '奶奶' : '外婆') : '老人';
+}
+export const parentsWord = () => bothParents() ? (S.flags.parDiv ? (S.flags.parDivWith === 'dad' ? '爸爸' : '妈妈') : '爸妈') : momAlive() ? '妈妈' : dadAlive() ? '爸爸' : null;
 // 父母能拿出的钱：按家境对应的城乡收入五等份组人均可支配收入（统计年鉴 6-7 / 6-12，2024）× 积蓄年数（估计）
 // ===== 父母的家：收入、养老金、住房 =====
 // 退休年龄和你本人、配偶用同一条规则（career.ts 的 retireAgeOf）
@@ -99,6 +107,8 @@ export const FAM_HOUSE_N = { self: '农村自建房', own: '自有住房', rent:
 export const custodian = (): 'mom' | 'dad' | null => S.flags.parDiv && S.flags.parDivWith ? S.flags.parDivWith : null;
 /** 「家里」算哪几位父母：没离婚是两位；离婚以后只算你跟着的那一位，另一位另过、只给抚养费 */
 export const homeParents = (): ('mom' | 'dad')[] => { const w = custodian(); return w ? [w] : ['mom', 'dad']; };
+/** 跟你一起过日子的父母怎么称呼：离了婚、两人都在世的，是你跟着的那一位（原来离了婚还写「爸妈在旁边翻译」「爸妈一笔一笔记在礼簿上」）；否则同 parentsWord */
+export const homeWord = () => { const w = custodian(); return w && bothParents() ? (w === 'dad' ? '爸爸' : '妈妈') : parentsWord(); };
 /** 不跟你过的那一位每年给的抚养费：未满 18 岁的孩子（你和弟弟妹妹都跟着同一位）每人按 Ta 到手收入的两成（family.ts 的 supportOf） */
 export function childSupport() {
   const w = custodian(); if (!w) return 0;

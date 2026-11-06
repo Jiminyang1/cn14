@@ -44,6 +44,8 @@ const TRADE: Record<string, string> = { engineer: '建设工程', tech: '科技'
 /** 第几份工作的单位名。教师、医生、护士写学校和医院 */
 export function employer(job: string, n: number) {
   const c = S.loc.city;
+  // 学前教育出来的老师在幼儿园（原来一律是「第几中学」）
+  if (job === 'teacher' && (S.flags.major === '学前教育' || S.flags.vocMj === '学前教育')) return `${c}${of('kg' + n, ['阳光', '春苗', '童心', '小太阳', '实验', '蓝天'])}幼儿园`;
   if (job === 'teacher') return `${c}第${'一二三四五六七八'[dn('sch' + n, 8)]}中学`;
   if (job === 'doctor' || job === 'nurse') return hospital('emp' + n);
   return `${c}${of('brand' + n, BRAND)}${TRADE[job] || '实业'}有限公司`;
@@ -96,19 +98,21 @@ export function birthDoc() {
   const grow = F.lb === 'both' ? `留守，由${F.carer}带大` : F.lb ? '一方父母外出打工' : F.mig ? '随父母在外地' : '和父母在一起';
   addDoc('birth', '出生登记表', [['姓名', S.name], ['性别', S.sex === 'M' ? '男' : '女'], ['民族', S.eth], ['出生日期', `${S.birthYear}年${S.birthMonth}月`],
     ['出生地', placeName()], ['出生地点', birthPlace()], ['户籍', S.rural ? '农村' : '城镇'],
-    ['母亲', `${f.mom.age}岁 · ${f.mom.job}`], ['父亲', `${f.dad.age}岁 · ${f.dad.job}`], ['家境', String(S.q)], ['成长', grow]]);
+    ['母亲', `${f.mom.name ? f.mom.name + ' · ' : ''}${f.mom.age}岁 · ${f.mom.job}`], ['父亲', `${f.dad.name ? f.dad.name + ' · ' : ''}${f.dad.age}岁 · ${f.dad.job}`], ['家境', String(S.q)], ['成长', grow]]);
 }
 // 家长意见：爸妈都在外打工的，是照看的老人写的
 export const parentReply = () => S.flags.lb === 'both' ? '晓得了。' : of('reply', ['知道了。', '已阅，会督促孩子改正。', '孩子在家也坐不住，辛苦老师了。', '谢谢老师。']);
 /** 学籍卡：高中、职高开学时发（education.ts 的 schoolStart 补上入学年份） */
 export const schoolRows = (name: string, stage: string, major?: string): [string, string][] =>
   [['学校', name], ['学段', stage], ...(major ? [['专业', major] as [string, string]] : []), ['学籍号', 'G' + digits('xj' + stage, 15)]];
-export const admitRows = (c: { name: string; city: string; prov: string; tier: string }): [string, string][] =>
-  [['城市', `${c.city} · ${c.prov === S.home.p ? '本省' : '外省'}`], ['学制', c.tier === 'zhuan' ? '三年' : '四年'], ['编号', digits('adm', 12)]];
+/** 大学读几年：专科三年，本科四年，本科的临床医学五年 */
+export const uniYears = (tier: string, major?: string) => tier === 'zhuan' ? 3 : major === '临床医学' ? 5 : 4;
+export const admitRows = (c: { name: string; city: string; prov: string; tier: string }, major?: string): [string, string][] =>
+  [['城市', `${c.city} · ${c.prov === S.home.p ? '本省' : '外省'}`], ['学制', '三四五'[uniYears(c.tier, major) - 3] + '年'], ['编号', digits('adm', 12)]];
 
 /** 毕业证：中专、大专、本科、硕士。入学那年从学籍卡或录取通知书上找 */
 export function gradDoc(lv: number) {
-  const zhong = lv === 4, yrs = zhong || lv === 5 || lv === 7 ? 3 : 4;
+  const zhong = lv === 4, yrs = zhong || lv === 5 || lv === 7 ? 3 : uniYears('ben', S.flags.major);
   const from = zhong ? lastDoc('school') : null, get = (d, k) => d ? (d.rows.find(r => r[0] === k) || [])[1] : '';
   const school = zhong ? get(from, '学校') : S.flags.uni ? S.flags.uni.name : '';
   const title = zhong ? '中专毕业证书' : lv === 7 ? '硕士学位证书' : '毕业证书';
@@ -125,6 +129,8 @@ export function jobDoc(job: string) {
   addDoc('job', '劳动合同', [['甲方', employer(job, n)], ['岗位', J.n], ['工作地', placeName()], ['起始', `${calYear()}年`], ['期限', of('term' + n, ['三年', '三年', '五年', '无固定期限'])],
     ['月工资', `税前 ${(Math.round(wageRate() / 12 / 100) * 100).toLocaleString('en-US')} 元`]]);
 }
+/** 现在这份工作的单位名（劳动合同上的甲方，去掉「有限公司」）：时间线上写「跳槽到了某某科技」。蓝领的务工登记、公务员的录用通知上没有，是 '' */
+export const unitName = () => { const d = lastDoc('job'), u = d && d.v !== 'blue' ? (d.rows.find(r => r[0] === '甲方') || [])[1] || '' : ''; return u.replace(/有限公司$/, ''); };
 export function retireDoc() {
   const d = lastDoc(['job', 'civil']), unit = d ? (d.rows.find(r => r[0] === '甲方') || [])[1] : '';
   const y0 = S.indepAt != null ? S.birthYear + S.indepAt : null;
@@ -145,10 +151,10 @@ export function divorceDoc(p: Partner, kids: string[]) {
   addDoc('divorce', '离婚证', [['对方', p.name], ['登记日期', ym()], ['字号', `L${digits('lz', 4)} ${calYear()} ${digits('lz' + calYear(), 6)}`], ['婚姻', yrs ? `${yrs} 年` : '不到一年'], ['孩子', kids.join('、')]]);
   markDoc('marry', `${calYear()}.${calMonth()} 离婚`, 'gray', true);
 }
-export function houseDoc(L: Loc, price: number, parts: { kind: string; bal: number; years: number }[]) {
+export function houseDoc(L: Loc, price: number, parts: { kind: string; bal: number; years: number }[], m2 = 90) {
   const p = S.fam.married && S.fam.partner && S.fam.partner.alive ? S.fam.partner : null;
   addDoc('house', '不动产权证书', [['权利人', p ? `${S.name}、${p.name}` : S.name], ['共有情况', p ? '共同共有' : '单独所有'], ['坐落', `${L.city} · ${estate()}`],
-    ['用途', '住宅'], ['面积', `${(86 + dn('area' + calYear(), 80) / 10).toFixed(1)} ㎡`], ['价格', wan(price)],
+    ['用途', '住宅'], ['面积', `${(m2 - 4 + dn('area' + calYear(), 80) / 10).toFixed(1)} ㎡`], ['价格', wan(price)],
     ['贷款', parts.length ? parts.map(x => `${x.kind === 'hpf' ? '公积金' : '商贷'}${wan(x.bal)}`).join(' + ') + ` · ${parts[0].years} 年` : '全款']]);
   if (parts.length) markDoc('house', '抵押', 'red');
 }

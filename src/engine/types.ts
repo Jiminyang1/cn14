@@ -28,7 +28,7 @@ export interface Loc { p: string; city: string; kind: 'big' | 'capital' | 'city'
 export type Ax = 'e' | 'n' | 'c' | 'a' | 'r';
 export type PZ = Record<Ax, number>;
 /** 抉择里的一个选项。w 是自动抉择时的权重，tilt 是性格对这个权重的影响（每个标准差，见 personality.ts 的 tiltW），off 表示不可选 */
-export interface Choice { k: string; label: string; sub?: string; w?: number; tilt?: Partial<PZ>; noWhy?: boolean; off?: boolean } // noWhy：自动选中时不写性格理由（读起来不对的几项）
+export interface Choice { k: string; label: string; sub?: string; w?: number; tilt?: Partial<PZ>; noWhy?: boolean; off?: boolean; p?: number } // noWhy：自动选中时不写性格理由（读起来不对的几项）；p：这一项「成了」的几率（0–1，界面上画成 ui/Odds.tsx 的五个圆点）
 export interface Decision { title: string; body: string; fact?: string; form?: string; card?: [string, string, string?][]; choices: Choice[]; ctx?: any; why?: { k: string; t: string } } // why：自动抉择时性格起了明显作用，记下理由
 
 /** 院校（gaokao.ts） */
@@ -42,6 +42,7 @@ export interface Stats4 { hl: number; h: number; kn: number; so: number }
 
 export interface Parent {
   sex: Sex; age: number; edu: number; alive: boolean; startAge: number;
+  name?: string;             // 名字（出生时起，按父母自己的出生年代）
   jk: string; job: string;   // 职业代码、显示名
   k: number;                 // 个人收入系数
   wloc?: Loc;                // 外出打工的城市
@@ -67,6 +68,7 @@ export interface Partner {
   only?: boolean;            // 独生子女
   house?: boolean;           // 认识时已经有自己的房
   par?: number;              // 你家里的态度：1 满意、0 没意见、-1 不太满意（在一起时记下，见家长时用）
+  open?: number;             // 同事之间谈的：在一起的时候同事们就都知道了（romance.ts 的 togetherLine），婚礼上就不说「保密工作做得最好」
 }
 export interface Family {
   mom: Parent; dad: Parent; sibs: Sibling[]; kids: Kid[];
@@ -107,17 +109,19 @@ export interface Pers { g: PZ; k: PZ; u: PZ; z: PZ }
 
 /** 一生里零散的标记（多数只在少数事件里用到） */
 export interface Flags {
-  kid?: Record<string, string>; // 童年小抉择选了什么（content/decisions.ts 的 CHILD）
+  kid?: Record<string, string>; // 童年小抉择选了什么（content/kid.ts）
   nextSib?: number | null;   // 弟弟妹妹会在你几岁时出生
   lb?: 'both' | 'one';       // 留守：父母都外出 / 一方外出
   lbWho?: 'dad' | 'mom' | 'both'; // 留守时外出打工的是谁（父母去世时跟着更新，见 family.ts 的 parentGone）
   carer?: string;            // 留守时带你的人（父母都外出，或者在家的那一方去世了）
   mig?: number; migBack?: number; // 随迁子女；回老家中考
   ill?: Illness | null; survivor?: number; disabled?: number; illDebt?: number;
+  pc1?: string;              // 爸妈第一个病倒时怎么照顾的（抉择 parentcare 的选项：care 请护工，self/back/take 自己照顾）
   smoke?: number; parDiv?: number; divorced?: number /* 离婚时几岁 */; mShift?: number;
-  tier?: string; uni?: { name: string; city: string; prov: string; tier: string }; major?: string;
+  tier?: string; uni?: { name: string; city: string; prov: string; tier: string; attr?: string }; major?: string;
   zkRedo?: number; slip?: { score: number }; stuLoan?: number;
   civilRetry?: number; civilN?: number; lastJob?: string; empIns?: number; farmStop?: number;
+  noSI?: number;             // 这份工作不交职工养老保险（career.ts 的 siStart）：不算缴费年数，工资里也不扣
   badCredit?: number; heldOn?: number; widowed?: number; supportY?: number; inherited?: number; grandkids?: number;
   oldLive?: 'kid' | 'home';   // 晚年：和子女同住 / 住养老院
   parWithMe?: number;        // 爸妈和你住在一起（接来同住、回老家照顾）；你搬家他们跟着
@@ -147,7 +151,7 @@ export interface Life {
   pension?: number;          // 一年的养老金
   pen?: { y: number; r: number; s: number };       // 职工养老保险缴费记录（finance.ts 的 penMonth）
   // 钱：经济独立以前算在家里
-  indep: boolean; indepAt?: number; money: number;
+  indep: boolean; indepAt?: number; indepM?: number; money: number; // indepM：经济独立是出生后第几个月（tight.ts 的 freshOut）
   debt?: number; parentTier?: number;              // 父母家这个月过的是哪一档（budget.ts 的 TIERS）
   statement?: MonthlyStatement;
   statements?: MonthlyStatement[];
@@ -169,5 +173,6 @@ export interface Life {
   auto?: boolean;                                   // 自动抉择（也决定每年的重心）
   forks?: Fork[];                                   // 走过的岔路口（抉择的 fork，结局回顾用；无界面的人生不记）
 }
-/** 一个岔路口：几岁、哪个抉择、选了什么、没选的那几条、结果 */
-export interface Fork { a: number; id: string; title: string; pick: string; alt: string[]; res: string | null }
+/** 一个岔路口：几岁、哪个抉择、选了什么、没选的那几条、结果。
+ *  t：这一年的进度；k、ks：选的、没选的那几条的选项 k；q：顺其自然定下的（没有弹窗）。「另一个你」（game/altlife.ts）靠这几项找到那一次抉择 */
+export interface Fork { a: number; id: string; title: string; pick: string; alt: string[]; res: string | null; t?: number; k?: string; ks?: string[]; q?: 1 }

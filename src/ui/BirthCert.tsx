@@ -4,6 +4,7 @@ import { BIRTH_TOTAL, LT, PBY, S, famIncome, leOf, placeName, wan } from '../eng
 import { game } from '../game/controller';
 import { Photo } from './Photo';
 import { Ib } from './TipLayer';
+import { FileNo } from './FileNo';
 import { QW, dots, fileNo, sexW } from './util';
 import './birth.css';
 
@@ -36,13 +37,15 @@ export function BirthCert() {
     : rank === 1 ? `你是这五个人里起点最高的。起点最低的${low.name}，生在${where(low)}，${Q_SAY[low.q - 1]}。`
     : rank === five.length ? `你是这五个人里起点最低的。起点最高的${top.name}，生在${where(top)}，${Q_SAY[top.q - 1]}。`
     : `起点最高的${top.name}生在${where(top)}，${Q_SAY[top.q - 1]}；起点最低的${low.name}生在${where(low)}，${Q_SAY[low.q - 1]}。`;
+  // 今日人生：名字旁边盖一个小红章，几月几号的
+  const day = game.run?.day ? game.run.day.slice(5).replace('-', '.') : null;
   const grow = S.flags.lb === 'both' ? `留守，由${S.flags.carer}带大` : S.flags.lb ? '一方父母外出打工' : S.flags.mig ? '随父母在外地' : '和父母在一起';
   return (
     <div className="wrap narrow">
       <div className="form-doc">
-        <span className="doc-no">档案号 {fileNo(S)}</span>
+        <span className="doc-no">档案号 <FileNo no={fileNo(S)} /></span>
         <h2 className="form-title">出生登记表</h2>
-        <div className="nm">{S.name}</div>
+        <div className="nm">{S.name}{day && <span className="day-stamp">今日人生 {day}</span>}</div>
         <div className="fate">
           <span className="fate-k">你抽到的是</span>
           <p className="fate-t">{fate}</p>
@@ -56,7 +59,7 @@ export function BirthCert() {
           <Cell k="家境" v={<><span className="dots">{dots(S.q)}</span> {QW[S.q - 1]}</>} />
           <Cell k={<>家庭人均可支配收入<Ib k="famQuint" /></>} v={`约${wan(famIncome())}/年`} />
           <Cell k="兄弟姐妹" v={sib} />
-          <Cell k="母亲" v={`${f.mom.age}岁 · ${f.mom.job}`} /><Cell k="父亲" v={`${f.dad.age}岁 · ${f.dad.job}`} /><Cell k="成长" v={grow} />
+          <Cell k="母亲" v={`${f.mom.name ? f.mom.name + ' · ' : ''}${f.mom.age}岁 · ${f.mom.job}`} /><Cell k="父亲" v={`${f.dad.name ? f.dad.name + ' · ' : ''}${f.dad.age}岁 · ${f.dad.job}`} /><Cell k="成长" v={grow} />
           <Cell k={<>预期寿命<Ib k="le" /></>} v={le.toFixed(1) + '岁'} />
           <Cell k={<>5岁前离世的概率<Ib k="u5" /></>} v={((1 - lt.l[5]) * 100).toFixed(2) + '%'} />
           <Cell k={p.n + '大专及以上人口'} v={p.eduHi ? (p.eduHi * 100).toFixed(1) + '%' : '—'} />
@@ -72,7 +75,7 @@ export function BirthCert() {
           ))}
         </ol>
         <p className="five-c">{contrast}</p>
-        <p className="small muted">活到平均寿命大约需要 {game.pref.len} 分钟（一年约 {Math.round(game.yearSec)} 秒，6 岁以前快一倍）。中途关掉页面会保存在这个浏览器里。</p>
+        <p className="small muted">活到平均寿命大约 {game.pref.len} 分钟。</p>
         <div className="apply-actions"><button className="stamp-btn" onClick={() => game.startLife()}>开始这一生</button></div>
         <div className="seal stamp-in">已登记</div>
       </div>

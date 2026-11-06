@@ -2,7 +2,7 @@
 // 抉择本身（标题、选项）在 content/decisions.ts 的 layofflist / retireplan，这里是规则和之后每年、每月的后续。
 // 出处见 DATA.md「裁员」「退休以后」。
 import { S } from './state';
-import { log } from './journal';
+import { log, nth, nthOf, seedSay } from './journal';
 import { chance, clamp, gauss, pick, ri } from './rng';
 import { eff } from './stats';
 import { JOBS, hire, quitJob, raise } from './career';
@@ -19,7 +19,8 @@ export const listDue = () => !!(JOBS[S.job] && JOBS[S.job].priv) && S.age >= 24 
 // 各种应对之后能留下的概率（估计）
 export const KEEP = {
   stay: 0.5,                                                        // 拼命加班表现
-  connect: () => clamp(0.25 + (S.st.so - 50) / 80, 0.1, 0.7),       // 托关系，看人际
+  // 托关系，看人际和在这家干了多久（来了一两年的，领导和你不熟；干了五六年的，给领导办过不少事）。抉择单上写着这两条依据
+  connect: () => clamp(0.2 + (S.st.so - 50) / 80 + Math.min(0.15, (S.empY || 0) * 0.025), 0.1, 0.7),
   next: () => clamp(0.35 + (S.st.kn - 55) / 100 + (S.age < 35 ? 0.15 : -0.1), 0.1, 0.75), // 先找好下家，看学识和年纪
   nextStay: 0.4,                                                    // 下家没找到，又没被裁的概率
 };
@@ -57,7 +58,9 @@ const REHIRE: Record<string, string> = {
 };
 export function rehireText() {
   const j = lastJob();
-  return REHIRE[j] || pick(['在小区当保安，上一天休一天', '去超市理货，每天站六个小时', '在亲戚的店里帮忙看店', '去附近的工地看大门']);
+  // 在村里的：没有保安、超市理货这些活，是村里、镇上零零碎碎的活
+  if (!REHIRE[j] && S.loc.kind === 'rural') return pick(['帮村里看水库，一个月几百块', '农忙的时候帮人摘果子、掰玉米，按天算钱', '在镇上的砖厂看大门', '蹬着三轮车走村串户收废品', '帮人放牛、喂猪，年底算钱']);
+  return REHIRE[j] || pick(['在小区当保安，上一天休一天', '去超市理货，每天站六个小时', '在亲戚的店里帮忙看店', '去附近的工地看大门', `在${S.loc.city}的一个停车场收费，坐在岗亭里一坐一天`, '去学校门口当护学岗，早晚各站一个钟头', '在菜市场帮人看摊，下午收摊前帮着把剩菜理好']);
 }
 export function startRehire() {
   const j = lastJob(), k = j && JOBS[j] && !JOBS[j].blue && j !== 'shop' ? 0.45 : 0.3;          // 返聘一般拿原来工资的三到五成（估计）
@@ -72,7 +75,12 @@ export function turnsYear() {
   const a = S.age, F = S.flags;
   if (F.rehire) {
     if (a < F.rehire.until && S.st.hl > 30) eff({ hl: -0.5 });
-    else { log(`不再上班了。${a >= F.rehire.until ? '单位那边说，年纪到了，该歇歇了。' : '身体吃不消，辞了。'}`); F.rehire = null; }
+    else if (S.loc.kind === 'rural') { // 村里的零活没有「单位」「合同」
+      F.rehire = null;
+      const t = nthOf('rehireEndR', [`不再出去干活了。${seedSay('rehireEndR', ['年纪到了，腿脚跟不上，那份活让给了更年轻一点的人。', '最后一回结了工钱，你把三轮车擦干净，停在了院子里。', '干不动了，家里人都说该歇歇了。'])}`, '又不干了。这一回，是真干不动了。']);
+      if (t) log(t);
+    }
+    else { const again = nth('rehireEnd') > 1; log(again ? `返聘的活又干到了头。${a >= F.rehire.until ? '这一回，你自己也说不干了。' : '身子骨顶不住，这回是真歇了。'}` : `不再上班了。${a >= F.rehire.until ? seedSay('rehireEnd', ['单位那边说，年纪到了，该歇歇了。', '返聘的合同到期了，单位没再续。你把工作服洗干净，叠好还了回去。', '干了这几年，那边换了新人。最后一天，年轻人叫你「老师傅」，送你到了门口。']) : '身体吃不消，辞了。'}`); F.rehire = null; } // 返聘过两回的，第二回接着第一回写
   }
   if (F.snowbird) {
     if (a < F.snowbird && S.st.hl > 35 && S.money > 0) eff({ h: 1, hl: 0.5 });

@@ -1,11 +1,11 @@
 // 父母家里的账：每月的结余、还欠款、供孩子上学、父母去世后的遗产。
 
 import { fpow } from './fmath';
-import { LOAN_RULES, annualPay } from './housing';
+import { LOAN_RULES, annualPay, rentY } from './housing';
 import { MONTHS, monthOfCal } from './monthly';
 import { S } from './state';
 import { log, noteMoney } from './journal';
-import { homeIncome, homeParents, parentRetired } from './parents';
+import { homeIncome, homeParents, parentRetired, parentsWord } from './parents';
 import { placeCons, placeHp, placeInc, placeLive } from './place';
 import { wan } from './format';
 import { sibsAlive } from './family';
@@ -22,6 +22,7 @@ declare module './types' {
     stuDebt?: number;   // 助学贷款余额：只有学费、生活费的缺口，按每年的上限借；经济独立时转到你自己名下（finance.ts 的 goIndep）
   }
   interface Flags { supportA?: number }     // 上一次贴补父母生活费是几岁那年（supportY 每年只记一次）
+  interface Parent { nurse?: number }        // 病倒以后请了护工（抉择 parentcare）：每月的护工费从家里的账上出
 }
 // 还在世的兄弟姐妹有几个（分遗产、分摊父母的生活费）
 const sibsN = () => sibsAlive().length;
@@ -35,8 +36,12 @@ export const STU_LOAN_CAP = { 大专: 20000, 本科: 20000, 硕士: 25000 };
 // 父母都不在了、你还没经济独立：亲戚（多是祖父母、叔伯姑姨）抚养。生活费从遗产里出，每年约当地人均消费的一半（估计）；
 // 遗产花完以后由亲戚和孤儿基本生活费兜底（2024 年社会散居孤儿平均约每月 1,500 元，民政部），不记成欠款
 const ORPHAN_COST = 0.5;
-// 年利率换算成每月：存款约 1.5%；欠款大多是房贷或向亲戚借的，平均按约 2% 计（估计）
-const SAVE_INT_M = fpow(1.015, 1 / MONTHS), DEBT_INT_M = fpow(1.02, 1 / MONTHS);
+// 护工：每人每年约老家人均可支配收入的六成（估计：县城每月两三千，城里四五千；住家的全天护工更贵）。
+// 和看病的开销一样先从父母的积蓄、养老金里出，花完了由已经工作的子女分摊（下面的「补贴生活费」）
+export const NURSE_K = 0.6;
+export const nurseY = () => Math.round(placeInc(S.home) * NURSE_K / 100) * 100;
+// 年利率换算成每月：存款约 1%（和你自己的一样，finance.ts）；欠款大多是房贷或向亲戚借的，平均按约 2% 计（估计）
+const SAVE_INT_M = fpow(1.01, 1 / MONTHS), DEBT_INT_M = fpow(1.02, 1 / MONTHS);
 // 每月：父母的收入、结余、还欠款、子女补贴，都按一个月的量（一年的 1/12）记。
 // 学费在开学那个月（公历 9 月）一次交一学年的，和实际交学费的时间一样；那个月家里拿不出钱，就办助学贷款
 export function familyMoneyMonth(m: number) {
@@ -55,8 +60,9 @@ export function familyMoneyMonth(m: number) {
   const cons = placeCons(S.home), live = placeLive(S.home), size = familySize(who.length, children);
   if (S.parentQ == null || m === 0) S.parentQ = incUnits(inc, S.famMoney, placeInc(S.home), S.parentQ);
   const full = livingCost(S.parentQ, live, size), basic = floorCost(live, size);
-  const rent = S.famHouse?.type === 'rent' ? placeHp(S.home) * 45 * 0.018 * 0.6 / MONTHS : 0;
-  const essential = basic + rent + cons * 0.3 * ill / MONTHS;
+  const rent = S.famHouse?.type === 'rent' ? rentY(placeHp(S.home), true) / MONTHS : 0;
+  const nurse = who.filter(w => f[w].nurse).length * nurseY() / MONTHS;
+  const essential = basic + rent + cons * 0.3 * ill / MONTHS + nurse;
   S.famMoney += inc - essential;
   if (S.indep === false && S.school && m === monthOfCal(9)) payTuition();
   if (S.famDebt > 0) famDebtMonth(inc, working, mortgage);
@@ -66,16 +72,19 @@ export function familyMoneyMonth(m: number) {
   S.parentTier = tierOf(basic + extra, live, size);
   S.parLiveX = liveX(basic + extra, live, size);
   S.famPoorM = poorStep(S.famPoorM, S.parentTier);
-  // 父母都不上班以后，存款花光了，由已经工作的子女补贴生活费（还在世的兄弟姐妹一起分摊）；父母还在上班时，欠款由他们自己慢慢还
+  // 父母都不上班以后，存款花光了，由已经工作的子女补贴生活费（还在世的兄弟姐妹一起分摊）；父母还年轻、还在上班时，欠款由他们自己慢慢还
   // supportY 记的是贴补了几年（每个年龄年记一次）
-  if (S.indep && S.famMoney < 0 && !working) {
+  // 还在种地、打零工的老人也算：六十岁以后、或者病了，家里的窟窿由子女补（原来只看上不上班，七十岁还在种地的爸妈欠着钱，子女一分不知道）
+  if (S.indep && S.famMoney < 0 && (!working || who.some(w => f[w].age >= 60 || f[w].ill))) {
     const share = -S.famMoney / (1 + sibsN());
     const paid = Math.min(S.money, share);
     changeMoney(-paid); S.famMoney += paid + share * sibsN();
     S.stats.support = (S.stats.support || 0) + paid;
-    if (paid > 0 && S.flags.supportA !== S.age) {
+    if (paid >= 100 && S.flags.supportA !== S.age) { // 只差几块钱的月份不算（每月给爸妈寄的钱已经把窟窿填了大半，burden.ts）
       S.flags.supportA = S.age; S.flags.supportY = (S.flags.supportY || 0) + 1;
-      if (S.flags.supportY === 1) log(S.flags.parWithMe ? `父母的积蓄花完了，养老金不够用。他们跟你住在一起，这个月你贴补了${wan(paid)}。` : `父母的积蓄花完了，养老金不够用。你开始给他们寄生活费，这个月寄了${wan(paid)}。`, 'ev');
+      // 只剩一位在世的，写那一位（原来爸爸走了多年还写「父母」「他们」）
+      const pw = parentsWord() || '爸妈', two = pw === '爸妈', ta = two ? '他们' : pw === '妈妈' ? '她' : '他', who = two ? '爸妈' : pw;
+      if (S.flags.supportY === 1) log(S.flags.parWithMe ? `${who}的积蓄花完了，养老金不够用。${ta}跟你住在一起，这个月你贴补了${wan(paid)}。` : `${who}的积蓄花完了，养老金不够用。你开始给${ta}寄生活费，这个月寄了${wan(paid)}。`, 'ev');
     }
   }
   S.famMoney *= S.famMoney > 0 ? SAVE_INT_M : DEBT_INT_M;
@@ -83,7 +92,8 @@ export function familyMoneyMonth(m: number) {
 // 交一学年的学费和生活费（开学那个月）：家里的钱不够时，缺口用助学贷款补，每年不超过上限；超出上限的部分仍是家里的欠款。
 // 只有缺口才算助学贷款（家里别的欠款，比如办婚事借的，不算）
 function payTuition() {
-  const fee = (SCHOOL_COST[S.school] || 0) * (S.flags.uni && S.flags.uni.tier === 'minban' && S.school === '本科' ? 2.2 : 1);
+  // 民办高中（抉择 zhongkao）按当时定下的学费交
+  const fee = S.school === '高中' && S.flags.hsFee ? S.flags.hsFee : (SCHOOL_COST[S.school] || 0) * (S.flags.uni && S.flags.uni.tier === 'minban' && S.school === '本科' ? 2.2 : 1);
   S.famMoney -= fee;
   const cap = STU_LOAN_CAP[S.school];
   if (S.famMoney < 0 && cap) {

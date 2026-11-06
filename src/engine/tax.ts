@@ -84,11 +84,12 @@ function progressive(x: number, T: [number, number, number][]) {
   return { tax: 0, rate: 0 };
 }
 
-export interface TaxOpts { jk: string; p: string; hpf?: number; ded?: number }
+// resid：这份工作不交职工社保（career.ts 的 siStart），和务农、打零工一样只交城乡居民保险
+export interface TaxOpts { jk: string; p: string; hpf?: number; ded?: number; resid?: boolean }
 export interface NetPay { gross: number; base: number; ins: number; hpf: number; ded: number; taxable: number; rate: number; tax: number; net: number; kind: string }
 /** 一年的税前收入 gross → 到手。jk 职业，p 参保的省份，hpf 公积金个人缴存比例（0 = 不缴），ded 专项附加扣除（一年合计） */
 export function netOf(gross: number, o: TaxOpts): NetPay {
-  const kind = insKind(o.jk), ded = o.ded || 0;
+  const k0 = insKind(o.jk), kind = o.resid && k0 !== 'none' ? 'resid' : k0, ded = o.ded || 0;
   if (!(gross > 0) || kind === 'none') return { gross: Math.max(0, gross || 0), base: 0, ins: 0, hpf: 0, ded: 0, taxable: 0, rate: 0, tax: 0, net: Math.max(0, gross || 0), kind };
   const A = socAvg(o.p);
   let base = 0, ins: number;

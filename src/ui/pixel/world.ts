@@ -105,7 +105,7 @@ export function viewOf(L: Life): View {
     const pt = f.partner;
     if (pt && pt.alive && f.married) people.push({ role: 'partner', sex: pt.sex, age: pt.age, job: pt.retired ? 'retired' : pt.jk });
     people.push(meR);
-    for (const k of f.kids) if (k.alive && k.age < 22 && !k.married) people.push({ role: 'kid', sex: k.sex, age: k.age, job: k.age >= 6 && k.age < 18 ? 'student' : null });
+    for (const k of f.kids) if (k.alive && k.age < 22 && !k.married && !k.away) people.push({ role: 'kid', sex: k.sex, age: k.age, job: k.age >= 6 && k.age < 18 ? 'student' : null });
   }
   const died = (p: { alive: boolean; diedAt?: number }) => !p.alive && p.diedAt === a;
   return {

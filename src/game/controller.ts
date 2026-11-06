@@ -5,18 +5,21 @@ import { useSyncExternalStore } from 'react';
 import { CAUSE, S, autoPick, leOf, lifeLine, lifeTags, newLife, placeName, setS, tick, type Life, type Pending } from '../engine';
 import { sink } from './devsink';
 import { applyInput } from './replay';
+import { YEAR_SEC, ageK, lifeMin, paceK } from './pace';
 import { newRun, pushEvent, type Input, type RunLog } from './runlog';
-import { clearSave, keepRun, loadPast, loadSave, savePast, writeSave } from './storage';
+import { dayKey, daySeed, randomSeed, seedOfFileNo } from './seed';
+import { clearSave, keepRun, loadPast, loadRuns, loadSave, savePast, writeSave } from './storage';
 
 export type Screen = 'home' | 'birth' | 'life' | 'end';
-// 节奏：1× 时一年 40 秒；6 岁以前事情少，自动快一倍（KID_K）。活到平均寿命约 50 分钟，不算做抉择的时间。
-// 原来一年 60 秒、小时候不加快，一生要 80 分钟左右，孩子阶段尤其空
-export const YEAR_SEC = 40, KID_AGE = 6, KID_K = 2;
+// 节奏（pace.ts）：1× 时一年 40 秒；没什么事的那一段自动快一些，快到有事、刚有过大事的时候恢复正常；6 岁以前、60 岁以后再快一点。
+// 只是界面推进的快慢，不影响模拟。活到平均寿命约 32 分钟，不算做抉择的时间（原来一年一直 40 秒，约 50 分钟）
+export { YEAR_SEC, ageK };
 export const yearSecOf = (_L: Life) => YEAR_SEC;
-/** 这个年纪的时间倍数（小时候自动快一倍） */
-export const ageK = (a: number) => a < KID_AGE ? KID_K : 1;
 // 活到这个人的预期寿命大约要几分钟（出生登记表上显示）
-const lifeMinOf = (L: Life) => Math.round((Math.min(KID_AGE, 99) / KID_K + Math.max(0, leOf(L.born, L.sex, L.rural) - KID_AGE)) * YEAR_SEC / 60);
+const lifeMinOf = (L: Life) => lifeMin(leOf(L.born, L.sex, L.rural));
+// 倍数变化时平滑地跟上（约半秒），进度条不会一下子跳快、跳慢
+const PACE_EASE = 0.5;
+let paceNow = 1;
 export const SPEEDS = [1, 4, 16];
 // 快进：到下一件人生大事为止（遇到抉择本来就会停）
 export type FF = false | 'big';
@@ -64,11 +67,32 @@ export const game = {
   ended: false,        // 已经进入结局流程
   get run() { return run; },
 
-  bornNow() {
+  /** 出生：随机抽一个种子 */
+  bornNow() { this.born(randomSeed()); },
+  /** 今日人生：今天所有人都出生成同一个婴儿。day 由首页传进来，和它上面写的是同一个婴儿（过了零点也不会对不上） */
+  bornToday(day = dayKey()) { this.born(daySeed(day), day); },
+  /** 用档案号出生：别人那一局的同一个婴儿。抄错了返回 false。抄来的正好是今天的婴儿，也算今日人生 */
+  bornFile(no: string) {
+    const seed = seedOfFileNo(no);
+    if (seed == null) return false;
+    const day = dayKey();
+    this.born(seed, seed === daySeed(day) ? day : undefined);
+    return true;
+  },
+  /** 同一个婴儿再过一遍：结局页「用这个档案号再来一次」。今日人生的那一局，再来一次也还记成那一天的今日人生 */
+  again() {
+    const seed = run?.seed ?? S.seed;
+    this.born(seed, run?.day ?? (seed === daySeed(dayKey()) ? dayKey() : undefined));
+  },
+  /** 用这个种子出生。day：今日人生是哪一天的（记在局日志上，往世里标出来） */
+  born(seed: number, day?: string) {
     const old = loadSave(); // 没跑完的上一局要被覆盖了：先留一份
     if (old && old.life.phase === 'life') keepRun({ run: { ...old.run, events: [...old.run.events, { at: new Date().toISOString(), type: 'abandoned' }] }, life: old.life });
-    const seed = (Date.now() ^ Math.floor(Math.random() * 2 ** 31)) | 0;
-    run = newRun(seed, VERSION);
+    // 同一个种子可以开很多局：局 ID 不和浏览器里留着的那几局重复，局日志才分得开
+    const ids = new Set(loadRuns().map(r => r.run.id));
+    if (run) ids.add(run.id);
+    run = newRun(seed, VERSION, id => ids.has(id));
+    if (day) run.day = day;
     engine('newLife', () => newLife(seed));
     this.yearSec = yearSecOf(S); this.pref = { len: lifeMinOf(S) };
     this.speed = 1; S.auto = false;
@@ -142,7 +166,7 @@ export const game = {
     clearSave();
     keepRun({ run, life: S });
     sink.snapshot(run, S);
-    savePast([{ name: S.name, place: placeName(S.home), y0: S.birthYear, y1: d.year, age: d.age, cause: CAUSE[d.cause], tags: lifeTags(S).map(t => t.k), line: lifeLine(S) }, ...loadPast()]);
+    savePast([{ name: S.name, place: placeName(S.home), y0: S.birthYear, y1: d.year, age: d.age, cause: CAUSE[d.cause], tags: lifeTags(S).map(t => t.k), line: lifeLine(S), seed: S.seed, day: run.day }, ...loadPast()]);
     setTimeout(() => this.show('end'), END_DELAY);
   },
   /** 结局页：最后想说的话 */
@@ -174,7 +198,8 @@ function loop(ts: number) {
   const dt = Math.min(0.25, last ? (ts - last) / 1000 : 0);
   last = ts;
   if (game.screen === 'life' && S && S.phase === 'life' && !game.paused && !S.pending && ts >= holdUntil) {
-    const sp = game.speed * (game.ff ? 40 : 1) * ageK(S.age);
+    paceNow += (paceK(S) - paceNow) * Math.min(1, dt / PACE_EASE);
+    const sp = game.speed * (game.ff ? 40 : 1) * paceNow;
     const age0 = S.age, n0 = S.log.length, statement0 = S.statement;
     engine('tick', () => tick(dt * sp / game.yearSec));
     const majorNow = S.log.slice(0, S.log.length - n0).some(e => e.x);
