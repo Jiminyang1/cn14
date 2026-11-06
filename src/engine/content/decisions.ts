@@ -7,9 +7,9 @@ import { fpow } from '../fmath';
 import { BIG, BIRTH_TOTAL, NATION, PBY } from '../data';
 import { CAUSE } from '../mortality';
 import { EDU_LV, HS_NAME, admit, enroll, pickMajor, gkCandidates, gkLines, gkPool, gkRank, gkResolve, gkScore, gkShock, hsTier, schoolStart, tutorFee } from '../education';
-import { gkAgain, gkApps, gkBase, gkLabel, gkMiss, gkPick, gkSheet } from './gaokao';
+import { gkAgain, gkApps, gkBase, gkLabel, gkMiss, gkPick, gkSheet, gkWant } from './gaokao';
 import { ILL, illSurviveP, oop, reimburse } from '../health';
-import { JOBS, RAISE, RESID_LOW, RESID_PENSION_JOBS, civilP, civilTry, didJob, gig, gradJob, hire, hireInCity, homeJob, isWorking, pickJob, pickVocMj, quitJob, raise, retire, workInCity } from '../career';
+import { JOBS, RAISE, RESID_LOW, RESID_PENSION_JOBS, civilP, civilTry, didJob, gig, gradJob, hire, hireInCity, homeJob, isWorking, mjDream, pickJob, pickVocMj, quitJob, raise, retire, workInCity } from '../career';
 import { supportOf } from '../family';
 import { LOVE_COLD, MEET_HOW, togYrs, READY0, READY_K, becameJob, breakUp, bianzhi, soon, wedAgeOK, wedMark, wedTerms, famSay, famView, feelWord, loveOf, loveWord, noteLove, partnerBrief, selfP, theirWhys, matchmaker, mShift, mutualP, myEdu, partnerInc, partnerJob, partnerLoc, partnerRows, pickW, ptJobName, theirPar, theirView, togetherLine, wedLine, worstOf, SLOW_RELENT } from '../romance';
 import { S } from '../state';
@@ -58,6 +58,7 @@ import { LATE_DEC, lateMonth } from './late';
 import { KID_DEC, kidDecisions } from './kid';
 import { KIDS_DEC, kidsDecisions, withMe } from './kids';
 import { MID_DEC, midDecisions, midMonth } from './mid';
+import { MAJOR_DEC, mjDue, mjGradLine, mjMark, turnJob } from './major';
 import { autoFocus, domK, setSlot } from '../focus';
 import { autoPick } from '../lifecycle';
 import { grownClose, kidClose } from '../actions';
@@ -265,6 +266,7 @@ export function monthDecisions() {
   // 选了先这么过着：五年以后、孩子都成年了，再问一次
   if (pt && pt.stay != null && nowM() - pt.stay >= 60 && !kidsAlive().some(k => k.age < 18)) d.push('nest');
   if (S.flags.heirDue && !S.flags.inherited) d.push('heritage');
+  if (mjDue()) d.push('switchmj'); // 大一下学期：转专业？（content/major.ts，没录到想学的才问）
   // 房子归了你：七七过后（继承后四个月）回去收拾，定下老房子怎么办（oldhome，只问一次）；以后手头紧了再问的只谈钱（inheritedhome）
   const fresh = !!S.inheritedHomes?.some(home => !home.reviewed), firstHome = fresh && once('oldhome');
   if (S.indep && firstHome && nowM() - (S.flags.inhM ?? -Infinity) >= 4) d.push('oldhome');
@@ -567,10 +569,37 @@ function lateWedHome(p: Partner, home: string) {
   return home;
 }
 
+// 毕业去向（graduate）的结算
+function gradApply(k: string, ctx: any) {
+  S.edu = Math.max(S.edu, ctx.lv); S.school = null; gradDoc(ctx.lv);
+  if (k === 'abroad' && ctx.ab) return goAbroad(ctx.ab);
+  if (k === 'kaoyan') {
+    const base = KAOYAN[S.flags.tier] || 0.3;
+    if (chance(ctx.kyP ?? kaoyanP())) {
+      admit('硕士', 3);
+      // 跨专业考上了想学的：往后按它找工作，不再是「读着不喜欢」的那一个
+      if (ctx.cross) { S.flags.major = ctx.cross; S.flags.mjMeh = undefined; if (S.flags.mjSw) S.flags.mjSw.cross = 1; return { t: `跨专业考上了${ctx.cross}的研究生。`, k: 'good', pic: 'master' }; }
+      return { t: base >= 0.6 && chance(0.5) ? '拿到了保研名额，免试读研。' : '考上了研究生。', k: 'good', pic: 'master' };
+    }
+    // 没考上的是岔路口，但不是人生大事（small）：什么都没发生，接下来找工作
+    quitJob(); return { t: '考研差了几分，没上线。先找工作吧。', k: 'bad', f: '2026年考研报名343万人，2025年硕士招生123.7万人', small: 1 };
+  }
+  if (k === 'civil') { const r = civilTry(); return r.k === 'bad' ? { ...r, small: 1 } : r; }
+  // 毕业即失业：16–24 岁（不含在校生）调查失业率 2026 年 8 月为 18.9%
+  // 毕业半年后未落实去向：双一流 8.1%、地方本科 14.4%、高职 11.9%（麦可思 2024/2025 届）
+  if (chance({ top: 0.08, '211': 0.09, ben1: 0.13, ben: 0.145, zhuan: 0.12 }[S.flags.tier] || 0.14)) { if (k === 'big') { const city = wpick({ 深圳: 3, 上海: 3, 北京: 3, 杭州: 2, 广州: 2, 成都: 1.5 }); moveTo(cityLoc(BIG[city].p, city)); } else if (k === 'home') moveTo(homeCity()); quitJob(); return { t: `投了几十份简历，毕业时还没有找到工作。`, k: 'bad', f: '2024届本科毕业生半年后去向落实率：“双一流”高校91.9%，地方本科85.6%（麦可思）' }; }
+  if (k === 'big') { const city = wpick({ 深圳: 3, 上海: 3, 北京: 3, 杭州: 2, 广州: 2, 成都: 1.5 }); moveTo(cityLoc(BIG[city].p, city)); hire(gradJob()); return `去了${city}，成了一名${JOBS[S.job].n}。`; }
+  if (k === 'stay') { hire(gradJob()); return `留在了${S.loc.city}，${didJob()}。`; }
+  if (k === 'turn') { hire(ctx.tj); eff({ h: 2 }); return `没去找${S.flags.major}对口的工作，在${S.loc.city}${didJob()}，从头学起。`; }
+  const back = awayFromHome();
+  moveTo(homeCity()); hire(gradJob()); return `${back ? '回到' : '留在'}${S.loc.city}，${didJob()}。`;
+}
+
 // ===== 抉择 =====
 export const DEC = {
   // ---------- 童年的小抉择（content/kid.ts） ----------
   ...KID_DEC,
+  ...MAJOR_DEC, // 大一那年转专业（content/major.ts）
 
   zhongkao: {
     fork: true,
@@ -661,6 +690,8 @@ export const DEC = {
       const g = gkApps(k, ctx), first = g.apps[0]?.c;
       const r = gkResolve(g.apps, ctx.score, g.adjust, S.home.p), pick = gkPick(k, r);
       // 第一志愿没够上、按后面垫着的学校走了：说一句（「第一志愿贵阳那所公办高职没够上，被宁波的一所民办高职录取」）
+      // 想学的、录到的是不是调剂的记下来：大一那年问转专业（content/major.ts）。退档、滑档读了征集志愿的，算调剂
+      mjMark(gkWant(k), !r.ok || !!r.adjusted);
       if (r.ok) { const e = enroll(r.c, r.major, r.adjusted); return { ...e, t: again + gkMiss(first, r) + e.t, pick }; }
       S.flags.slip = { score: ctx.score };
       S.queue.unshift({ at: S.t, type: 'dec', id: 'slip' });
@@ -769,7 +800,13 @@ export const DEC = {
       const lv = { 大专: 5, 本科: 6, 硕士: 7 }[S.school], top = ['top', '211'].includes(S.flags.tier);
       const ch = [];
       // 深造率：中上游 985 约 53%–75%，211 约 50%–64%，地方本科国内读研约 14%（各校就业质量报告、麦可思）
-      if (lv === 6) ch.push({ k: 'kaoyan', label: S.flags.tier === 'top' || S.flags.tier === '211' ? '读研（保研或考研）' : '考研', sub: '再读三年' + studyNote(), w: { top: 9, '211': 6, ben1: 3, ben: 2.5 }[S.flags.tier] || 2, tilt: { c: 0.4 }, p: kaoyanP() });
+      // 读着不喜欢的专业（content/major.ts 的 mjMeh）：考研可以换个方向，跨专业考想学的那个（难一些；临床、护理跨不过去）
+      const dream = S.flags.mjMeh && S.flags.mjMeh === S.flags.major ? mjDream() : null, cross = lv === 6 && !!dream && dream !== '临床医学' && dream !== '护理' ? dream : null;
+      const kyP = cross ? clamp(kaoyanP() - 0.1, 0.05, 0.9) : kaoyanP();
+      if (lv === 6) ch.push({ k: 'kaoyan', label: cross ? `跨专业考研，考${cross}` : S.flags.tier === 'top' || S.flags.tier === '211' ? '读研（保研或考研）' : '考研', sub: '再读三年' + studyNote(), w: { top: 9, '211': 6, ben1: 3, ben: 2.5 }[S.flags.tier] || 2, tilt: { c: 0.4 }, p: kyP });
+      // 不想干这一行的：毕业就转行，去做想学的那一行里进得去的
+      const tj = turnJob();
+      if (tj) ch.push({ k: 'turn', label: `转行去做${JOBS[tj].n}`, sub: '在这一行从头做起', w: 1.5, tilt: { r: 0.3 } });
       const ab = abroadChoice(lv); if (ab) ch.push(ab.c); // 家里拿得出钱的：出国读研（content/backing.ts）
       // 学法学、中文、历史、哲学的，考公的多（这几个专业对口的岗位里，机关单位占一大块）
       const civW = ['法学', '汉语言文学', '历史', '哲学'].includes(S.flags.major) ? 3.5 : 2;
@@ -778,26 +815,12 @@ export const DEC = {
       const U = S.flags.uni;
       if (U && U.prov !== S.home.p && !BIG[U.city]) ch.push({ k: 'stay', label: `留在${U.city}工作`, sub: '读了几年书，已经熟悉这座城市', w: 2 });
       ch.push({ k: 'home', label: awayFromHome() ? '回家乡找份工作' : '留在家乡找份工作', sub: '离家近，节奏慢', w: 2, tilt: { r: -0.2 } });
-      return { title: '毕业去向', body: `${abroadHead() || `${S.school}毕业了。`}${S.flags.major ? `你学的是${S.flags.major}。` : ''}`, fact: '2026届全国高校毕业生预计为1270万人', choices: ch, ctx: { lv, ab: ab?.a } };
+      return { title: '毕业去向', body: `${abroadHead() || `${S.school}毕业了。`}${S.flags.major ? `你学的是${S.flags.major}。` : ''}`, fact: '2026届全国高校毕业生预计为1270万人', choices: ch, ctx: { lv, ab: ab?.a, kyP, cross, tj, sold: mjGradLine() } };
     },
     apply: (k, ctx) => {
-      S.edu = Math.max(S.edu, ctx.lv); S.school = null; gradDoc(ctx.lv);
-      const top = ['top', '211'].includes(S.flags.tier);
-      if (k === 'abroad' && ctx.ab) return goAbroad(ctx.ab);
-      if (k === 'kaoyan') {
-        const base = KAOYAN[S.flags.tier] || 0.3;
-        if (chance(kaoyanP())) { admit('硕士', 3); return { t: base >= 0.6 && chance(0.5) ? '拿到了保研名额，免试读研。' : '考上了研究生。', k: 'good', pic: 'master' }; }
-        // 没考上的是岔路口，但不是人生大事（small）：什么都没发生，接下来找工作
-        quitJob(); return { t: '考研差了几分，没上线。先找工作吧。', k: 'bad', f: '2026年考研报名343万人，2025年硕士招生123.7万人', small: 1 };
-      }
-      if (k === 'civil') { const r = civilTry(); return r.k === 'bad' ? { ...r, small: 1 } : r; }
-      // 毕业即失业：16–24 岁（不含在校生）调查失业率 2026 年 8 月为 18.9%
-      // 毕业半年后未落实去向：双一流 8.1%、地方本科 14.4%、高职 11.9%（麦可思 2024/2025 届）
-      if (chance({ top: 0.08, '211': 0.09, ben1: 0.13, ben: 0.145, zhuan: 0.12 }[S.flags.tier] || 0.14)) { if (k === 'big') { const city = wpick({ 深圳: 3, 上海: 3, 北京: 3, 杭州: 2, 广州: 2, 成都: 1.5 }); moveTo(cityLoc(BIG[city].p, city)); } else if (k === 'home') moveTo(homeCity()); quitJob(); return { t: `投了几十份简历，毕业时还没有找到工作。`, k: 'bad', f: '2024届本科毕业生半年后去向落实率：“双一流”高校91.9%，地方本科85.6%（麦可思）' }; }
-      if (k === 'big') { const city = wpick({ 深圳: 3, 上海: 3, 北京: 3, 杭州: 2, 广州: 2, 成都: 1.5 }); moveTo(cityLoc(BIG[city].p, city)); hire(gradJob()); return `去了${city}，成了一名${JOBS[S.job].n}。`; }
-      if (k === 'stay') { hire(gradJob()); return `留在了${S.loc.city}，${didJob()}。`; }
-      const back = awayFromHome();
-      moveTo(homeCity()); hire(gradJob()); return `${back ? '回到' : '留在'}${S.loc.city}，${didJob()}。`;
+      // 读着不喜欢的专业，毕业那天单写一句（content/major.ts 的 mjGradLine），不和去向写在一起（「另一个你」说那一步只说去向）
+      if (ctx.sold) log(ctx.sold, 'ev');
+      return gradApply(k, ctx);
     },
   },
 

@@ -303,6 +303,10 @@ export const MAJOR_JOBS: Record<string, JobW> = {
   市场营销: { sales: 4, clerk: 1.5, shop: 0.5 }, 学前教育: { teacher: 9, clerk: 0.5 }, 物流管理: { clerk: 2.5, sales: 1, skilled: 0.6, driver: 0.3 },
   汽车维修: { skilled: 5, sales: 0.8, shop: 0.6 },
 };
+/** 心里想学的那个专业：想转没转成的、先看学校想转去的（mjSw.to），否则是高考第一张选的（先看学校的没有） */
+export const mjDream = (): string | null => S.flags.mjSw?.to || (S.flags.wantMj && S.flags.wantMj !== '没定' ? S.flags.wantMj : null);
+/** 想学的那一行里，不读那个专业也进得去的（医生、护士要执照） */
+export const dreamJobs = (m: string): JobW => Object.fromEntries(Object.entries(MAJOR_JOBS[m] || {}).filter(([j]) => j !== 'doctor' && j !== 'nurse'));
 // 学文科、医科、财经的，毕业不太会去当工程师、写代码（原来高职临床医学毕业「做了工程师」，后来哲学毕业也有一成当了工程师）
 const NOT_ENG = new Set(['临床医学', '护理', '师范教育', '汉语言文学', '英语', '法学', '会计', '金融', '哲学', '农学', '历史', '电子商务', '市场营销', '学前教育', '物流管理']);
 // 职高的专业（content/decisions.ts 的中考，记在 flags.vocMj）
@@ -355,7 +359,10 @@ export function jobWeights(o: JobAsk = {}): JobW {
   const add = (src?: JobW, k = 1) => { if (src) for (const j in src) W[j] = (W[j] || 0) + src[j] * k; };
   add(EDU_JOBS[e <= 2 ? 0 : Math.min(5, e - 2)]);
   if (e >= 5) {
-    add(MAJOR_JOBS[S.flags.major], e >= 6 && S.flags.major === '临床医学' ? 1.5 : 1); // 本科的临床几乎都当医生，高职临床一部分去乡镇卫生院
+    // 读着不喜欢、将就读完的专业（content/major.ts 的 mjMeh）：对口的少一半多，想学的那一行补上一些（当医生、当护士要执照，转不过去）
+    const meh = !!S.flags.mjMeh && S.flags.mjMeh === S.flags.major, d = meh ? mjDream() : null;
+    add(MAJOR_JOBS[S.flags.major], (e >= 6 && S.flags.major === '临床医学' ? 1.5 : 1) * (meh ? 0.4 : 1)); // 本科的临床几乎都当医生，高职临床一部分去乡镇卫生院
+    if (d) add(dreamJobs(d), 0.35);
     if (NOT_ENG.has(S.flags.major)) { if (W.engineer) W.engineer *= 0.15; if (W.tech) W.tech *= 0.4; }
   }
   else if (e === 4) add(VOC_JOBS[S.flags.vocMj]);

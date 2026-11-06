@@ -118,7 +118,7 @@ export interface Flags {
   ill?: Illness | null; survivor?: number; disabled?: number; illDebt?: number;
   pc1?: string;              // 爸妈第一个病倒时怎么照顾的（抉择 parentcare 的选项：care 请护工，self/back/take 自己照顾）
   smoke?: number; parDiv?: number; divorced?: number /* 离婚时几岁 */; mShift?: number;
-  tier?: string; uni?: { name: string; city: string; prov: string; tier: string }; major?: string;
+  tier?: string; uni?: { name: string; city: string; prov: string; tier: string; attr?: string }; major?: string;
   zkRedo?: number; slip?: { score: number }; stuLoan?: number;
   civilRetry?: number; civilN?: number; lastJob?: string; empIns?: number; farmStop?: number;
   noSI?: number;             // 这份工作不交职工养老保险（career.ts 的 siStart）：不算缴费年数，工资里也不扣

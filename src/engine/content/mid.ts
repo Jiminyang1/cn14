@@ -33,6 +33,7 @@ import { pz } from '../personality';
 import { PLANS } from '../plans';
 import { GROWN_DEC, GROWN_DOM, GROWN_EVENTS, abroadOf, colDef, colPull, farCity, grownDecisions, grownMonth, midCity, mjOf, nearCity } from './grown';
 import { whereKid, kidCity, kidWhereW } from '../abode';
+import { mjKid } from './major';
 
 declare module '../types' {
   interface Kid {
@@ -270,7 +271,8 @@ export const MID_DEC = {
       kd.go = k as any; kd.gc = city; kd.ent = entry; if (k === 'abroad') kd.gl = c.land;
       M().col ||= { k, at: S.age, kid: kd.name };
       const mj = mjOf(kd), pw = pt() ? pt().name : '';
-      const mjW = seedSay('kcMj' + kd.name, ['', `专业挑的是${mj}。`, `专业是${t}自己挑的：${mj}。`, `专业报的是${mj}，你说这个好找工作。`]);
+      // 你自己当年学了不喜欢的专业（content/major.ts）：替孩子坚持一回「学你想学的」
+      const mjW = mjKid(kd, mj, t) || seedSay('kcMj' + kd.name, ['', `专业挑的是${mj}。`, `专业是${t}自己挑的：${mj}。`, `专业报的是${mj}，你说这个好找工作。`]);
       // 孩子长大以后和你的亲疏（actions.ts 的 closeYear）：留在身边的近一些，去了外地、国外的远一些
       if (k === 'near') {
         kd.tie = (kd.tie || 0) + 4; eff({ h: 1 }); if (c.v >= 0.9) kd.goW = 1;

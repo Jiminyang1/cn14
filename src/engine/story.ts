@@ -4,6 +4,7 @@ import { EDU_LV } from './education';
 import { CAUSE } from './mortality';
 import { BIG, PBY } from './data';
 import { JOBS, RESID_LOW, mainJob, mainWork } from './career';
+import { mjStuck } from './content/major';
 import { wan } from './format';
 import { FOCUS } from './focus';
 import { FY, PAL_KEPT, PAL_LIFE } from './content/echoes';
@@ -118,7 +119,7 @@ export const lifeMajors = (L: Life): LogEntry[] => L.log.filter(e => e.x).slice(
 // 每种岔路口有多改变一生的走向（0–5，估计）：读书、去不去大城市、跟不跟发小走、结不结婚这些最重；
 // 为钱、为病做的应对（手头紧了、怎么治）、回谁家过年这种不算岔路口（0：不列）。没写的按 2 算
 export const FORK_W: Record<string, number> = {
-  zhongkao: 5, gaokao: 5, slip: 4, vocgrad: 3, graduate: 5, bigcity: 4, homeback: 3, venture: 5, crisis: 3, marry: 4, single: 4,
+  zhongkao: 5, gaokao: 5, slip: 4, switchmj: 3, vocgrad: 3, graduate: 5, bigcity: 4, homeback: 3, venture: 5, crisis: 3, marry: 4, single: 4,
   split: 3, nest: 3, ldr: 3, parents: 2, wedMove: 3, baby: 3, custody: 2, house: 2, jobhop: 1, layofflist: 2,
   demolish: 2, parentcare: 2, palloan: 1, sibloan: 1, kidhome: 1, heritage: 1, oldhome: 1, retireplan: 1, oldcare: 1,
   tight: 0, illness: 0, newyear: 0,
@@ -341,7 +342,7 @@ function palLine(L: Life, he: string) {
 // 这一生真正的那条线（在一起九年、等不下去分了手、多年后又走到一起；把孩子送回老家；最好的朋友二十八岁就走了）反倒一个字没有。
 // 给几条线打分（w，估计：重逢、两代留守、发小早逝最重，几回被裁轻），最强的一两条写成两三句，放在它本来的位置上：
 // 发小接在读书后面，感情写在婚姻那里，孩子留守接在孩子后面，被裁接在工作后面。covers：这条线里已经写了的时刻，不再单拎出来
-export interface Thread { k: 'love' | 'pal' | 'lb' | 'work'; w: number; t: string; short?: string; covers?: string[]; names?: string[] } // short：分享卡片上放的那一句
+export interface Thread { k: 'love' | 'pal' | 'lb' | 'work' | 'edu'; w: number; t: string; short?: string; covers?: string[]; names?: string[] } // short：分享卡片上放的那一句
 /** 写成线的门槛：到 5 的才写（几回被裁这种轻的，没有别的线时才写，到 4 就行）；最多两条 */
 export const THREADS = { w: 5, lone: 4, n: 2 };
 const ta2 = (sex: string) => sex === 'M' ? '他' : '她';
@@ -437,10 +438,24 @@ function workThread(L: Life, he: string): Thread | null {
   if (as.length < 2) return null;
   return { k: 'work', w: 3 + as.length * 0.5, covers: ['layoff'], t: `${as.slice(0, 3).join('岁、')}岁，${he}${CNT[Math.min(3, as.length)]}回上了公司的裁员名单。` };
 }
+// 学了不喜欢的专业（content/major.ts 的 mjSw）：想转没转成、后来又一辈子干的就是这一行的，最重；退学重考、调剂过来干了一辈子的轻一些；
+// 转成了的、跨专业考研的，没有别的线时才写
+function mjThread(L: Life, he: string): Thread | null {
+  const sw = L.flags.mjSw; if (!sw) return null;
+  const mw = mainWork(L).job, inMj = mjStuck(L), end = L.death?.age ?? L.age, jn = mw ? JOB_WORD[JOBS[mw].n] || JOBS[mw].n : '';
+  const uni = sw.uni;
+  if (sw.k === 'go' && !sw.ok && !sw.cross && inMj && end >= 50)
+    return { k: 'edu', w: 5.5, short: `${sw.a}岁那年想从${sw.from}转去${sw.to}，没转成；后来做了一辈子${jn}。`, t: `${sw.a}岁那年，${he}想从${sw.from}转去${sw.to}，没转成；后来${he}做了一辈子${jn}，没离开${sw.from}这一行。` };
+  if (sw.k === 'redo') { const U = L.flags.uni; return { k: 'edu', w: 4.5, t: `${he}在${uni}读了一年${sw.from}，退学回去复读，${U ? `第二年考上了${U.name.includes('一所') ? U.name.slice(U.name.lastIndexOf('的') + 1) : U.name}，学了${L.flags.major}` : '后来没再读大学'}。` }; }
+  if (sw.k === 'stay' && L.flags.mjAdj && inMj && end >= 50) return { k: 'edu', w: 4.5, t: `${sw.from}是调剂过来的，${he}读的时候不喜欢，后来做了一辈子${jn}。` };
+  if (sw.cross) return { k: 'edu', w: 4, t: `${he}本科读的是${sw.from}，研究生跨专业考了${L.flags.major}。` };
+  if (sw.ok) return { k: 'edu', w: 4, t: `${sw.a}岁那年，${he}从${sw.from}转到了${sw.to}。` };
+  return null;
+}
 /** 小传里写成线的那一两条：分量到 THREADS.w 的，最多两条；没有的，只写一条轻一些的（到 THREADS.lone） */
 export function storyThreads(L: Life): Thread[] {
   const he = L.sex === 'M' ? '他' : '她';
-  const xs = [loveThread, palThread, lbThread, workThread].map(f => { try { return f(L, he); } catch { return null; } }).filter(Boolean).sort((x, y) => y.w - x.w);
+  const xs = [loveThread, palThread, lbThread, workThread, mjThread].map(f => { try { return f(L, he); } catch { return null; } }).filter(Boolean).sort((x, y) => y.w - x.w);
   const strong = xs.filter(x => x.w >= THREADS.w).slice(0, THREADS.n);
   return strong.length ? strong : xs.filter(x => x.w >= THREADS.lone).slice(0, 1);
 }
@@ -556,7 +571,7 @@ export function lifeStory(L: Life): string[] {
     const u = L.flags.uni;
     const ab = L.flags.abroad;
     s = u ? `${he}考上了${u.name}${L.flags.major ? `，学的是${L.flags.major}` : ''}${ab ? `，后来去${ab.n}读了研究生` : ''}。` : L.edu >= 3 ? `${he}读到了${EDU_LV[L.edu]}。` : L.edu === 2 ? `${he}初中毕业就不再读书了。` : '';
-    s += TH('pal')?.t ?? palLine(L, he);
+    s += (TH('edu')?.t ?? '') + (TH('pal')?.t ?? palLine(L, he));
     if (s) out.push(s);
   }
   const job = mainJob(L);
