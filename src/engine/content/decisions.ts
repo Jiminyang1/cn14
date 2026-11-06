@@ -361,7 +361,7 @@ function wedSheet(p, T, occs: string[]) {
   // 想不想结婚：二十出头多半觉得还早，年纪越大越想定下来（READY_K 为校准系数）
   const ready = READY0 + Math.max(0, S.age - (S.sex === 'F' ? 24 : 26) - mShift()) * READY_K + Math.max(0, S.age - 30) * 0.5; // 三十岁以后家里催得更紧
   const yesSub = !wantHouse ? wedCost(p, T) : p.wh === 2 ? `${p.name}的爸妈上次没同意；感情${lw}，${relent ? '这次多半会松口' : '这次多半还是不行'}` : '没有房子，对方家里不会同意';
-  const yes = (label: string): Choice => ({ k: 'yes', label, sub: yesSub, w: ready * clamp(p.love / 60, 0.3, 1.6) * (wantHouse ? 0.6 : 1), tilt: { c: 0.3 } });
+  const yes = (label: string): Choice => ({ k: 'yes', label, sub: yesSub, w: ready * clamp(p.love / 60, 0.3, 1.6) * (!wantHouse ? 1 : p.wh === 2 ? (relent ? 0.8 : 0.2) : 0.1), tilt: { c: 0.3 } }); // 明知没房会被拒的求婚，自动的人生很少去碰
   const no = (label = '分手', sub = ''): Choice => ({ k: 'no', label, sub, w: p.love < 45 ? 1.5 : 0.3, tilt: { a: -0.4 } });
   const wsub = restless ? `${p.name}家里已经开始给${ta}介绍别人了，再等，${ta}可能会走` : waited >= 1 ? `${p.name}已经等了${waited}年` : '';
   const can = { grad: !!S.school || !p.jk, job: !isWorking(), house: !S.house && (wantHouse || M), think: true };
@@ -444,7 +444,8 @@ export function yearDecisions() {
   // 结了婚的、二十八岁以后的，或者说了「等买了房再结婚」、对方家里等着婚房的，才算到了要不要买房的时候
   // 对方家里等着婚房、当时钱又凑不齐的（只剩「继续租房」，没弹出来）：后来够得着了再问一次，每位对象一次。
   // 原来一生只问第一次够得着的那一回，问过以后对方家里再说没房不能结婚，钱够了也不会再弹
-  const dt = S.fam.dating, wedWait = !!dt && (dt.wh === 2 || dt.wf === 'house'), wedAsk = wedWait && S.flags.houseWed !== dt.name;
+  // 同一年里刚问过买房的不再问（第一次够得着首付问过，接着对方家里说了没房不能结婚：同一张单子再弹一遍，读着像复读）
+  const dt = S.fam.dating, wedWait = !!dt && (dt.wh === 2 || dt.wf === 'house'), wedAsk = wedWait && S.flags.houseWed !== dt.name && (S.done.dec_house == null || a - S.done.dec_house >= 1);
   if ((S.flags.houseAsk == null || wedAsk) && !S.house && isWorking() && a >= 24 && a <= 50 && (S.fam.married || a >= 28 || wedWait) && canBuy()) d.push('house');
   // 房子买在了老家（多是县城）、人在外面的城市上班：结了婚、第一次在这里够得着的时候问一次，在这里安家还是接着租（以后在「行动」里）
   if (S.flags.homeAsk == null && S.house && S.house.city !== S.loc.city && S.loc.kind !== 'rural' && !S.house.pt && isWorking() && S.fam.married && a >= 26 && a <= 50 && houseUp(90).plan) d.push('homehere');
