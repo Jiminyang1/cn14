@@ -30,6 +30,7 @@ import { nowM } from '../calendar';
 import { inKg } from '../schedule';
 import { reimburse } from '../health';
 import { ECHO_EVENTS, meetCrush, meetPal, palMeetText } from './echoes';
+import { MAJOR_DOM, MAJOR_EVENTS } from './major';
 import { LATE_DOM, LATE_EVENTS } from './late';
 import { KID_DOM, KID_ECHOES, countyMid, kidSays } from './kid';
 import { KIDS_DOM, KIDS_EVENTS, withMe } from './kids';
@@ -731,11 +732,12 @@ export const EVENTS = [
   ...ORIGIN_EVENTS, ...TONGUE_EVENTS, // 这片地方、这个民族才有的事，家乡话的回响（content/origin.ts）
   ...DEMOL_EVENTS, // 拆迁以后几十年的回响（demol.ts）
   ...BACKING_EVENTS, // 家里兜底的那几条路，后来的回响（content/backing.ts）
+  ...MAJOR_EVENTS, // 学了不喜欢的专业，后来的回响（content/major.ts）
 ];
 /** 想起从前的那些事（回响）：得了认知症以后不再来（health.ts 的认知症那几年；原来九十五岁、走前两年还清清楚楚地想起小时候的红绳）。
  *  模块加载时这几个数组可能还没好（和 schedule.ts 互相引用），第一次用到时再建 */
 let RECALL: Set<string> | null = null;
-export const recall = (id: string) => (RECALL ||= new Set([...ECHO_EVENTS, ...LATE_EVENTS, ...KID_ECHOES, ...MID_EVENTS, ...TONGUE_EVENTS, ...DEMOL_EVENTS, ...BACKING_EVENTS].map(e => e.id))).has(id);
+export const recall = (id: string) => (RECALL ||= new Set([...ECHO_EVENTS, ...LATE_EVENTS, ...KID_ECHOES, ...MID_EVENTS, ...TONGUE_EVENTS, ...DEMOL_EVENTS, ...BACKING_EVENTS, ...MAJOR_EVENTS].map(e => e.id))).has(id);
 // 坐办公室的工作：出差、饭局、领导、客户、方案、工位。务农、打工、开店、跑外卖的没有这些（原来回老家种地以后照样「项目拿了年度奖」「被客户投诉」）
 function office() { return isWorking() && !JOBS[S.job].blue; }
 // 过年的状态事件每个月（1 月、2 月）的概率
@@ -784,5 +786,5 @@ export const EV_DOM: Record<string, string> = {
 };
 Object.assign(EV_DOM, LATE_DOM);
 Object.assign(EV_DOM, KID_DOM);
-Object.assign(EV_DOM, KIDS_DOM, ORIGIN_DOM, DEMOL_DOM, BACKING_DOM, MID_DOM);
+Object.assign(EV_DOM, KIDS_DOM, ORIGIN_DOM, DEMOL_DOM, BACKING_DOM, MID_DOM, MAJOR_DOM);
 EVENTS.forEach(e => { EVMAP[e.id] = e; });

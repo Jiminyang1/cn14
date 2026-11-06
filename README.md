@@ -33,7 +33,7 @@ npm run replay -- <局ID>   # 重放某一局（见下面「排查问题」）
   - `place.ts` / `career.ts` / `education.ts` 地点与收入、职业、高考志愿
   - `family.ts` / `parents.ts` / `romance.ts` 兄弟姐妹与孩子、父母、恋爱婚姻
   - `accounts.ts` / `budget.ts` 现金与欠款、家庭生活预算；`household.ts` / `finance.ts` / `housing.ts` 父母家的账、自己的账、公积金与房贷（规则见 [财务模型](docs/finance.md)）
-  - `content/events.ts` 随机事件 `EVENTS`；`content/decisions.ts` 抉择 `DEC`；`content/daily.ts` 日常（年节、生活片段、状态节点）；`content/echoes.ts` 回响（发小、初恋、童年选择后来的回声）；`content/kids.ts` 当了父母的两个岔路口（带在身边？上初中）、孩子在不在身边（`withMe`）和它们的回响；`content/gaokao.ts` 高考的两张单子（想学什么 → 去哪读，一条输入「专业|学校」，自动的人生按稳妥的填法挑学校）
+  - `content/events.ts` 随机事件 `EVENTS`；`content/decisions.ts` 抉择 `DEC`；`content/daily.ts` 日常（年节、生活片段、状态节点）；`content/echoes.ts` 回响（发小、初恋、童年选择后来的回声）；`content/kids.ts` 当了父母的两个岔路口（带在身边？上初中）、孩子在不在身边（`withMe`）和它们的回响；`content/gaokao.ts` 高考的两张单子（想学什么 → 去哪读，一条输入「专业|学校」，自动的人生按稳妥的填法挑学校）；`content/major.ts` 学了不喜欢的专业：大一那年一次「转专业？」（申请转 / 将就读下去 / 退学复读），读下去的毕业更容易转行、考研能跨专业，几十年后的回响
   - `content/deck.ts` 这一生的牌：日常的每一句、小事件、行动的说法按入选概率决定这一生有没有（按种子哈希，不碰随机数），连着玩才不总是读到那几句；人生大事、状态事件、回响不进牌
   - `story.ts` 回看这一生：小传（这一生最强的一两条线 `storyThreads`：重逢、孩子留守、发小早逝或闹翻……，连同最少见的几件事 `MOMENTS`）、人生标签、人生大事、走过的岔路口（`forksOf`；没有局日志时按分量挑 3–5 个，`keyForks`）、这一生的时间（结局页用）、晚年的遗嘱你走以后怎么样了（`willAfter`）；`farewell.ts` 离世那一幕
   - `content/ladder.ts` 升职：每一行几套梯子（评职称的、走管理的……，按种子挑一套），升到哪一级看本事和在这一行的年头

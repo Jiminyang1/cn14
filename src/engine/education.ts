@@ -57,7 +57,7 @@ export function enroll(c, major, adjusted) {
   const L = BIG[c.city] ? cityLoc(BIG[c.city].p, c.city) : PBY[c.prov].cities.includes(c.city) ? cityLoc(c.prov, c.city) : { p: c.prov, city: c.city, kind: 'city' } as Loc;
   admit(c.tier === 'zhuan' ? '大专' : '本科', uniYears(c.tier, major), L);
   S.flags.tier = { '985': 'top', '211': '211', ben1: 'ben1', ben2: 'ben', minban: 'ben', zhiben: 'ben', zhuan: 'zhuan' }[c.tier];
-  S.flags.uni = { name: c.name, city: c.city, prov: c.prov, tier: c.tier };
+  S.flags.uni = { name: c.name, city: c.city, prov: c.prov, tier: c.tier, attr: c.attr };
   S.flags.major = major;
   if (c.fee) eff({ h: -2 });
   const away = c.prov === S.home.p ? '留在本省读书' : `离开${PBY[S.home.p].n}，去${PBY[c.prov].n}读书`;
