@@ -23,7 +23,7 @@ const q = (a, p) => { if (!a.length) return NaN; const s = a.slice().sort((x, y)
 const w = x => Number.isFinite(x) ? (Math.abs(x) >= 1e4 ? Math.round(x / 1e4) + '万' : (x / 1e4).toFixed(1) + '万') : '-';
 const cash = L => L.money + (L.inv ? L.inv.w + L.inv.f : 0) - (L.debt || 0);
 const at = {}, atQ = {}, atE = {}, atU = {}, maxQ = {}, maxE = {}, maxU = {}, maxAll = [], rich = [], t0 = Date.now();
-const tierN = [0, 0, 0, 0, 0], hAt = { 40: [], 70: [] };
+const tierN = [0, 0, 0, 0, 0], hAt = { 40: [], 70: [] }, hT = [[], [], [], [], []], tierQ = {};
 let upN = 0, carN = 0, uniN = 0, nurseN = 0, kidWedAll = 0, kidWed = 0;
 let errs = 0, poor60 = 0, debt60 = 0, n60 = 0, poor75 = 0, n75 = 0;
 const eduK = e => e >= 6 ? '本科及以上' : e === 5 ? '大专' : '高中及以下';
@@ -44,7 +44,7 @@ for (let i = 0; i < N; i++) {
         if (L.age === 75) { n75++; if (c < 5e4) poor75++; }
       }
       if (L.age === 60) push(atE, eduK(L.edu), c);
-      if (L.indep && L.age >= 25 && L.age < 60 && L.tier != null) tierN[L.tier]++;
+      if (L.indep && L.age >= 25 && L.age < 60 && L.tier != null) { tierN[L.tier]++; (tierQ[L.q] ||= [0, 0, 0, 0, 0])[L.tier]++; if (L.age === 40) hT[L.tier].push(L.st.h); }
       if (hAt[L.age]) hAt[L.age].push(L.st.h);
     }
     const m = Math.max(L.stats.maxMoney, peak);
@@ -67,5 +67,7 @@ console.log('按学历（最多时中位 / 60 岁中位）：' + ['高中及以�
 console.log('按城乡出生（最多时中位）：' + ['城镇', '农村'].map(k => `${k} ${w(q(maxU[k] || [], 0.5))}`).join('，'));
 const tn = tierN.reduce((a, b) => a + b, 0);
 console.log('25–60 岁的档位：' + E.TIERS.map((t, i) => `${t.n} ${pct(tierN[i] / tn)}`).join('，') + `；幸福中位 40 岁 ${q(hAt[40], 0.5)?.toFixed(0)}，70 岁 ${q(hAt[70], 0.5)?.toFixed(0)}`);
+console.log('按家境的档位（拮据 / 普通 / 小康 / 宽裕 / 富足）：' + [1, 2, 3, 4, 5].map(k => { const a = tierQ[k] || [0]; const s = a.reduce((x, y) => x + y, 0); return `${k} 档 ${a.map(x => Math.round(x * 100 / s)).join('/')}`; }).join('，'));
+console.log('40 岁幸福中位按档位：' + E.TIERS.map((t, i) => `${t.n} ${q(hT[i], 0.5)?.toFixed(0) ?? '-'}`).join('，'));
 console.log(`换过大房子 ${pct(upN / n)}，买过车 ${pct(carN / n)}，供孩子上过大学 ${pct(uniN / n)}，给爸妈请过护工 ${pct(nurseN / n)}；孩子结婚 ${kidWed} 回，其中家里出了婚房或陪嫁 ${kidWedAll} 回`);
 if (rich.length) console.log('上千万的：\n  ' + rich.join('\n  '));

@@ -534,7 +534,8 @@ function pickOf(rows: ForkPick[]): ForkPick[] {
   out.sort((x, y) => x.f.a - y.f.a || (x.f.t ?? 0) - (y.f.t ?? 0));
   const seen = new Set<string>();
   for (const r of out) settle(r.alts, seen);
-  return out;
+  // 合并掉重复的那几条以后，剩下的另一个你都差不多的，不列
+  return out.filter(r => r.alts.length && real(r) >= PICK.fill && r.alts.some(x => !x.line.includes('和这一生差不多')));
 }
 /** 一口气算完（life 工具、测试） */
 export function pickForks(run: RunLog, me: Life): ForkPick[] {

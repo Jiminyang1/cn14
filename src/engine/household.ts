@@ -72,14 +72,15 @@ export function familyMoneyMonth(m: number) {
   S.parentTier = tierOf(basic + extra, live, size);
   S.parLiveX = liveX(basic + extra, live, size);
   S.famPoorM = poorStep(S.famPoorM, S.parentTier);
-  // 父母都不上班以后，存款花光了，由已经工作的子女补贴生活费（还在世的兄弟姐妹一起分摊）；父母还在上班时，欠款由他们自己慢慢还
+  // 父母都不上班以后，存款花光了，由已经工作的子女补贴生活费（还在世的兄弟姐妹一起分摊）；父母还年轻、还在上班时，欠款由他们自己慢慢还
   // supportY 记的是贴补了几年（每个年龄年记一次）
-  if (S.indep && S.famMoney < 0 && !working) {
+  // 还在种地、打零工的老人也算：六十岁以后、或者病了，家里的窟窿由子女补（原来只看上不上班，七十岁还在种地的爸妈欠着钱，子女一分不知道）
+  if (S.indep && S.famMoney < 0 && (!working || who.some(w => f[w].age >= 60 || f[w].ill))) {
     const share = -S.famMoney / (1 + sibsN());
     const paid = Math.min(S.money, share);
     changeMoney(-paid); S.famMoney += paid + share * sibsN();
     S.stats.support = (S.stats.support || 0) + paid;
-    if (paid > 0 && S.flags.supportA !== S.age) {
+    if (paid >= 100 && S.flags.supportA !== S.age) { // 只差几块钱的月份不算（每月给爸妈寄的钱已经把窟窿填了大半，burden.ts）
       S.flags.supportA = S.age; S.flags.supportY = (S.flags.supportY || 0) + 1;
       // 只剩一位在世的，写那一位（原来爸爸走了多年还写「父母」「他们」）
       const pw = parentsWord() || '爸妈', two = pw === '爸妈', ta = two ? '他们' : pw === '妈妈' ? '她' : '他', who = two ? '爸妈' : pw;

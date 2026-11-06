@@ -27,7 +27,7 @@ const bigYears = (L: Life) => L.jobs.reduce((t, j, i) => t + (BIG[j.city] && JOB
 const MANUAL_JOB = new Set(['factory', 'migrant', 'build', 'rider']);
 export const TAGS: [Tag, (L: Life) => boolean][] = [
   [{ k: 'lb', n: '留守儿童', d: '小时候爸妈在外打工', r: 2 }, L => !!L.flags.lb],
-  [{ k: 'mig', n: '随迁子女', d: '跟着打工的爸妈在城里长大', r: 3 }, L => !!L.flags.mig],
+  [{ k: 'mig', n: '随迁子女', d: '跟着打工的爸妈在城里长大', r: 2 }, L => !!L.flags.mig],
   [{ k: 'home', n: '没离开过家乡', d: '一辈子生活在出生的地方', r: 1 }, L => L.places.length === 1 && !L.flags.mig && !L.flags.abroad],
   [{ k: 'drift', n: '漂泊', d: '在四座以上的城市生活过', r: 1 }, L => L.places.length >= 4],
   [{ k: 'bigcity', n: '大城市的异乡人', d: '从农村走到了一线城市', r: 1 }, L => L.rural && bigCityLife(L)],

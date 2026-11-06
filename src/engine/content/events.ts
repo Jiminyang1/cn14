@@ -35,6 +35,7 @@ import { LATE_DOM, LATE_EVENTS } from './late';
 import { KID_DOM, KID_ECHOES, countyMid, kidSays } from './kid';
 import { KIDS_DOM, KIDS_EVENTS, withMe } from './kids';
 import { MID_DOM, MID_EVENTS } from './mid';
+import { STRAIN_EVENTS } from './strain';
 import { ORIGIN_DOM, ORIGIN_EVENTS, TONGUE_EVENTS } from './origin';
 import { DEMOL_DOM, DEMOL_EVENTS } from '../demol';
 import { BACKING_DOM, BACKING_EVENTS } from './backing';
@@ -733,6 +734,7 @@ export const EVENTS = [
   ...DEMOL_EVENTS, // 拆迁以后几十年的回响（demol.ts）
   ...BACKING_EVENTS, // 家里兜底的那几条路，后来的回响（content/backing.ts）
   ...MAJOR_EVENTS, // 学了不喜欢的专业，后来的回响（content/major.ts）
+  ...STRAIN_EVENTS, // 日子的波折：意外的大开销、工资降了（content/strain.ts）
 ];
 /** 想起从前的那些事（回响）：得了认知症以后不再来（health.ts 的认知症那几年；原来九十五岁、走前两年还清清楚楚地想起小时候的红绳）。
  *  模块加载时这几个数组可能还没好（和 schedule.ts 互相引用），第一次用到时再建 */
