@@ -1,6 +1,6 @@
 // 弹窗：抉择单（含高考填报志愿）。选定后在那一行盖一个「已定」章，再结算。
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { GK_FIELDS, MAJOR_LIST, NO_TIAOJI, S, TIER_N, calMonth, calYear, groupLine, majorP, majorsOf, type Decision, type Pending } from '../engine';
+import { MAJOR_LIST, NO_TIAOJI, S, TIER_N, calMonth, calYear, groupLine, majorP, majorsOf, type Decision, type Pending } from '../engine';
 import { game } from '../game/controller';
 import { Odds } from './Odds';
 import { Photo, decScene } from './Photo';
@@ -67,7 +67,7 @@ function AutoFoot() {
 
 type Extra = { label: string; sub?: string; onClick: () => void };
 // extras：排在最后、不盖章的几项（高考的「自己一个个填」「换一个专业」：点了换一张单子）。
-// next：点了不结算、换成下一张单子的那几项（高考第一张上的专业：接着选去哪读）
+// next：点了不结算、换成下一张单子的那几项（高考第一张上的学校：接着选读什么）
 function DecisionSheet({ P, photo, extras = [], next, head }: { P: Extract<Pending, { type: 'dec' }>; photo: ReactNode; extras?: Extra[]; next?: (k: string) => boolean; head?: { k: string; title: string; body: string; choices: { k: string; label: string; sub?: string; p?: number }[] } }) {
   const d = P.d;
   const [picked, choose] = useChoose();
@@ -98,7 +98,7 @@ function DecisionSheet({ P, photo, extras = [], next, head }: { P: Extract<Pendi
   </>;
 }
 
-// 高考两张单子（引擎的 content/gaokao.ts）：第一张「想学什么」，选了专业（或「先看学校」）换成第二张「去哪读」；
+// 高考两张单子（引擎的 content/gaokao.ts）：第一张「去哪读」（几所学校），选了一所换成第二张「读什么」（这所学校的专业）；
 // 第二张最后是「自己一个个填」（逐个学校填的表）。只有最后定下的那一下是一条输入：「第一张的 k|第二张」
 function Zhiyuan({ P, photo }: { P: Extract<Pending, { type: 'dec' }>; photo: ReactNode }) {
   const [base, setBase] = useState<string | null>(null);
@@ -107,7 +107,7 @@ function Zhiyuan({ P, photo }: { P: Extract<Pending, { type: 'dec' }>; photo: Re
   // key：换一张单子就重新挂载，盖章的状态不会串
   if (base && self) return <ZhiyuanForm key={'self' + base} P={P} photo={photo} base={base} back={() => setSelf(false)} />;
   if (base) return <GkSchools key={base} P={P} photo={photo} base={base} back={() => setBase(null)} self={() => setSelf(true)} />;
-  return <DecisionSheet key="major" P={P} photo={photo} next={k => { if (!c.opts?.[k]) return false; setBase(k); return true; }} />;
+  return <DecisionSheet key="school" P={P} photo={photo} next={k => { if (!c.opts?.[k]) return false; setBase(k); return true; }} />;
 }
 
 // 别的两步的抉择（毕业去向的「考研」→「考什么」）：ctx.next 里有的那几项，点了换成第二张；定下的是「第一张的 k|第二张的 k」
@@ -119,11 +119,11 @@ function TwoStep({ P, photo }: { P: Extract<Pending, { type: 'dec' }>; photo: Re
   return <DecisionSheet key="first" P={P} photo={photo} next={k => { if (!nx[k]) return false; setBase(k); return true; }} />;
 }
 
-/** 第二张「去哪读」：这个专业能去的几所学校（冲、稳、保、离家近），选一所就定了 */
+/** 第二张「读什么」：这所学校够得着的专业和「专业服从调剂」，选一个就定了 */
 export function GkSchools({ P, photo, base, back, self }: { P: Extract<Pending, { type: 'dec' }>; photo: ReactNode; base: string; back: () => void; self: () => void }) {
   const c = P.d.ctx, opts = c.opts[base] || [];
   const head = {
-    k: '志愿', title: '去哪读',
+    k: '志愿', title: '读什么',
     body: `${c.score}分，全省前${(c.rank * 100).toFixed(c.rank < 0.01 ? 2 : 1)}%。${c.head?.[base] || ''}`,
     choices: opts.map((o, i) => ({ k: `${base}|${i}`, label: o.label, p: o.p })),
   };
@@ -136,12 +136,11 @@ export function GkSchools({ P, photo, base, back, self }: { P: Extract<Pending, 
 // 填报志愿：从冲/稳/保里按顺序勾选最多 3 个学校，每个学校选一个专业，再决定是否服从调剂。
 // 从第二张进来的：想学的那个专业，学校里有的就先选上
 function ZhiyuanForm({ P, photo, base, back }: { P: Extract<Pending, { type: 'dec' }>; photo: ReactNode; base: string; back: () => void }) {
-  // 想学的：第一张选的大类里的专业（GK_FIELDS），学校里有的就先选上，热门的在前
-  const d = P.d, c = d.ctx, field = GK_FIELDS.find(f => 'mj:' + f.n === base)?.ms || [];
+  const d = P.d, c = d.ctx;
   const [order, setOrder] = useState<number[]>([]);
   // 默认：想学的专业；没有的话，够得着的专业里排在最前的（专业表大致按热门程度排）；都够不着就选把握最大的
   const [majors, setMajors] = useState<Record<number, string>>(() => Object.fromEntries(c.cands.map((u, i) => {
-    const ms = majorsOf(u), ok = ms.find(m => field.includes(m.n) && majorP(c.score, u, m) >= 0.3) || ms.find(m => field.includes(m.n)) || ms.find(m => majorP(c.score, u, m) >= 0.5);
+    const ms = majorsOf(u), ok = ms.find(m => majorP(c.score, u, m) >= 0.5);
     return [i, (ok || ms.reduce((a, b) => majorP(c.score, u, b) > majorP(c.score, u, a) ? b : a)).n];
   })));
   const [adjust, setAdjust] = useState(true);

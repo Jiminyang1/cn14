@@ -205,47 +205,45 @@ function toGaokao(seed: number, pass: (P: any) => boolean) {
   return null;
 }
 
-test('gaokao: first what to study, then where; options carry no notes, schools carry their odds; the fork says what you studied and where', () => {
+test('gaokao: first which school, then which major; options carry no notes but their odds; the fork says what you studied and where', () => {
   let found = 0;
   for (let seed = 5000; seed < 5000 + 131 * 60 && found < 4; seed += 131) {
     const P = toGaokao(seed, P => P.d.ctx.score >= E.gkLines(E.S.home.p).zhuanke);
     if (!P) continue;
     found++;
-    const L = E.S, d = P.d, ben = d.ctx.score >= E.gkLines(L.home.p).benke;
-    // 第一张：七个大类（每一局都一样，够不着的划掉），还有先看学校、不读了；哪一项都没有小字、没有几率
-    const majors = d.choices.filter((c: any) => c.k.startsWith('mj:'));
-    expect(majors.map((c: any) => c.label)).toEqual(E.GK_FIELDS.map(f => f.n));
-    for (const c of majors) expect(c.label).toBe(c.k.slice(3));
-    for (const c of d.choices) { expect(c.sub || '').toBe(''); expect(c.p).toBeUndefined(); }
-    expect(majors.filter((c: any) => !c.off).length).toBeGreaterThanOrEqual(ben ? 5 : 4);
-    expect(d.choices.some((c: any) => c.k === 'any')).toBe(true);
+    const L = E.S, d = P.d;
+    // 第一张：3–6 所学校（「校名 · 城市」，985、211 写校名），带进这所学校的几率；还有不读了；没有小字
+    const us = d.choices.filter((c: any) => c.k.startsWith('u:'));
+    expect(us.length).toBeGreaterThanOrEqual(2);
+    expect(us.length).toBeLessThanOrEqual(6);
+    expect(new Set(us.map((c: any) => c.label)).size).toBe(us.length);
+    for (const c of d.choices) expect(c.sub || '').toBe('');
+    for (const c of us) { expect(c.label).toMatch(/^\S.* · \S+$/); expect(c.p).toBeGreaterThan(0); }
     expect(d.choices.some((c: any) => c.k === 'work')).toBe(true);
-    // 第二张：大类的是「专业 · 学校 · 城市」，1–7 行，专业都在这个大类里；先看学校的是「学校 · 城市」，1–4 所；都带录取的几率
-    for (const c of [...majors.filter((x: any) => !x.off), d.choices.find((x: any) => x.k === 'any')]) {
-      const opts = d.ctx.opts[c.k], field = E.GK_FIELDS.find(f => 'mj:' + f.n === c.k);
-      expect(opts.length).toBeGreaterThanOrEqual(1);
-      expect(opts.length).toBeLessThanOrEqual(field ? 7 : 4);
-      expect(new Set(opts.map((o: any) => o.name + o.major)).size).toBe(opts.length);
-      for (const o of opts) {
-        expect(o.sub).toBeUndefined();
+    // 第二张：这所学校的专业（只有专业名）和最后的「专业服从调剂」，都带几率；报的专业就是这一行
+    for (const c of us) {
+      const opts = d.ctx.opts[c.k];
+      expect(opts.length).toBeGreaterThanOrEqual(2);
+      expect(opts.length).toBeLessThanOrEqual(8);
+      expect(opts[opts.length - 1].label).toBe('专业服从调剂');
+      expect(opts[opts.length - 1].p).toBe(c.p);
+      for (const o of opts.slice(0, -1)) {
+        expect(o.label).toBe(o.major);
+        expect(o.apps[0].major).toBe(o.major);
         expect(o.p).toBeGreaterThan(0); expect(o.p).toBeLessThanOrEqual(1);
-        if (field) {
-          expect(field.ms).toContain(o.major);
-          expect(o.apps[0].major).toBe(o.major);
-          expect(o.label).toMatch(new RegExp(`^${o.major} · \\S.* · \\S+$`));
-        } else expect(o.label).toMatch(/^\S.* · \S+$/); // 「校名 · 城市」，没有校名的是「一所省属重点大学 · 郑州」
       }
+      expect(new Set(opts.map((o: any) => o.label)).size).toBe(opts.length);
     }
-    // 选一个专业、第二张的第一所：照平行志愿投档，录取或者滑档；岔路口那一行写学了什么、去了哪，没走的路是别的专业
-    const m = majors.find((c: any) => !c.off), k = m.k + '|0', o0 = d.ctx.opts[m.k][0];
+    // 选第一所学校的第一个专业：照平行志愿投档；时间线写学校和专业；岔路口那一行写学了什么、去了哪，没走的路是别的学校
+    const u = us[0], k = u.k + '|0', o0 = d.ctx.opts[u.k][0];
     E.resolveDec('gaokao', d, k);
     expect(L.log.some((e: any) => e.id === 'dec_gaokao')).toBe(true);
-    expect(L.log.some((e: any) => e.k === 'choice' && e.t === `高考 —— 学${o0.major}，第一志愿${o0.name}`)).toBe(true);
+    expect(L.log.some((e: any) => e.k === 'choice' && e.t === `高考 —— ${u.label}，${o0.major}`)).toBe(true);
     const f = L.forks.find((x: any) => x.id === 'gaokao')!;
     expect(f.k).toBe(k);
     expect(f.pick).toMatch(/^(学了|报了).+(去了|留在|滑档|退档)/);
-    expect(f.ks).not.toContain(m.k);
-    expect(f.ks.filter((x: string) => x.startsWith('mj:')).length).toBe(majors.filter((c: any) => !c.off).length - 1);
+    expect(f.ks).not.toContain(u.k);
+    expect(f.ks.filter((x: string) => x.startsWith('u:')).length).toBe(us.length - 1);
     if (L.flags.uni) expect(f.pick).toContain(L.flags.major);
   }
   expect(found).toBe(4);
@@ -255,7 +253,7 @@ test('gaokao: only the major given (auto life, another you) picks a school on it
   let P: any = null;
   for (let seed = 6000; !P && seed < 6000 + 97 * 40; seed += 97) P = toGaokao(seed, P => P.d.ctx.score >= E.gkLines(E.S.home.p).benke);
   expect(P).not.toBeNull();
-  const k = P.d.choices.find((c: any) => c.k.startsWith('mj:') && !c.off).k, snap = JSON.stringify(E.S);
+  const k = P.d.choices.find((c: any) => c.k.startsWith('u:')).k, snap = JSON.stringify(E.S);
   const run = () => { const L = JSON.parse(snap); E.setS(L); E.resolveDec('gaokao', L.pending.d, k); return L; };
   const a = run(), b = run();
   expect(a.flags.toSchool || a.queue.some((e: any) => e.id === 'slip')).toBeTruthy();

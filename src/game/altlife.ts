@@ -13,7 +13,7 @@ import type { Input, RunLog } from './runlog';
 /** 另一个你的一生。k、label：换成的那个选项；step：那一步后来怎么样了（一句，可能是空的）；line：step 接上一生的对照，最后是那一生最后的样子；
  *  head：line 去掉最后那一句；ends：最后那一句可以说的几样（一页上同一句只用一次，挑定了岔路口再分，settle）；
  *  diff：和这一生有几处不一样；score：差得有多大（和那一步有关的不一样才算足数），挑岔路口、把最不一样的那条路排在前面都按它 */
-export interface AltLife { k: string; label: string; step: string; line: string; diff: number; score?: number; real?: number; thin?: boolean; labels?: string[]; core?: string; head?: string; ends?: string[]; end?: string }
+export interface AltLife { k: string; label: string; step: string; line: string; diff: number; score?: number; real?: number; thin?: boolean; bare?: boolean; labels?: string[]; core?: string; head?: string; ends?: string[]; end?: string }
 
 /** 回到岔路口 f，改选 k，走完另一个你的一生。对不上的（这一局是旧版本玩的、记录不全）返回 null。
  *  seen：停在那个抉择上时看一眼弹出来的单子（不是岔路口的抉择没记下别的选项叫什么，重逢那一问） */
@@ -253,7 +253,7 @@ function kidAway(alt: Life, me: Life, step: string, f?: Fork): Item | null {
 /** 另一个你的一行：先说那一步（step），再说一生里和这一生不一样的几项。那一步里说过的（同一座城市的工作、同一个人）不再重复；
  *  岔路口以前就定了的事（岔路口以前结的婚）不说，不往回说。有孩子的先交代婚姻；什么都一样的，说清楚一样在哪里（还在哪座城市做什么、和谁过了一辈子）。
  *  real：差得有多大（和那一步有关的足数，别的打四折）；ends：最后那一句能说的几样，seen 给了就按它挑一句接在 line 后面 */
-export function altLine(alt: Life, me: Life, step = '', f?: Fork, seen?: Set<string>): { line: string; head: string; ends: string[]; end: string; endW: number; diff: number; real: number; thin: boolean } {
+export function altLine(alt: Life, me: Life, step = '', f?: Fork, seen?: Set<string>): { line: string; head: string; ends: string[]; end: string; endW: number; diff: number; real: number; thin: boolean; bare: boolean } {
   const out: Item[] = [];
   const push = (t: string, w: number, d: string, x: Partial<Item> = {}) => { out.push({ t, w, d, ...x }); };
   const fa = f?.a ?? -1;
@@ -373,11 +373,11 @@ export function altLine(alt: Life, me: Life, step = '', f?: Fork, seen?: Set<str
   const xs = [...shown.slice(0, 4).map(x => x.t), death].filter(Boolean);
   const ends = endsOf(alt, me, step + xs.join(''), f), endW = ends[0]?.[0] ?? 0;
   const end = seen ? pickEnd(ends.map(x => x[1]), seen) : ends[0]?.[1] ?? '';
-  const fin = (head: string) => ({ line: head + (end ? end + '。' : ''), head, ends: ends.map(x => x[1]), end, endW, diff, real, thin });
+  const fin = (head: string) => ({ line: head + (end ? end + '。' : ''), head, ends: ends.map(x => x[1]), end, endW, diff, real, thin, bare });
   // 空的不列：那一步没有下文，一生里除了在哪儿做什么以外没有一处不一样（「在杭州做销售。」）；
   // 只有一处不一样（「没有孩子」「一辈子没有结婚」）、又说不出那一生最后是什么样子的，也读不出意思
   const core = diff - (shown.some(x => x.job) ? 1 : 0);
-  const thin = !step && (core <= 0 || core <= 1 && !ends.length);
+  const thin = !step && (core <= 0 || core <= 1 && !ends.length), bare = !step && core <= 1;
   // 那一步之后头一项不是从几岁说起的，加个「后来」接上
   if (step && xs.length && !/^\d/.test(xs[0]) && !xs[0].startsWith('后来') && !xs[0].startsWith('那一年')) xs[0] = '后来' + xs[0];
   if (xs.length) return fin(step + xs.join('，') + '。' + tail);
@@ -438,7 +438,7 @@ export function altOne(run: RunLog, f: Fork, i: number, me: Life, seen?: Set<str
   const { res, next } = stepParts(L, f, me), step = altStep(L, f, me), x = altLine(L, me, step, f, seen);
   // 那一步之后三年里顺着它发生的大事（复读以后又考了一次、毕业以后去了大城市）也算一处不一样；最后的样子算一半
   const score = x.real + (next ? 1 : 0) + x.endW / 2;
-  return { k, label: f.alt[i], labels: [f.alt[i]], step, line: x.line, head: x.head, ends: x.ends, end: x.end, diff: x.diff, real: x.real, score, thin: x.thin, core: res ? x.head.slice(res.length + 1) : x.head };
+  return { k, label: f.alt[i], labels: [f.alt[i]], step, line: x.line, head: x.head, ends: x.ends, end: x.end, diff: x.diff, real: x.real, score, thin: x.thin, bare: x.bare, core: res ? x.head.slice(res.length + 1) : x.head };
 }
 /** 最多走几条没走的路 */
 export const ALT_MAX = 3;
@@ -461,14 +461,15 @@ export function byDiff(xs: AltLife[]): AltLife[] {
   }
   return out.sort((x, y) => (y.score ?? y.diff) - (x.score ?? x.diff));
 }
-/** 一页上的几条路挑定了，按先后给每一条配上最后那一句：同一句只用一次，用过的换下一项，没有就不写 */
+/** 一页上的几条路挑定了，按先后给每一条配上最后那一句：同一句只用一次，用过的换下一项，没有就不写。
+ *  只有一处不一样、全靠最后那一句撑着的（bare），最后那一句被前面用掉了，就只剩「一辈子没有结婚。」，不列 */
 export function settle(xs: AltLife[], seen: Set<string>) {
   for (const x of xs) {
     if (!x.ends) continue;
     x.end = pickEnd(x.ends, seen);
     x.line = (x.head ?? '') + (x.end ? x.end + '。' : '');
   }
-  return xs;
+  return xs.filter(x => !(x.bare && !x.end));
 }
 export function altLives(run: RunLog, f: Fork, me: Life, max = ALT_MAX, seen?: Set<string>): AltLife[] {
   const out: AltLife[] = [];
@@ -534,7 +535,7 @@ function pickOf(rows: ForkPick[]): ForkPick[] {
   for (const r of byS) if (out.length < PICK.min && real(r) >= PICK.fill && room(r)) out.push(r);
   out.sort((x, y) => x.f.a - y.f.a || (x.f.t ?? 0) - (y.f.t ?? 0));
   const seen = new Set<string>();
-  for (const r of out) settle(r.alts, seen);
+  for (const r of out) r.alts = settle(r.alts, seen);
   // 合并掉重复的那几条以后，剩下的另一个你都差不多的，不列
   return out.filter(r => r.alts.length && real(r) >= PICK.fill && r.alts.some(x => !x.line.includes('和这一生差不多')));
 }

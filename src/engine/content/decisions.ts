@@ -7,7 +7,7 @@ import { flog, fpow } from '../fmath';
 import { BIG, BIRTH_TOTAL, NATION, PBY } from '../data';
 import { CAUSE } from '../mortality';
 import { EDU_LV, HS_NAME, admit, enroll, pickMajor, gkCandidates, gkLines, gkPool, gkRank, gkResolve, gkScore, gkShock, hsTier, schoolStart, tutorFee } from '../education';
-import { gkAgain, gkApps, gkBase, gkLabel, gkMiss, gkPick, gkSheet, gkWant } from './gaokao';
+import { gkAgain, gkApps, gkBase, gkLabel, gkMiss, gkPick, gkSheet } from './gaokao';
 import { ILL, illSurviveP, oop, reimburse } from '../health';
 import { JOBS, RAISE, RESID_LOW, RESID_PENSION_JOBS, civilP, civilTry, didJob, gig, gradJob, hire, hireInCity, homeJob, isWorking, mjDream, pickJob, pickVocMj, quitJob, raise, retire, workInCity } from '../career';
 import { supportOf } from '../family';
@@ -681,7 +681,7 @@ export const DEC = {
 
   gaokao: {
     fork: true,
-    // 两张单子（content/gaokao.ts）：先定想学什么，再定去哪读。k 是「第一张|第二张」，岔路口记在第一张的那一项上
+    // 两张单子（content/gaokao.ts）：先挑学校，再挑专业。k 是「第一张|第二张」，岔路口记在第一张的那一项上
     base: gkBase,
     label: gkLabel,
     build: () => {
@@ -690,7 +690,7 @@ export const DEC = {
       const pool = gkPool(hp, score), cands = gkCandidates(rank, hp, score, pool);
       const n = Math.round(NATION.gaokao * P.b / BIRTH_TOTAL), pos = Math.max(1, Math.round(n * rank));
       const line = score >= L.special ? '过了特控线' : score >= L.benke ? '过了本科线' : score >= L.zhuanke ? '只过了专科线' : '没过专科线';
-      // 自动抉择：专业和「先看学校」合起来的权重和原来那一个「填报志愿」一样（够得着的学校少的，不会因此更多人去复读）
+      // 自动抉择：几所学校合起来的权重和原来那一个「填报志愿」一样（够得着的学校少的，不会因此更多人去复读）
       const redoW = score < L.benke ? 1.5 : 0.4;
       const sh = gkSheet(score, rank, hp, pool, cands, score >= L.zhuanke ? 6 : 0.5), choices: Choice[] = sh.choices;
       // 复读完再考的：和去年比多了还是少了几分（两张单子上能去的学校换没换一档，一看就知道）
@@ -717,7 +717,7 @@ export const DEC = {
       if (k === 'work') { S.school = null; workInCity(); return `${again}没有再读书，去了${S.loc.city}，${didJob()}。`; }
       // 填的是哪张志愿表：第二张选的那一所、自己填的那张表，或者只定了专业（自动的人生）按稳妥的填法挑
       const g = gkApps(k, ctx), first = g.apps[0]?.c;
-      const want = gkWant(k, g.apps), r = gkResolve(g.apps, ctx.score, g.adjust, S.home.p), pick = gkPick(want, r);
+      const want = g.want, r = gkResolve(g.apps, ctx.score, g.adjust, S.home.p), pick = gkPick(want, r);
       // 第一志愿没够上、按后面垫着的学校走了：说一句（「第一志愿贵阳那所公办高职没够上，被宁波的一所民办高职录取」）
       // 想学的、录到的是不是调剂的记下来：大一那年问转专业（content/major.ts）。退档、滑档读了征集志愿的，算调剂
       mjMark(want, !r.ok || !!r.adjusted);
