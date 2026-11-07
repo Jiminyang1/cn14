@@ -6,6 +6,7 @@ import { addDoc } from './journal';
 import { calMonth, calYear } from './monthly';
 import { placeName } from './place';
 import { JOBS } from './career';
+import { bzOrg, orgName } from './org';
 import { EDU_LV, TIER_N } from './education';
 import { CAUSE } from './mortality';
 import { wan } from './format';
@@ -48,7 +49,16 @@ export function employer(job: string, n: number) {
   if (job === 'teacher' && (S.flags.major === '学前教育' || S.flags.vocMj === '学前教育')) return `${c}${of('kg' + n, ['阳光', '春苗', '童心', '小太阳', '实验', '蓝天'])}幼儿园`;
   if (job === 'teacher') return `${c}第${'一二三四五六七八'[dn('sch' + n, 8)]}中学`;
   if (job === 'doctor' || job === 'nurse') return hospital('emp' + n);
-  return `${c}${of('brand' + n, BRAND)}${TRADE[job] || '实业'}有限公司`;
+  // 单位类型（org.ts）不一样，甲方的名字也不一样。都是虚构的名字，不写真实的公司
+  const b = of('brand' + n, BRAND), o = S.org;
+  if (o === 'bigtech') return `${b}网络科技有限公司`;
+  if (o === 'foreign') return `${of('fx' + n, ['艾德维', '诺斯林', '维斯塔', '欧朗德'])}（中国）有限公司${c}分公司`;
+  if (o === 'csoe') return `${b}${of('cs' + n, ['能源', '电力', '交通', '建设', '装备'])}集团${c}分公司`;
+  if (o === 'soe') return `${c}${of('so' + n, ['城投', '交投', '水务', '燃气', '国资'])}集团有限公司`;
+  if (o === 'bank') return `${of('bk' + n, ['四海', '同舟', '和衷'])}银行${c}分行`;
+  if (o === 'cbank') return `${c}${of('cb' + n, ['农村商业', '城市商业'])}银行`;
+  if (o === 'startup') return `${c}${b}智能科技有限公司`;
+  return `${c}${b}${TRADE[job] || '实业'}有限公司`;
 }
 export const hospital = (key: string) => `${S.loc.city}${of('hosp' + key, ['第一', '第三', '中心', '第二'])}人民医院`;
 /** 出生的地方：农村是乡镇卫生院或县医院，城里是妇幼保健院或人民医院 */
@@ -126,7 +136,8 @@ export function jobDoc(job: string) {
   const n = (S.jobs || []).length, mo = String(calMonth()).padStart(2, '0');
   if (job === 'civil') return addDoc('civil', '录用通知', [['岗位', J.n], ['工作地', placeName()], ['起始', `${calYear()}年`], ['报到', ym()]]);
   if (J.blue) return addDoc('job', '务工登记', [['工种', J.n], ['务工地', placeName()], ['户籍地', hometown(S.home, S.rural)], ['起始', `${calYear()}年`], ['登记', `${calYear()}.${mo}`]], 'blue');
-  addDoc('job', '劳动合同', [['甲方', employer(job, n)], ['岗位', J.n], ['工作地', placeName()], ['起始', `${calYear()}年`], ['期限', of('term' + n, ['三年', '三年', '五年', '无固定期限'])],
+  const org = orgName();
+  addDoc('job', '劳动合同', [['甲方', employer(job, n)], ...(org ? [['单位类型', org.replace(/^一[家所]/, '') + (bzOrg() ? ' · 事业编制' : '')] as [string, string]] : []), ['岗位', S.role || J.n], ['工作地', placeName()], ['起始', `${calYear()}年`], ['期限', of('term' + n, ['三年', '三年', '五年', '无固定期限'])],
     ['月工资', `税前 ${(Math.round(wageRate() / 12 / 100) * 100).toLocaleString('en-US')} 元`]]);
 }
 /** 现在这份工作的单位名（劳动合同上的甲方，去掉「有限公司」）：时间线上写「跳槽到了某某科技」。蓝领的务工登记、公务员的录用通知上没有，是 '' */

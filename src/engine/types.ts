@@ -144,7 +144,7 @@ export interface Life {
   cand2?: Partner | null;                           // 相亲：同时介绍的第二个人
   // 学业与工作
   school: string | null; schoolEnd: number | null; edu: number;
-  job: string | null; jobY: number; wageK: number; jobs: { job: string; age: number; city: string }[];
+  job: string | null; jobY: number; wageK: number; jobs: { job: string; age: number; city: string; org?: string }[];
   empY?: number;                                   // 在现在这家单位干了几年（按月累计；经济补偿的 N 按它算，换单位就从头算）
   income: number;            // 税前年收入：上个月月底这个月的收入 × 12（到手的年收入是 S.net）
   relInc?: number;

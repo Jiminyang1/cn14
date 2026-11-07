@@ -9,7 +9,8 @@
 import type { Kid } from '../types';
 import { divorceDoc, hospital, unitName } from '../docs';
 import { JOBS, RAISE, RESID_LOW, inDorm, isWorking, quitJob, raise, residPen, workInCity } from '../career';
-import { severance } from '../turns';
+import { orgRisk, severance } from '../turns';
+import { orgOf } from '../org';
 import { pickMajor } from '../education';
 import { PBY } from '../data';
 import { S } from '../state';
@@ -376,7 +377,7 @@ export const EVENTS = [
     S.age >= 55 ? `这几年请帖少了，白事的消息多了。你翻出一个白信封，装了${x}元。` : `微信里收到一张电子请帖，名字有点眼熟。你点开又关上，过了两天，还是转了${x}元。`]); } },
   // 私企岗位（销售、职员、程序员、工程师）改成先听到风声、再决定怎么应对：抉择 layofflist（turns.ts）
   // 这个年龄年里刚升过职的不裁
-  { id: 'layoff', big: 1, a: [20, 60], gap: 4, w: () => isWorking() && !JOBS[S.job].priv ? JOBS[S.job].risk * 4 : 0, c: () => S.done.promo !== S.age, run: () => {
+  { id: 'layoff', big: 1, a: [20, 60], gap: 4, w: () => isWorking() && !JOBS[S.job].priv ? JOBS[S.job].risk * 4 * orgRisk() : 0, c: () => S.done.promo !== S.age, run: () => {
       const boss = ['boss', 'shop'].includes(S.job), comp = boss ? 0 : severance(), bl = blue(); // 离职以后就看不出原来干的是哪一行了
       quitJob(boss ? '歇业' : '裁员', 'red'); eff({ h: -8, money: comp });
       return boss ? { t: nth('shut') === 1 ? '生意越来越难做，最后关了门。' : vary('shut2', ['店又撑不下去了。这回你没急着找下一个门面，在家歇了一个月。', '房租、工钱、货款，月月都在倒贴。年底你把店又盘了出去。']), k: 'bad' }
@@ -386,7 +387,7 @@ export const EVENTS = [
   // 升职：一级一级往上走，升到哪一级看本事和在这一行的年头（content/ladder.ts），不是到了岁数就升。够着了下一级，每个月有一点机会升上去
   // （状态事件，不占事件的位置；格子放在工作上的机会大）。这个年龄年里刚入职的、被裁过的不升。涨工资统一用 raise（越接近上限涨得越少）
   { id: 'promo', a: [20, 59], gap: 2, max: 6, pm: promoPm, c: () => unitJob() && !newJob() && S.done.layoff !== S.age && promoReady(), run: () => {
-    const t = promoSay(); raise(RAISE.promo); eff({ h: 4 });
+    const t = promoSay(); raise(orgOf().promo); eff({ h: 4 }); // 升一级涨多少看单位（org.ts 的 promo）：大厂涨得多，体制内涨得少
     return t ? { t, k: 'good' } : null;
   } },
   // 年头早就够了、本事不够，卡在这一级上不去：一行写一回
