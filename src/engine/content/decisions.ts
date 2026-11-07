@@ -122,6 +122,9 @@ const asked = (id: string) => S.flags.asks?.[id]?.n || 0;
 // 考研：总体录取率约 27%–32%（2024–2025）；名校有推免名额，高得多。再看学识
 const KAOYAN: Record<string, number> = { top: 0.75, '211': 0.6, ben1: 0.38, ben: 0.3, zhuan: 0.15 };
 const kaoyanP = () => clamp((KAOYAN[S.flags.tier] || 0.3) + (S.st.kn - 62) / 50, 0.08, 0.92);
+// 常有人跨考的几个（法硕非法学、会计专硕、金融专硕、计算机、学科教学）；跨考比本专业难一截，计算机、金融更难
+const KY_CROSS = ['计算机', '会计', '法学', '金融', '师范教育'];
+const crossP = (m: string, own: number) => clamp(own - 0.1 - (m === '计算机' || m === '金融' ? 0.1 : 0), 0.05, 0.9);
 const CRISIS_SAME = 0.55; // 「35岁」被裁以后找到类似的工作（估计）
 const HOP_ASK = 0.5;      // 拿着 offer 找领导谈，领导松口（估计）
 const MOVE_BZ = 0.5;      // 结了婚两地：有编制的那一位肯辞了跟过来（估计）
@@ -582,17 +585,24 @@ function lateWedHome(p: Partner, home: string) {
 function gradApply(k: string, ctx: any) {
   S.edu = Math.max(S.edu, ctx.lv); S.school = null; gradDoc(ctx.lv);
   if (k === 'abroad' && ctx.ab) return goAbroad(ctx.ab);
-  if (k === 'kaoyan') {
+  if (k.startsWith('kaoyan')) {
     const base = KAOYAN[S.flags.tier] || 0.3;
-    if (chance(ctx.kyP ?? kaoyanP())) {
+    // 考什么：第二张选的，只定了第一张的按 ctx.auto（读着不喜欢的考想学的）
+    const to: string | undefined = k.split('|')[1] || ctx.auto || ctx.own, cross = to && to !== ctx.own ? to : null;
+    const p = cross ? crossP(cross, ctx.kyP ?? kaoyanP()) : ctx.kyP ?? kaoyanP();
+    if (chance(p)) {
       admit('硕士', 3);
-      // 跨专业考上了想学的：往后按它找工作，不再是「读着不喜欢」的那一个
-      if (ctx.cross) { S.flags.major = ctx.cross; S.flags.mjMeh = undefined; if (S.flags.mjSw) S.flags.mjSw.cross = 1; return { t: `跨专业考上了${ctx.cross}的研究生。`, k: 'good', pic: 'master' }; }
+      // 跨专业考上了：往后按它找工作；考的是当年想学的，不再是「读着不喜欢」的那一个
+      if (cross) {
+        const dream = cross === mjDream();
+        S.flags.major = cross; S.flags.mjMeh = undefined; if (dream && S.flags.mjSw) S.flags.mjSw.cross = 1;
+        return { t: dream ? `跨专业考上了${cross}的研究生，当年想学的，终于学上了。` : `跨专业考上了${cross}的研究生。`, k: 'good', pic: 'master' };
+      }
       return { t: base >= 0.6 && chance(0.5) ? '拿到了保研名额，免试读研。' : '考上了研究生。', k: 'good', pic: 'master' };
     }
     // 没考上的是岔路口，但不是人生大事（small）：什么都没发生，等春招（应届生身份还在）
     quitJob(); S.flags.spring = nowM() + 1;
-    return { t: '考研差了几分，没上线。秋招已经过了，只能等春招。', k: 'bad', f: '2026年考研报名343万人，2025年硕士招生123.7万人', small: 1 };
+    return { t: cross ? `跨考${cross}，差了几分，没上线。秋招已经过了，只能等春招。` : '考研差了几分，没上线。秋招已经过了，只能等春招。', k: 'bad', f: '2026年考研报名343万人，2025年硕士招生123.7万人', small: 1 };
   }
   if (k === 'civil') { const r = civilTry(); return r.k === 'bad' ? { ...r, small: 1 } : r; }
   // 拿着 offer 去的：去哪座城市、哪类单位、做什么、年包多少，都是 offer 上写的
@@ -707,10 +717,10 @@ export const DEC = {
       if (k === 'work') { S.school = null; workInCity(); return `${again}没有再读书，去了${S.loc.city}，${didJob()}。`; }
       // 填的是哪张志愿表：第二张选的那一所、自己填的那张表，或者只定了专业（自动的人生）按稳妥的填法挑
       const g = gkApps(k, ctx), first = g.apps[0]?.c;
-      const r = gkResolve(g.apps, ctx.score, g.adjust, S.home.p), pick = gkPick(k, r);
+      const want = gkWant(k, g.apps), r = gkResolve(g.apps, ctx.score, g.adjust, S.home.p), pick = gkPick(want, r);
       // 第一志愿没够上、按后面垫着的学校走了：说一句（「第一志愿贵阳那所公办高职没够上，被宁波的一所民办高职录取」）
       // 想学的、录到的是不是调剂的记下来：大一那年问转专业（content/major.ts）。退档、滑档读了征集志愿的，算调剂
-      mjMark(gkWant(k), !r.ok || !!r.adjusted);
+      mjMark(want, !r.ok || !!r.adjusted);
       if (r.ok) { const e = enroll(r.c, r.major, r.adjusted); return { ...e, t: again + gkMiss(first, r) + e.t, pick }; }
       S.flags.slip = { score: ctx.score };
       S.queue.unshift({ at: S.t, type: 'dec', id: 'slip' });
@@ -822,6 +832,9 @@ export const DEC = {
   // 自动的人生按性格和家境打分挑一项（offers.ts 的 byScore），不抽签
   graduate: {
     fork: true,
+    // 考研是两步（第一张「考研」，第二张考什么）：k 是「kaoyan|会计」，岔路口记在第一张那一项上
+    base: k => k.split('|')[0],
+    label: (k, d) => { const [b, t] = k.split('|'), o = t ? d.ctx?.next?.[b]?.opts.find((x: any) => x.k === t) : null; return o ? o.label : d.choices.find(x => x.k === b)?.label || k; },
     build: () => {
       const lv = { 大专: 5, 本科: 6, 硕士: 7 }[S.school], ch: Choice[] = [], sc: Record<string, number> = {}, top = ['top', '211'].includes(S.flags.tier);
       const r = pz('r'), c = pz('c'), n = pz('n');
@@ -829,12 +842,22 @@ export const DEC = {
       os.forEach((o, i) => { ch.push(offerChoice(o, 'o' + i)); sc['o' + i] = offerScore(o, 'g' + i); });
       const best = os.length ? Math.max(...os.map((o, i) => sc['o' + i])) : -1;
       // 深造率：中上游 985 约 53%–75%，211 约 50%–64%，地方本科国内读研约 14%（各校就业质量报告、麦可思）
-      // 读着不喜欢的专业（content/major.ts 的 mjMeh）：考研可以换个方向，跨专业考想学的那个（难一些；临床、护理跨不过去）
-      const dream = S.flags.mjMeh && S.flags.mjMeh === S.flags.major ? mjDream() : null, cross = lv === 6 && !!dream && dream !== '临床医学' && dream !== '护理' ? dream : null;
-      const kyP = cross ? clamp(kaoyanP() - 0.1, 0.05, 0.9) : kaoyanP();
+      // 考研分两步（和高考一样，界面上点了「考研」换成第二张「考什么」，ctx.next）：接着读本专业，或者跨专业考——当年想学的那个（content/major.ts 的 mjDream）、
+      // 再加几个常有人跨考的。跨考的难一些，热门的更难；临床、护理跨不过去。只定了第一步的（自动的人生）：读着不喜欢的考想学的，别的接着读本专业
+      const own = S.flags.major as string | undefined, dream0 = mjDream(), kyP = kaoyanP();
+      const crossOK = (m: string | null | undefined): m is string => !!m && m !== own && m !== '临床医学' && m !== '护理';
+      const dream = lv === 6 && crossOK(dream0) ? dream0 : null;
+      const meh = !!dream && !!S.flags.mjMeh && S.flags.mjMeh === own;
+      const next: Record<string, { title: string; body: string; opts: { k: string; label: string; p: number }[] }> = {};
       if (lv === 6) {
-        ch.push({ k: 'kaoyan', label: cross ? `跨专业考研，考${cross}` : S.flags.tier === 'top' || S.flags.tier === '211' ? '读研（保研或考研）' : '考研', sub: '再读三年' + studyNote(), p: kyP });
-        sc.kaoyan = ({ top: 2.4, '211': 2.1, ben1: 1.3, ben: 1.0 }[S.flags.tier] ?? 1.0) + 0.5 * c + 1.2 * flog(kyP / 0.35) + (cross ? 0.5 : 0) + (os.length ? 0 : 0.8) + noise('ky');
+        const opts = own ? [{ k: own, label: `接着读${own}`, p: kyP }] : [];
+        for (const m of [dream, ...KY_CROSS].filter(crossOK).filter((m, i, a) => a.indexOf(m) === i).slice(0, 4))
+          opts.push({ k: m, label: `跨考${m}`, p: crossP(m, kyP) });
+        const first = top ? '读研（保研或考研）' : '考研';
+        ch.push({ k: 'kaoyan', label: first, sub: '再读三年' + studyNote(), ...(opts.length > 1 ? {} : { p: kyP }) });
+        if (opts.length > 1) next.kaoyan = { title: '考什么', body: `你学的是${own}。`, opts };
+        const autoP = meh ? crossP(dream!, kyP) : kyP;
+        sc.kaoyan = ({ top: 2.4, '211': 2.1, ben1: 1.3, ben: 1.0 }[S.flags.tier] ?? 1.0) + 0.5 * c + 1.2 * flog(autoP / 0.35) + (meh ? 0.5 : 0) + (os.length ? 0 : 0.8) + noise('ky');
       }
       // 不想干这一行的：毕业就转行，去做想学的那一行里进得去的
       const tj = turnJob();
@@ -857,7 +880,7 @@ export const DEC = {
       byScore(ch, sc);
       const head = abroadHead() || `${S.school}毕业了。`;
       const got = os.length ? `秋招投了一圈简历，拿到了${['', '一', '两', '三', '四'][os.length]}个offer。` : '秋招投了一圈简历，没有拿到offer。';
-      return { title: '毕业去向', body: `${head}${S.flags.major ? `你学的是${S.flags.major}。` : ''}${got}`, fact: '2026届全国高校毕业生预计为1270万人', choices: ch, ctx: { lv, ab: ab?.a, kyP, cross, tj, sold: mjGradLine(), os } };
+      return { title: '毕业去向', body: `${head}${S.flags.major ? `你学的是${S.flags.major}。` : ''}${got}`, fact: '2026届全国高校毕业生预计为1270万人', choices: ch, ctx: { lv, ab: ab?.a, kyP, own, auto: meh ? dream : own, next, tj, sold: mjGradLine(), os } };
     },
     apply: (k, ctx) => {
       // 读着不喜欢的专业，毕业那天单写一句（content/major.ts 的 mjGradLine），不和去向写在一起（「另一个你」说那一步只说去向）

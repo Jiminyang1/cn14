@@ -1,6 +1,6 @@
 // 弹窗：抉择单（含高考填报志愿）。选定后在那一行盖一个「已定」章，再结算。
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { MAJOR_LIST, NO_TIAOJI, S, TIER_N, calMonth, calYear, groupLine, majorP, majorsOf, type Decision, type Pending } from '../engine';
+import { GK_FIELDS, MAJOR_LIST, NO_TIAOJI, S, TIER_N, calMonth, calYear, groupLine, majorP, majorsOf, type Decision, type Pending } from '../engine';
 import { game } from '../game/controller';
 import { Odds } from './Odds';
 import { Photo, decScene } from './Photo';
@@ -110,6 +110,15 @@ function Zhiyuan({ P, photo }: { P: Extract<Pending, { type: 'dec' }>; photo: Re
   return <DecisionSheet key="major" P={P} photo={photo} next={k => { if (!c.opts?.[k]) return false; setBase(k); return true; }} />;
 }
 
+// 别的两步的抉择（毕业去向的「考研」→「考什么」）：ctx.next 里有的那几项，点了换成第二张；定下的是「第一张的 k|第二张的 k」
+function TwoStep({ P, photo }: { P: Extract<Pending, { type: 'dec' }>; photo: ReactNode }) {
+  const [base, setBase] = useState<string | null>(null);
+  const nx = P.d.ctx?.next || {}, s = base ? nx[base] : null;
+  if (s) return <DecisionSheet key={base} P={P} photo={photo} extras={[{ label: '回去重选', onClick: () => setBase(null) }]}
+    head={{ k: '抉择', title: s.title, body: s.body, choices: s.opts.map((o: { k: string; label: string; p?: number }) => ({ k: `${base}|${o.k}`, label: o.label, p: o.p })) }} />;
+  return <DecisionSheet key="first" P={P} photo={photo} next={k => { if (!nx[k]) return false; setBase(k); return true; }} />;
+}
+
 /** 第二张「去哪读」：这个专业能去的几所学校（冲、稳、保、离家近），选一所就定了 */
 export function GkSchools({ P, photo, base, back, self }: { P: Extract<Pending, { type: 'dec' }>; photo: ReactNode; base: string; back: () => void; self: () => void }) {
   const c = P.d.ctx, opts = c.opts[base] || [];
@@ -120,18 +129,19 @@ export function GkSchools({ P, photo, base, back, self }: { P: Extract<Pending, 
   };
   const extras: Extra[] = [];
   if (c.cands.length) extras.push({ label: '自己一个个填', onClick: self });
-  extras.push({ label: base.startsWith('mj:') ? '换一个专业' : '回去选专业', onClick: back });
+  extras.push({ label: '回去重选', onClick: back });
   return <DecisionSheet P={P} photo={photo} head={head} extras={extras} />;
 }
 
 // 填报志愿：从冲/稳/保里按顺序勾选最多 3 个学校，每个学校选一个专业，再决定是否服从调剂。
 // 从第二张进来的：想学的那个专业，学校里有的就先选上
 function ZhiyuanForm({ P, photo, base, back }: { P: Extract<Pending, { type: 'dec' }>; photo: ReactNode; base: string; back: () => void }) {
-  const d = P.d, c = d.ctx, want = base.startsWith('mj:') ? base.slice(3) : null;
+  // 想学的：第一张选的大类里的专业（GK_FIELDS），学校里有的就先选上，热门的在前
+  const d = P.d, c = d.ctx, field = GK_FIELDS.find(f => 'mj:' + f.n === base)?.ms || [];
   const [order, setOrder] = useState<number[]>([]);
   // 默认：想学的专业；没有的话，够得着的专业里排在最前的（专业表大致按热门程度排）；都够不着就选把握最大的
   const [majors, setMajors] = useState<Record<number, string>>(() => Object.fromEntries(c.cands.map((u, i) => {
-    const ms = majorsOf(u), ok = ms.find(m => m.n === want) || ms.find(m => majorP(c.score, u, m) >= 0.5);
+    const ms = majorsOf(u), ok = ms.find(m => field.includes(m.n) && majorP(c.score, u, m) >= 0.3) || ms.find(m => field.includes(m.n)) || ms.find(m => majorP(c.score, u, m) >= 0.5);
     return [i, (ok || ms.reduce((a, b) => majorP(c.score, u, b) > majorP(c.score, u, a) ? b : a)).n];
   })));
   const [adjust, setAdjust] = useState(true);
@@ -182,6 +192,7 @@ export function Modal() {
   const scene = decScene(P);
   const photo = scene ? <Photo {...scene} /> : null;
   const body = P.d.form === 'zhiyuan' && !S.auto ? <Zhiyuan P={P} photo={photo} />
+    : P.d.ctx?.next && Object.keys(P.d.ctx.next).length && !S.auto ? <TwoStep P={P} photo={photo} />
     : <DecisionSheet P={P} photo={photo} />;
   // 第几份抉择单：已经做过的抉择数 + 1（只读日志，不碰随机数）
   const no = S.log.reduce((n, e) => n + (e.k === 'choice' ? 1 : 0), 0) + 1;

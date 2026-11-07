@@ -43,11 +43,11 @@ test('the sheet first asks what to study; picking a major shows where to go, wit
   for (const c of majors) expect(html).toContain(c.label);
   expect(html).toContain('先看学校');
   expect(html).not.toContain('去哪读');
-  const base = majors[0].k, two = renderToStaticMarkup(<GkSchools P={P} photo={null} base={base} back={() => {}} self={() => {}} />);
+  const base = majors.find((c: any) => !c.off).k, two = renderToStaticMarkup(<GkSchools P={P} photo={null} base={base} back={() => {}} self={() => {}} />);
   expect(two).toContain('去哪读');
   for (const o of P.d.ctx.opts[base]) expect(two).toContain(o.label);
   expect(two).toContain('自己一个个填');
-  expect(two).toContain('换一个专业');
+  expect(two).toContain('回去重选');
   expect(two).toContain(P.d.ctx.head[base]);
   // 每所学校右侧：五个圆点（实心 = round(p×5)，至少一个）加「约X%」，和 Odds.tsx 一样；第一张上没有
   for (const o of P.d.ctx.opts[base]) {
@@ -64,7 +64,7 @@ test('a school picked on the second sheet, and a form filled in yourself, replay
     // 第一局选第二张上的最后一所，第二局自己填：第一个专业的第二张上的几所，不服从调剂
     const r = play(seed, P => {
       if (!benke(P)) return null;
-      const b = P.d.choices.find((c: any) => c.k.startsWith('mj:')).k, opts = P.d.ctx.opts[b];
+      const b = P.d.choices.find((c: any) => c.k.startsWith('mj:') && !c.off).k, opts = P.d.ctx.opts[b];
       if (n === 0) return `${b}|${opts.length - 1}`;
       return `${b}|apply:` + JSON.stringify({ apps: opts[0].apps.slice(0, 3), adjust: false });
     });
@@ -82,7 +82,7 @@ test('a school picked on the second sheet, and a form filled in yourself, replay
 test('another you can take a different major at the gaokao', () => {
   let ok = 0;
   for (let seed = 9100; ok < 2 && seed < 9100 + 89 * 60; seed += 89) {
-    const r = play(seed, P => benke(P) ? P.d.choices.find((c: any) => c.k.startsWith('mj:')).k + '|0' : null);
+    const r = play(seed, P => benke(P) ? P.d.choices.find((c: any) => c.k.startsWith('mj:') && !c.off).k + '|0' : null);
     if (!r) continue;
     const me = E.S, f = me.forks.find(x => x.id === 'gaokao');
     if (!f) continue;
@@ -93,7 +93,7 @@ test('another you can take a different major at the gaokao', () => {
     expect(g.k).toBe(k);
     // 换的那个专业：录上了就是它（或者调剂、滑档），岔路口那一行照样写结果
     expect(g.pick).toMatch(/^(学了|报了)/);
-    if (alt.flags.uni && !/调剂/.test(g.pick)) expect(alt.flags.major).toBe(k.slice(3));
+    if (alt.flags.uni && !/调剂/.test(g.pick)) expect(E.GK_FIELDS.find(x => 'mj:' + x.n === k)!.ms).toContain(alt.flags.major);
     ok++;
   }
   expect(ok).toBe(2);
@@ -109,9 +109,10 @@ test('the second sheet has at least three schools in every score band, and the r
     for (const score of [Math.round(L.zhuanke + (L.benke - L.zhuanke) * 0.3), Math.round((L.zhuanke + L.benke) / 2), L.benke - 15, L.benke + 5, Math.round((L.benke + L.special) / 2)]) {
       const pool = E.gkPool(hp, score), cands = E.gkCandidates(0.5, hp, score, pool), sh = E.gkSheet(score, 0.5, hp, pool, cands, 6);
       for (const c of sh.choices) {
+        if (c.off) continue;
         const opts = sh.opts[c.k];
         n++; if (opts.length >= 3) three++;
-        expect(new Set(opts.map(o => o.name)).size).toBe(opts.length);
+        expect(new Set(opts.map(o => o.name + o.major)).size).toBe(opts.length);
         const top = cands[opts[0].apps[0].i];
         if (opts[0].p < 0.6) { rush++; if (top.prov === hp || nb.includes(top.prov) || ['985', '211'].includes(top.tier)) near++; }
       }

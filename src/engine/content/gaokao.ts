@@ -1,35 +1,33 @@
 // 高考的两张单子（content/decisions.ts 的抉择 gaokao）：先定想学什么，再定去哪读。
 // 专业差不多定了以后做哪一行（career.ts 的 MAJOR_JOBS：学临床的多半当医生、学师范的多半当老师），这是一生最重的岔路口之一，所以先问专业：
-// · 第一张「想学什么」：分数够得着的专业里按出身、性别（education.ts 的 wishW，只是权重）列 5–6 个；热门的够不着好学校，冷门的能换一所好学校，
-//   两头至少各有一个。另有「先看学校」「复读一年」「不读了，去工作」。
-// · 第二张「去哪读」：这个专业能去的 3–4 所学校，每一所是一种取舍：冲、稳、公办便宜的、离家近、外省、保（schoolsFor）。最后是「自己一个个填」（ui/Modal.tsx 的志愿表）。
+// · 第一张「想学什么」：七个大类（GK_FIELDS），每一局都一样；这个分数一个专业都够不着的大类划掉。另有「先看学校」「复读一年」「不读了，去工作」。
+// · 第二张「去哪读」：这个大类里每个够得着的专业挑一两所（schoolsFor 列的冲、稳、公办便宜的、离家近、外省、保里，自动的人生最可能挑的先列），
+//   写成「专业 · 学校 · 城市」，最多七行：为了专业掉一档学校，还是为了学校换个专业，在这一张上取舍。最后是「自己一个个填」（ui/Modal.tsx 的志愿表）。
 // 选了以后照平行志愿投档（education.ts 的 gkResolve），把握不等于录取。
-// 两张单子上的选项不写备注：第一张只有专业名，第二张只有校名和城市；第二张每所学校带一个几率 p（gkOdds 算的录取把握：认准专业的是录到这个专业），
+// 两张单子上的选项不写备注：第一张只有大类，第二张只有专业、校名和城市；第二张每所学校带一个几率 p（gkOdds 算的录取把握：认准专业的是录到这个专业），
 // 界面上画成五个圆点加「约X%」（ui/Odds.tsx）。冲、稳、保不写字，几率本身就说明了。后果留到这一生里慢慢揭开（结局的「另一个你」）。
 //
-// 一次抉择、一条输入：k =「第一张的 k|第二张」。第二张是第几所学校（「mj:临床医学|1」），或者自己填的那张表（「mj:临床医学|apply:{…}」）。
-// 只有第一张的（「mj:临床医学」：自动的人生、开着自动抉择、「另一个你」换了专业重走）由 gkApps 按稳妥的填法挑学校。
+// 一次抉择、一条输入：k =「第一张的 k|第二张」。第二张是第几行（「mj:医学|1」），或者自己填的那张表（「mj:医学|apply:{…}」）。
+// 只有第一张的（「mj:医学」：自动的人生、开着自动抉择、「另一个你」换了大类重走）由 gkApps 按权重挑一行。
 // 岔路口记在第一张的那一项上（lifecycle.ts 的 resolveDec 用 DEC.gaokao.base），那一行写结果：「学了临床医学，去了武汉」。
 
-import { MAJOR_JOBS } from '../career';
 import { BIG, PBY } from '../data';
 import { MAJOR_LIST, NEAR, gkLines, gkOdds, groupP, majorOrder, majorP, majorsOf, wishW } from '../education';
 import { autoPick } from '../lifecycle';
-import { wpick } from '../rng';
 import { S } from '../state';
 import type { Choice, PZ } from '../types';
 
 type Major = { n: string; heat: number; need?: string; lv?: 'ben' | 'zhuan' };
 type App = { i: number; major: string };
 /** 第二张上的一所学校：单子上那一行（校名 · 城市）、校名、录取的几率（schoolsFor）、填进去的志愿（第一所就是它，后面是垫底的）、自动的人生挑它的权重 */
-export interface GkSchool { label: string; name: string; p: number; apps: App[]; w: number; tilt?: Partial<PZ> }
+export interface GkSchool { label: string; name: string; p: number; apps: App[]; w: number; tilt?: Partial<PZ>; major?: string }
 
 export const GK_ANY = 'any';
 /** 「第一张|第二张」拆开 */
 export const gkBase = (k: string) => { const i = k.indexOf('|'); return i < 0 ? k : k.slice(0, i); };
 const tailOf = (k: string) => { const i = k.indexOf('|'); return i < 0 ? null : k.slice(i + 1); };
-/** 想学的专业（先看学校的是 null） */
-export const gkWant = (k: string) => k.startsWith('mj:') ? gkBase(k).slice(3) : null;
+/** 想学的专业（先看学校的是 null）：第一张选的是大类，专业是志愿表上第一所报的那个 */
+export const gkWant = (k: string, apps: { major: string }[]) => k.startsWith('mj:') ? apps[0]?.major ?? null : null;
 
 // ===== 学校的层次 =====
 // 职业技术大学（公办的职业本科）和民办本科算一档：一个学费便宜、学的是手艺，一个学费贵
@@ -39,8 +37,6 @@ const rk = (u: any) => (TIER_RANK[u.tier] ?? 0) + (u.tier === 'zhuan' && !u.fee 
 const good = (u: any) => rk(u) * 1000 + u.line;
 const byGood = (a: { u: any }, b: { u: any }) => good(b.u) - good(a.u);
 const named = (u: any) => u.tier === '985' || u.tier === '211';
-
-const topJob = (m: string) => Object.entries(MAJOR_JOBS[m] || {}).sort((a, b) => b[1] - a[1])[0]?.[0] || '';
 
 // 性格的倾向（自动的人生）：认真的学临床、会计，敢闯的学计算机、金融，随和的学师范、护理
 const TILT: Record<string, Partial<PZ>> = {
@@ -194,56 +190,80 @@ function idx(cands: any[], u: any) {
 // ===== 两张单子 =====
 /** top、topRk：够得着（六成把握）的最好一所是哪一档（复读完再考，时间线上和这一回比） */
 export interface GkSheet { choices: Choice[]; opts: Record<string, GkSchool[]>; head: Record<string, string>; top: string; topRk: number }
-/** 第一张的几个专业和「先看学校」（复读、不读了由 decisions.ts 接在后面），连同每一项的第二张。
- *  plansW：这几项合起来的自动抉择权重（和原来的「填报志愿」一样多），先看学校的占三成多（考得好的占一半），其余是专业 */
+// 第一张的大类：每一局都是这七个、这个顺序（每局不一样的只该是分数和省份，不是抽签）。够不着的大类照样列，划掉
+export const GK_FIELDS: { n: string; ms: string[]; tilt?: Partial<PZ> }[] = [
+  { n: '计算机、电子', ms: ['计算机', '电子信息'], tilt: { r: 0.2 } },
+  { n: '医学', ms: ['临床医学', '护理'], tilt: { c: 0.3, a: 0.1 } },
+  { n: '经济、管理', ms: ['金融', '会计', '市场营销', '电子商务', '物流管理'], tilt: { r: 0.2, e: 0.1 } },
+  { n: '工科', ms: ['机械工程', '土木工程', '汽车维修'] },
+  { n: '理科', ms: ['数学', '物理', '化学', '生物', '地质', '农学'], tilt: { n: 0.1 } },
+  { n: '文科', ms: ['法学', '汉语言文学', '英语', '历史', '哲学'], tilt: { n: 0.2 } },
+  { n: '教育', ms: ['师范教育', '学前教育'], tilt: { a: 0.3, r: -0.2 } },
+];
+/** 这个大类最多列几行：每个专业先给一行，剩下的按热门程度补第二、三行 */
+const ROWS = 7;
+const addTilt = (a?: Partial<PZ>, b?: Partial<PZ>) => {
+  if (!a || !b) return a || b;
+  const o: any = { ...a };
+  for (const [k, v] of Object.entries(b)) o[k] = (o[k] || 0) + (v as number);
+  return o as Partial<PZ>;
+};
+/** 第一张：七个大类和「先看学校」（复读、不读了由 decisions.ts 接在后面）；第二张：这个大类里每个够得着的专业挑一两所，写成「专业 · 学校 · 城市」。
+ *  plansW：这几项合起来的自动抉择权重（和原来的「填报志愿」一样多），先看学校的占三成多（考得好的占一半），其余是大类 */
 export function gkSheet(score: number, rank: number, hp: string, pool: any[], cands: any[], plansW: number): GkSheet {
-  const zhuan = score < gkLines(hp).benke, opts: Record<string, GkSchool[]> = {}, head: Record<string, string> = {};
-  // 够得着的专业：至少有一所学校录到它的把握有三成；够得着的不到三个（分数刚压线，只有最冷的专业稳），把握最大的几个也列上，读起来是「要冲一冲」
+  const opts: Record<string, GkSchool[]> = {}, head: Record<string, string> = {};
+  // 够得着的专业：至少有一所学校录到它的把握有一成
   const mx = (rows: Row[]) => Math.max(0, ...rows.map(r => r.p));
   // 考得不错的（本科线和特控线中间往上）不列只有高职才开的专业（汽修）：够得着本科的人不会为它去读专科
   const L = gkLines(hp), hi = score >= (L.benke + L.special) / 2;
-  const cand = (MAJOR_LIST as Major[]).filter(m => !(hi && m.lv === 'zhuan')).map(m => ({ m, rows: rowsFor(score, pool, m) })).filter(x => mx(x.rows) >= 0.08);
-  let all = cand.filter(x => mx(x.rows) >= 0.3);
-  if (all.length < 3) all.push(...cand.filter(x => !all.includes(x)).sort((a, b) => mx(b.rows) - mx(a.rows)).slice(0, 3 - all.length));
-  // 第二张不到三所的专业（够得着的学校太少：新疆考 439 分想学临床，只有喀什一所四成把握）尽量不列：三所以上的专业够三个，就只从这些里抽
-  // （先数一遍，用候选表的副本：数的时候补进去的学校不留在「自己一个个填」上）
-  const nOf = (m: Major) => schoolsFor(score, hp, pool, cands.slice(), m, []).length;
-  for (const need of [3, 2]) { const ok = all.filter(x => nOf(x.m) >= need); if (ok.length >= 3) { all = ok; break; } }
-  // 抽 5–6 个：一个热门的（够不着好学校）、一个冷门的（能换一所好学校），其余按想读的人多少抽；同一个去处（都是当老师）最多两个
-  const n = zhuan ? 5 : 6, got: typeof all = [], jobs: Record<string, number> = {};
-  const left = all.slice();
-  const draw = (f: (m: Major) => boolean) => {
-    const c = left.filter(x => f(x.m) && (jobs[topJob(x.m.n)] || 0) < 2);
-    if (!c.length) return;
-    const x = wpick(c.map(x => [x, wishW(x.m.n)]));
-    got.push(x); left.splice(left.indexOf(x), 1); jobs[topJob(x.m.n)] = (jobs[topJob(x.m.n)] || 0) + 1;
-  };
-  draw(m => m.heat <= 0.75);
-  draw(m => m.heat >= 1.3);
-  while (got.length < n && left.some(x => (jobs[topJob(x.m.n)] || 0) < 2)) draw(() => true);
-  got.sort((a, b) => a.m.heat - b.m.heat);
   // 自动的人生：想读的人多少 × 这个分数读它亏不亏（为了专业掉一层学校的，少一些人这么选）
   const order = majorOrder(), allRows = pool.map(u => ({ u, p: groupP(score, u, anyMajor(score, u, order)) })).sort(byGood);
   const topU = allRows.find(r => r.p >= 0.6)?.u || { tier: 'zhuan', fee: 1 }, topRk = rk(topU);
   // 够得上本科、为了这个专业去读专科的，更少一些（学历差了一截）
   const fit = (rows: Row[]) => { const st = rows.find(r => r.p >= 0.6)?.u || { tier: 'zhuan', fee: 1 }; return 0.4 ** Math.max(0, topRk - rk(st)) * (topRk >= 2 && st.tier === 'zhuan' ? 0.35 : 1); };
-  const choices: Choice[] = [], mw: number[] = [];
-  for (const { m, rows } of got) {
-    const k = 'mj:' + m.n, sc = schoolsFor(score, hp, pool, cands, m, order);
-    if (!sc.length) continue;
-    opts[k] = sc;
-    head[k] = `想学${m.n}。`;
-    choices.push({ k, label: m.n, tilt: TILT[m.n] });
-    // 热门专业（计算机、电子信息、临床、金融）：掉一层学校也要读的人多一些
-    mw.push(wishW(m.n) * fit(rows) * (m.heat < 0.8 ? 1.4 : 1));
+  const choices: Choice[] = [], fw: number[] = [];
+  for (const F of GK_FIELDS) {
+    const k = 'mj:' + F.n;
+    // 每个专业的几所学校先在候选表的副本上算（没列上的不留在「自己一个个填」上），列上的再记进候选表
+    const per: { m: Major; sc: GkSchool[]; w: number; pick: number[] }[] = [];
+    for (const n of F.ms) {
+      const m = majorOf(n);
+      if (!m || (hi && m.lv === 'zhuan')) continue;
+      const rows = rowsFor(score, pool, m);
+      if (mx(rows) < 0.08) continue;
+      const tmp = cands.slice(), sc = schoolsFor(score, hp, pool, tmp, m, order).map(o => ({ ...o, apps: o.apps.map(a => ({ i: idx(cands, tmp[a.i]), major: a.major })) }));
+      // 热门专业（计算机、电子信息、临床、金融）：掉一层学校也要读的人多一些
+      // 1.5 次方：七个大类都列着，专业多的大类（理科、文科、经管）不该因为专业多就被多选（原来是先抽几个专业再按权重挑，热门的占得更多）
+      if (sc.length) per.push({ m, sc, w: (wishW(m.n) * fit(rows) * (m.heat < 0.8 ? 1.4 : 1)) ** 1.5, pick: [] });
+    }
+    if (!per.length) { choices.push({ k, label: F.n, off: true }); fw.push(0); continue; }
+    // 每个专业先给自动的人生最可能挑的那一所（多半是稳的），再按热门的先补第二、三所，凑够 ROWS 行
+    const byW = (sc: GkSchool[], have: number[]) => sc.map((o, i) => [o.w, i] as [number, number]).filter(([, i]) => !have.includes(i)).sort((a, b) => b[0] - a[0])[0]?.[1];
+    per.sort((a, b) => a.m.heat - b.m.heat);
+    let n = 0;
+    for (let round = 0; round < 4 && n < ROWS; round++)
+      for (const x of per) { if (n >= ROWS) break; const i = byW(x.sc, x.pick); if (i != null) { x.pick.push(i); n++; } }
+    const out: GkSchool[] = [], tw = per.reduce((a, x) => a + x.w, 0) || 1;
+    for (const x of per) {
+      const sw = x.pick.reduce((a, i) => a + x.sc[i].w, 0) || 1;
+      // 同一个专业的几所：从最没把握的排到最稳的（schoolsFor 排好的顺序）
+      for (const i of x.pick.sort((a, b) => a - b)) {
+        const o = x.sc[i];
+        out.push({ ...o, label: `${x.m.n} · ${o.label}`, major: x.m.n, w: x.w / tw * o.w / sw, tilt: addTilt(o.tilt, TILT[x.m.n]) });
+      }
+    }
+    opts[k] = out;
+    head[k] = `想学${F.n}。`;
+    choices.push({ k, label: F.n, tilt: F.tilt });
+    fw.push(tw);
   }
   const sc = schoolsFor(score, hp, pool, cands, null, order);
   // 考得越好，先看学校（名校优先、专业服从调剂）的越多
-  const tot = mw.reduce((a, b) => a + b, 0) || 1, anyW = sc.length ? (rank < 0.05 ? 0.5 : 0.35) : 0;
-  choices.forEach((c, i) => { c.w = plansW * (1 - anyW) * mw[i] / tot; });
+  const tot = fw.reduce((a, b) => a + b, 0) || 1, any = fw.some(w => w > 0), anyW = sc.length ? (rank < 0.05 ? 0.5 : 0.35) : 0;
+  choices.forEach((c, i) => { if (!c.off) c.w = plansW * (1 - anyW) * fw[i] / tot; });
   if (sc.length) {
     opts[GK_ANY] = sc; head[GK_ANY] = '先看学校，专业服从调剂。';
-    choices.push({ k: GK_ANY, label: '先看学校', w: plansW * (choices.length ? anyW : 1), tilt: { a: 0.2 } });
+    choices.push({ k: GK_ANY, label: '先看学校', w: plansW * (any ? anyW : 1), tilt: { a: 0.2 } });
   }
   return { choices, opts, head, top: allRows.length ? tierWord(topU) : '', topRk: allRows.length ? topRk : 0 };
 }
@@ -270,13 +290,12 @@ export function gkLabel(k: string, d: any) {
   const head = b === GK_ANY ? '先看学校' : c ? (b.startsWith('mj:') ? '学' : '') + c.label : k;
   if (t == null) return head;
   if (t.startsWith('apply:')) return `${head}，自己填了${JSON.parse(t.slice(6)).apps.map((a: App) => d.ctx.cands[a.i].name).join('、')}`;
-  const o = d.ctx.opts?.[b]?.[+t];
-  return o ? `${head}，第一志愿${o.name}` : head;
+  const o: GkSchool | undefined = d.ctx.opts?.[b]?.[+t];
+  return o ? `${o.major ? '学' + o.major : head}，第一志愿${o.name}` : head;
 }
 
 /** 结局页岔路口那一行：学了什么、去了哪（「学了临床医学，去了武汉」）；调剂、退档、滑档的说清楚（第一志愿没够上的，写在下面那一条原话里：gkMiss） */
-export function gkPick(k: string, r: { ok: boolean; c?: any; major?: string; adjusted?: boolean; rejected?: any }) {
-  const want = gkWant(k);
+export function gkPick(want: string | null, r: { ok: boolean; c?: any; major?: string; adjusted?: boolean; rejected?: any }) {
   if (!r.ok) return `${want ? `报了${want}，` : ''}${r.rejected ? '被退档了' : '滑档了'}`;
   const go = r.c.city === S.home.city ? `留在${r.c.city}读` : `去了${r.c.city}`;
   if (r.adjusted && want && want !== r.major) return `报了${want}，调剂到了${r.major}，${go}`;

@@ -37,6 +37,8 @@ function live(seed: number) {
       run.inputs.push(inp); applyInput(inp);
       // 两步的抉择（高考）：第二张单子，自动挑的是哪一项
       if (ctx?.opts?.[k]) pop.next = { head: ctx.head?.[k] || '', opts: ctx.opts[k], i: ctx.autoI ?? -1 };
+      // 别的两步的抉择（考研 → 考什么）：只定了第一步的，按 ctx.auto 考
+      else if (ctx?.next?.[k]) pop.next = { head: ctx.next[k].title, opts: ctx.next[k].opts, i: ctx.next[k].opts.findIndex((o: any) => o.k === ctx.auto) };
     } else if (P) L.pending = null;
     else E.tick(0.37);
   }
@@ -92,7 +94,7 @@ if (argv[0] === 'dup') {
       console.log(`${String(p.a).padStart(3)}岁 【${p.title}】`);
       for (const c of p.choices) console.log(`        ${c.off ? '✕' : c.k === p.pick ? '●' : '○'} ${c.label}${c.sub ? '（' + c.sub + '）' : ''}${odds(c.p)}`);
       if (p.next) {
-        console.log(`      【去哪读】${p.next.head}`);
+        console.log(`      【第二步】${p.next.head}`);
         p.next.opts.forEach((c, i) => console.log(`          ${i === p.next.i ? '●' : '○'} ${c.label}${odds(c.p)}`));
       }
       continue;

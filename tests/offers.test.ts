@@ -85,3 +85,25 @@ test('outside offers after work: one or two, with a stay option at the current p
   }
   expect(seen).toBeGreaterThan(5);
 });
+
+// 考研是两步：第一张「考研」，第二张考什么——接着读本专业，或者跨考（当年想学的、常有人跨考的几个）；跨考的几率低一截，考上了往后按它算
+test('grad school asks what to sit for: your own major or a cross-major one, with lower odds; passing a cross exam switches the major', () => {
+  let n = 0;
+  for (let s = 1; s <= 60 && n < 3; s++) {
+    const L = grad(300 + s, 'ben1', 90, '市场营销');
+    E.openDec('graduate');
+    const d = L.pending?.d; if (!d) continue;
+    const ky = d.choices.find(c => c.k === 'kaoyan')!, nx = d.ctx.next.kaoyan;
+    expect(ky.p).toBeUndefined();
+    expect(nx.opts[0]).toMatchObject({ k: '市场营销', label: '接着读市场营销' });
+    const cross = nx.opts.slice(1);
+    expect(cross.length).toBeGreaterThanOrEqual(2);
+    for (const o of cross) { expect(o.label).toBe('跨考' + o.k); expect(o.p).toBeLessThan(nx.opts[0].p); expect(['临床医学', '护理']).not.toContain(o.k); }
+    const to = cross.find(o => o.k === '会计')!;
+    E.resolveDec('graduate', d, 'kaoyan|会计');
+    expect(L.log.some(e => e.k === 'choice' && e.t.includes('跨考会计'))).toBe(true);
+    if (L.flags.toSchool?.s === '硕士') { expect(L.flags.major).toBe('会计'); n++; }
+    expect(to).toBeTruthy();
+  }
+  expect(n).toBeGreaterThan(0);
+});
