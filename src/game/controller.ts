@@ -20,7 +20,7 @@ const lifeMinOf = (L: Life) => lifeMin(leOf(L.born, L.sex, L.rural));
 // 倍数变化时平滑地跟上（约半秒），进度条不会一下子跳快、跳慢
 const PACE_EASE = 0.5;
 let paceNow = 1;
-export const SPEEDS = [1, 4, 16];
+export const SPEEDS = [1, 2, 4, 16];
 // 快进：到下一件人生大事为止（遇到抉择本来就会停）
 export type FF = false | 'big';
 // 人生大事（journal.ts 的 major）：「下一件大事」停在这里；正常速度下画面在这里停一会儿，让人看清楚（只是界面停，不影响模拟）
