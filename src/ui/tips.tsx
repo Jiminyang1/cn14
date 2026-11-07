@@ -2,10 +2,10 @@
 // 说明在点开那一刻才计算，所以数字总是最新的。
 import type { ReactNode } from 'react';
 import {
-  EDU_LV, EXP0, EXP5, EXP_BLUE, EXP_PEAK, EXP_PEAK_Y, FAM_REPAY, HPF_JOB, INS_FLEX, INS_RESID, JOBS, LE_TARGET, LOAN_RULES, LT, NAT_URBAN_INC, PARENT_K, PBY,
+  EDU_LV, EXP0, EXP0_DESK, EXP5, EXP_BLUE, EXP_PEAK, EXP_PEAK_Y, FAM_REPAY, HPF_JOB, INS_FLEX, INS_RESID, JOBS, LE_TARGET, LOAN_RULES, LT, NAT_URBAN_INC, PARENT_K, PBY,
   PARENT_SD, PARTNER_SD, PEN_MIN_YEARS, PEN_YEARS, RESID_PENSION_JOBS, S, WAGE_G0, WAGE_G_MAX, WAGE_REV, WEALTH0, clamp, expK, famIncome,
   hpCounty, incomeLuckNow, leOf, loanPayY, matePay, myPay, parentIncome, custodian, childSupport, homeIncome, parentPay, parentRetired, parentWage, parentWorkLoc, partnerHpf, partnerLoc, partnerPay, peek, sibsAlive,
-  eduRel, personK, placeHp, placeInc, placeName, socAvg, uiPay, wageBase, wageRate, wan, workExpK,
+  eduRel, jobM, orgName, personK, placeHp, placeInc, placeName, socAvg, uiPay, wageBase, wageRate, wan, workExpK,
   type DedRow, type NetPay,
 } from '../engine';
 import { QW } from './util';
@@ -37,7 +37,7 @@ const baseText = (L: Parameters<typeof placeInc>[0]) => L.kind === 'rural'
 /** 工龄曲线的说明（career.ts 的 expCurve），y 是这一行干了第几年 */
 const expText = (y: number, jk: string) => {
   const b = (k: number) => JOBS[jk] && JOBS[jk].blue ? 1 + (k - 1) * EXP_BLUE : k;
-  return `工作第 ${y} 年：起薪约为这一行平均的 ${pct(b(EXP0))}，前 5 年涨到 ${pct(b(EXP5))}，第 ${EXP_PEAK_Y} 年前后到 ${pct(b(EXP_PEAK))}，之后持平${JOBS[jk] && JOBS[jk].blue ? '（体力活起薪高、涨得少）' : ''}；50 岁以后每年 −1%（最多 −15%）`;
+  return `工作第 ${y} 年：起薪约为这一行平均的 ${pct(b(JOBS[jk] && JOBS[jk].blue ? EXP0 : EXP0_DESK))}，前 5 年涨到 ${pct(b(EXP5))}，第 ${EXP_PEAK_Y} 年前后到 ${pct(b(EXP_PEAK))}，之后持平${JOBS[jk] && JOBS[jk].blue ? '（体力活起薪高、涨得少）' : ''}；50 岁以后每年 −1%（最多 −15%）`;
 };
 /** 学历溢价的说明：比这一行一般人的学历高还是低 */
 const eduText = (edu: number, jk: string) => `学历 ${eduRel(edu, jk).toFixed(2)}（${EDU_LV[edu]}；这一行一般是${EDU_LV[JOBS[jk].ed ?? 2]}）`;
@@ -292,12 +292,13 @@ export const TIPS: Record<string, (arg?: string) => Tip> = {
     const ded: DedRow[] = [], pay = myPay(wageRate() * luck, undefined, ded);
     return {
       title: '你的月收入',
-      expr: [T(yuan(wageBase() / 12), '工资基数（月）'), '×', T(J.m, '职业系数'), '×', T(S.wageK.toFixed(2), '个人系数'), '×', T(expK().toFixed(2), '工龄系数'), ...(J.v ? ['×', T(luck.toFixed(2), lk)] : [])],
+      expr: [T(yuan(wageBase() / 12), '工资基数（月）'), '×', T(J.m, '职业系数'), ...(jobM() !== J.m ? ['×', T((jobM() / J.m).toFixed(2), '单位系数')] : []), '×', T(S.wageK.toFixed(2), '个人系数'), '×', T(expK().toFixed(2), '工龄系数'), ...(J.v ? ['×', T(luck.toFixed(2), lk)] : [])],
       result: '税前 ' + perMo(pay.gross),
       ...payEq(pay),
       rows: [
         ['工资基数', baseText(S.loc)],
         ['职业系数', `${J.n}这一行全国的平均，按统计局 2025 年分行业、分岗位平均工资（税前）折算`],
+        ...(orgName() ? [['单位', `${orgName()}${S.role ? ` · ${S.role}` : ''}：同一行里，这类单位${jobM() > J.m * 1.02 ? '给得多' : jobM() < J.m * 0.98 ? '给得少' : '和一般单位差不多'}（${(jobM() / J.m).toFixed(2)} 倍）`] as [string, string]] : []),
         ['个人系数', `入行时 ${k0.toFixed(2)}（${eduText(S.edu, S.job)}、学识、学校层次，加一点运气；同行平均约为 1）× 这些年比同龄同行多涨（或少涨）的 ${g.toFixed(2)}`],
         ['多涨的部分', `升职、拼工作、跳槽涨的工资。工龄系数是同龄同行的平均，里面已经含了一般人的升职加薪：一直不升职、不跳槽，每年向 ${WAGE_G0} 回落约 ${Math.round(WAGE_REV * 100)}%（落到同行平均以下）；最多是入行时的 ${WAGE_G_MAX} 倍，越接近越难涨`],
         ['工龄系数', expText(S.jobY, S.job)],

@@ -146,17 +146,19 @@ test('buying a house from the actions list: blocked with a reason when the bank 
   expect(L.house.city).toBe(L.loc.city);
 });
 
-test('repeated decisions: a job offer is asked once in a life; later ones are decided by temperament, never quitting to start a business', () => {
+test('repeated decisions: outside offers are asked at most three times, five years apart; the rest are decided quietly, never quitting to start a business', () => {
   const L = adult();
   L.job = 'clerk';
-  let asked = 0;
+  const at: number[] = [];
   for (let a = 26; a <= 50; a += 2) {
     L.age = a; L.pending = null;
     E.openDec('jobhop');
-    if (L.pending) { asked++; E.resolveDec('jobhop', L.pending.d, 'stay'); }
+    if (L.pending) { at.push(a); E.resolveDec('jobhop', L.pending.d, 'stay'); }
     expect(L.job).toBe('clerk');
   }
-  expect(asked).toBe(1);
+  expect(at.length).toBeGreaterThanOrEqual(1);
+  expect(at.length).toBeLessThanOrEqual(3);
+  for (let i = 1; i < at.length; i++) expect(at[i] - at[i - 1]).toBeGreaterThanOrEqual(5);
 });
 
 test('repeated decisions: the layoff list is asked once; later rounds are decided by temperament and read as "again"', () => {

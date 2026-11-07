@@ -12,6 +12,8 @@ export * from './health';
 export * from './farewell';
 export * from './place';
 export * from './career';
+export * from './org';
+export * from './content/offers';
 export * from './names';
 export * from './family';
 export * from './parents';
