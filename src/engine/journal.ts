@@ -14,7 +14,7 @@ declare module './types' {
     vary?: Record<string, number>; // 反复发生的事已经用过哪几种说法（位掩码，见 vary）
     nth?: Record<string, number>;  // 反复发生的事已经发生过几次（见 nth）
     evN?: Record<string, number>;  // 每个随机事件这一生发生过几次（lifecycle.ts 的 fire 记，事件的 max 看它）
-    moves?: Move[];                // 大笔进出（年终小结里写来源，见 noteMoney）
+    moves?: Move[];                // 大笔进出（账本里那个月写来源，见 noteMoney）
   }
 }
 
@@ -144,7 +144,7 @@ export function seedPick<T>(key: string, xs: [T, number][]): T {
 }
 
 // ===== 大笔进出 =====
-// 年终小结写清楚这一年钱的大进大出是哪来的（公积金提取、继承、买房、陪嫁……），不然现金突然多了、少了一大块，看不出原因。
+// 账本（ui/Year.tsx）写清楚那个月钱的大进大出是哪来的（公积金提取、继承、买房、陪嫁……），不然现金突然多了、少了一大块，看不出原因。
 // 事件和抉择发生时自动记（lifecycle.ts 的 fire、resolveDec），不经过事件的（退休提公积金、继承）在各自的地方记。无界面的人生不记
 export interface Move { a: number; y: number; m: number; t: string; x: number } // 几岁、公历年月、来源、金额（正是进、负是出）
 /** 手上的钱：现金减欠款（借钱付的也算花出去了） */

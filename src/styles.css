@@ -560,11 +560,6 @@ table.cmp th { font-weight: 500; font-family: var(--serif); color: var(--muted);
 .account-statement dd { margin: 0; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .statement-income { margin-top: 10px; padding-top: 8px; border-top: 1px dashed var(--line); color: var(--muted); font-size: 11px; }
 .account-note { font-size: 12px; line-height: 1.6; }
-.timeline-finance { margin: 4px 0 8px 56px; padding: 0 10px; background: var(--tint); border-left: 2px solid var(--kraft); font-size: 12px; }
-.timeline-finance > summary { cursor: pointer; list-style-position: inside; padding: 8px 0; line-height: 1.8; }
-.timeline-finance > summary:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
-.timeline-finance-label { font-family: var(--serif); font-weight: 700; margin-right: 8px; }
-.timeline-finance-body { padding-bottom: 4px; }
 
 /* ===== 结局：回看这一生 ===== */
 .end-story p { font-family: var(--serif); font-size: 16px; line-height: 1.9; margin: 0 0 10px; }
@@ -625,12 +620,6 @@ table.cmp th { font-weight: 500; font-family: var(--serif); color: var(--muted);
 .fam-h { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin: 16px 0 4px; padding-top: 10px; border-top: 1px solid var(--line); font-family: var(--serif); font-size: 14px; color: var(--ink); font-weight: 700; }
 .fam-econ.finance-fold { margin-top: 14px; }
 
-/* 年终小结里的大笔进出（ui/Finance.tsx 的 TimelineFinance） */
-.timeline-finance-big { display: block; font-size: 12px; color: var(--ink2); }
-.big-moves { margin: 6px 0 10px; display: grid; gap: 2px; }
-.big-moves > div { display: flex; justify-content: space-between; gap: 12px; font-size: 13px; }
-.big-moves dt { color: var(--ink2); }
-.big-moves dd { margin: 0; font-family: var(--mono); }
 
 /* 栏目标题右边的小链接（五「看账本」、三「调整」：打开「这一年」，ui/Year.tsx） */
 .sec-link { padding: 0; border: 0; background: none; color: var(--seal); font-size: 12.5px; cursor: pointer; }

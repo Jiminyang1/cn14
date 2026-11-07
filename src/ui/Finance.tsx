@@ -16,33 +16,6 @@ const movementClass = (value: number) => value < 0 ? 'neg' : value > 0 ? 'money-
 
 export const statementAge = (bill: MonthlyStatement, birthYear: number, birthMonth: number) => bill.year - birthYear - Number(bill.month < birthMonth);
 
-const signedWan = (x: number) => (x > 0 ? '+' : '−') + wan(Math.abs(x));
-// 年终小结：只在这一年有大笔进出时出现（平常年份不占时间线，逐月的账在「这一年」的账本里）
-export function TimelineFinance({ bills, completed, age }: { bills: MonthlyStatement[]; completed: boolean; age?: number }) {
-  const [open, setOpen] = useState(false);
-  // 这一年的大笔进出（engine/journal.ts 的 noteMoney）：标题上写最大的两笔，展开后全列出来
-  const moves = age == null ? [] : (S.moves || []).filter(mv => mv.a === age);
-  if (!completed || !bills.length || (age != null && !moves.length)) return null;
-  const top = moves.slice().sort((p, q) => Math.abs(q.x) - Math.abs(p.x)).slice(0, 2);
-  const income = bills.reduce((total, bill) => total + bill.income, 0);
-  const spending = bills.reduce((total, bill) => total + monthlySpending(bill), 0);
-  const change = bills.reduce((total, bill) => total + bill.closing - bill.opening, 0);
-  const roundedChange = Math.round(change);
-  const result = roundedChange === 0 ? '现金没有变化' : `现金${roundedChange > 0 ? '增加' : '减少'}${wan(Math.abs(roundedChange))}`;
-  return <details className="timeline-finance" onToggle={event => setOpen(event.currentTarget.open)}>
-    <summary>
-      <span className="timeline-finance-label">年终小结</span>
-      <span className={movementClass(change)}>{result}</span>
-      {top.length > 0 && <span className="timeline-finance-big">其中{top.map(mv => `${mv.t} ${signedWan(mv.x)}`).join('，')}</span>}
-    </summary>
-    {open && <div className="timeline-finance-body">
-      <p className="account-note">到手 {wan(income)} · 生活和住房 {wan(spending)}</p>
-      {moves.length > 0 && <dl className="big-moves">{moves.map((mv, i) => <div key={i}><dt>{mv.m}月 · {mv.t}</dt><dd className={movementClass(mv.x)}>{signedWan(mv.x)}</dd></div>)}</dl>}
-      {bills.slice().reverse().map(bill => <AccountStatement key={`${bill.year}-${bill.month}`} bill={bill} />)}
-    </div>}
-  </details>;
-}
-
 export function AccountStatement({ bill = S.statement }: { bill?: MonthlyStatement } = {}) {
   if (!bill) return <p className="account-note">第一个月结束后生成收支账单。</p>;
   // 只留几行：收入、生活（按档位）、住房、还欠款，其余（事件、家里的往来、利息）合成「其他」；为零的不写

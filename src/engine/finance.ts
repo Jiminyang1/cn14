@@ -164,7 +164,7 @@ export function moneyMonth(m: number) {
   const opening = S.statement?.closing ?? S.money;
   // 持续的计划（plans.ts）这个月花的钱在 moneyMonth 之前扣，单独记一行，不算进「其他」
   const plans = S.planSpend || 0; S.planSpend = 0;
-  // 孩子上大学的学费和生活费在开学那个月交，记在账单的「其他」里（年终小结写明是谁的）
+  // 孩子上大学的学费和生活费在开学那个月交，记在账单的「其他」里（账本里写明是谁的）
   if (S.indep && S.age >= 15) uniMonth(m);
   const events = S.money - opening + plans;
   const beforeFamily = S.money;

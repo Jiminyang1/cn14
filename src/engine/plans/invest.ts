@@ -138,7 +138,7 @@ export function investYear(k: string) {
   // 基金占了不少钱的（一万块以上），行情的大起大落会影响心情
   if (I.f >= 1e4 && !S.headless) { const t = fundSay(I.x, I.gf); if (t) log(t, I.x > 1 ? 'good' : 'bad'); }
   if (I.f >= 1e4 && big) eff({ h: I.x > 1 ? 2 : -3 });
-  // 年终小结只记基金大涨大跌的年份，或者一年的盈亏超过一年的收入（至少二十万）：理财、基金年年都有一点，都记的话每年都出来一条
+  // 大笔进出只记基金大涨大跌的年份，或者一年的盈亏超过一年的收入（至少二十万）：理财、基金年年都有一点，都记的话每年都出来一条
   if (big || Math.abs(I.gf) >= Math.max(20e4, S.net || 0)) noteMoney(I.gf > 0 ? '基金的收益' : '基金的亏损', I.gf);
   I.gw = 0; I.gf = 0; I.x = 1;
   rebal(k);
