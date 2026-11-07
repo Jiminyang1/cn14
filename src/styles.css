@@ -307,13 +307,25 @@ textarea { font: 15px/1.7 var(--sans); color: var(--ink); width: 100%; min-heigh
 .ds-foot .stamp-btn { margin-left: auto; }
 /* 志愿表 */
 .zy { border-top: 1px solid var(--hair); }
-.zy-g { margin: 12px 0 4px; font-size: 13px; color: var(--muted); font-family: var(--serif); }
-.zy-row { display: grid; grid-template-columns: 1fr auto; gap: 8px; align-items: center; border-bottom: 1px solid var(--hair); padding: 8px 4px; }
-.zy-row.on { background: var(--tint); }
-.zy-row label { cursor: pointer; font-size: 14px; }
-.zy-row small { color: var(--muted); }
-.zy-row select { font-size: 13px; padding: 4px 6px; max-width: 13em; }
-.zy-ord { color: var(--seal); font-weight: 700; font-family: var(--serif); }
+/* 高考志愿表：冲、稳、保底三行，学校、专业两个下拉框，右边是几率 */
+.gkf { border-top: 1px solid var(--hair); }
+.gkf-row { display: grid; grid-template-columns: 3.2em minmax(0, 1.4fr) minmax(0, 1fr) auto; gap: 10px; align-items: center; border-bottom: 1px solid var(--hair); padding: 10px 4px; }
+.gkf-g { color: var(--seal); font-weight: 700; font-family: var(--serif); }
+
+/* 选择框（ui/Pick.tsx）：收起时是表单里的一格，点开是和「更多」一样的卡片 */
+.pick { position: relative; min-width: 0; }
+.pick-b { width: 100%; display: flex; align-items: center; gap: 8px; text-align: left; font: 14px var(--sans); color: var(--ink); background: var(--tint); border: 1px solid var(--rule); border-radius: 4px; padding: 8px 10px; cursor: pointer; }
+.pick-b:hover:not(:disabled) { border-color: var(--muted); }
+.pick.open .pick-b { border-color: var(--seal); }
+.pick-b:disabled { cursor: default; opacity: .55; }
+.pick-v { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pick-c { color: var(--muted); font-size: 11px; }
+.pick-m { position: absolute; left: 0; top: calc(100% + 4px); z-index: 40; min-width: 100%; width: max-content; max-width: min(380px, 86vw); max-height: 300px; overflow-y: auto;
+  background: var(--card); border: 1px solid var(--line); border-radius: 6px; box-shadow: 0 14px 40px rgba(20, 14, 6, .22); padding: 6px; display: grid; gap: 2px; }
+.pick-m > button { display: flex; align-items: center; justify-content: space-between; gap: 16px; text-align: left; border: 0; border-left: 3px solid transparent; background: transparent; color: var(--ink); padding: 8px 10px; border-radius: 4px; cursor: pointer; font: 14px var(--sans); }
+.pick-m > button:hover { background: var(--tint); }
+.pick-m > button.on { background: var(--tint); border-left-color: var(--seal); font-weight: 600; }
+.gkf-tj { margin-top: 10px; }
 .tag { font-size: 11px; border: 1px solid var(--rule); border-radius: 2px; padding: 0 4px; color: var(--muted); }
 
 /* 首页的样式在 ui/home.css */
@@ -506,8 +518,9 @@ table.cmp th { font-weight: 500; font-family: var(--serif); color: var(--muted);
   .ftable { grid-template-columns: 1fr 1fr; }
   .ftable .wide { grid-column: span 2; }
   .peers { grid-template-columns: 1fr; }
-  .zy-row { grid-template-columns: 1fr; }
-  .zy-row select { max-width: 100%; }
+  .gkf-row { grid-template-columns: 2.8em minmax(0, 1fr) auto; row-gap: 8px; }
+  .gkf-row .pick:nth-of-type(1) { grid-column: 2 / 4; }
+  .gkf-row .pick:nth-of-type(2) { grid-column: 2; }
   .notes3 { grid-template-columns: 1fr; }
   .notes3 .wide { grid-column: auto; }
   .tip { left: 0 !important; right: 0; bottom: 0; top: auto !important; width: 100%; max-height: 65vh; overflow: auto; border-radius: 10px 10px 0 0; padding-bottom: 20px; }

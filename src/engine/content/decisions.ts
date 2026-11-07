@@ -704,7 +704,7 @@ export const DEC = {
         title: '高考', form: 'zhiyuan',
         body: (gkShock() || '') + `你在${P.n}参加高考，考了${score}分（满分${L.total}）${again}，全省排名约第${pos.toLocaleString('zh-CN')}名（前${(rank * 100).toFixed(rank < 0.01 ? 2 : 1)}%）。今年${P.n}的特控线${L.special}分、本科线${L.benke}分、专科线${L.zhuanke}分。你${line}。`,
         fact: NATION.gaokaoFact || '2026年全国高考报名人数为1290万（教育部）',
-        choices, ctx: { rank, score, cands, opts: sh.opts, head: sh.head, top: sh.top, topRk: sh.topRk },
+        choices, ctx: { rank, score, cands, opts: sh.opts, head: sh.head, top: sh.top, topRk: sh.topRk, slots: sh.slots },
       };
     },
     apply: (k, ctx) => {

@@ -367,14 +367,14 @@ export function gkCandidates(rank, hp, score, pool = gkPool(hp, score)) {
   const pickN = (lo, hi, n) => {
     const c = pool.filter(u => u.p >= lo && u.p < hi && !u.taken).sort(hi <= 0.5 ? (a, b) => b.p - a.p : (a, b) => b.line - a.line);
     const got = [];
-    // 本省和外省尽量都有
-    for (const want of [x => x.prov !== hp, x => x.prov === hp, () => true]) {
+    // 本省和外省尽量都有，再按先后补满（志愿表上每一行的下拉框里有得挑）
+    for (const want of [x => x.prov !== hp, x => x.prov === hp, () => true, () => true, () => true, () => true]) {
       const x = c.find(u => !u.taken && want(u));
       if (x && got.length < n) { x.taken = 1; got.push(x); }
     }
     return got;
   };
-  const rush = pickN(0.08, 0.5, 3), steady = pickN(0.5, 0.9, 3), safe = pickN(0.9, 1.01, 2);
+  const rush = pickN(0.08, 0.5, 6), steady = pickN(0.5, 0.9, 6), safe = pickN(0.9, 1.01, 5);
   for (const u of pool) u.taken = undefined;
   return [...rush.map(u => asCand(u, '冲')), ...steady.map(u => asCand(u, '稳')), ...safe.map(u => asCand(u, '保'))];
 }

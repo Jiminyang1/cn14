@@ -129,7 +129,7 @@ function schoolsFor(score: number, hp: string, pool: any[], cands: any[], m: Maj
     // 单子上只写校名和城市（普通院校的名字里已经有城市）。几率：认准专业的是这所学校录到这个专业的把握（进了学校、被调剂走的不算），
     // 先看学校的是进这所学校的把握——冲、稳、保不写字，看几率就知道
     // 没有校名的（「河南郑州的一所省属重点大学」）也写成「一所省属重点大学 · 郑州」，和有校名的一个格式
-    out.push({ label: named(u) ? `${u.name} · ${u.city}` : `${u.name.slice(u.name.lastIndexOf('的') + 1)} · ${u.city}`, name: u.name, p: m ? f.ok : f.p, apps: rs.map(r => ({ i: idx(cands, r.u), major: r.m.n })), w: w * 0.4 ** low * keep * keep, tilt, good: good(u) });
+    out.push({ label: schoolLine(u), name: u.name, p: m ? f.ok : f.p, apps: rs.map(r => ({ i: idx(cands, r.u), major: r.m.n })), w: w * 0.4 ** low * keep * keep, tilt, good: good(u) });
   };
   // 垫底：九成把握以上的里最好的一所，先挑本省的（没有的话是把握最大的那所），报它最稳的专业
   const best = (u: any) => (majorsOf(u) as Major[]).reduce((a, x) => groupP(score, u, x) > groupP(score, u, a) ? x : a);
@@ -186,7 +186,26 @@ function idx(cands: any[], u: any) {
 
 // ===== 两张单子 =====
 /** top、topRk：够得着（六成把握）的最好一所是哪一档（复读完再考，时间线上和这一回比） */
-export interface GkSheet { choices: Choice[]; opts: Record<string, GkSchool[]>; head: Record<string, string>; top: string; topRk: number }
+export interface GkSheet { choices: Choice[]; opts: Record<string, GkSchool[]>; head: Record<string, string>; top: string; topRk: number; slots: GkSlot[] }
+/** 志愿表的一行（冲、稳、保底）：下拉框里能挑的学校（候选表 cands 的下标）和默认填的那一所、那个专业（没有能填的是 null） */
+export interface GkSlot { g: '冲' | '稳' | '保'; us: number[]; d: App | null }
+/** 这所学校能报的专业和录到它的把握（界面上志愿表的专业下拉框；不耗随机数）：名字一看就不招的不列，考得不错的不列只有高职才开的，热门的在前 */
+export function gkMajors(u: any, score: number, hp: string): { n: string; p: number }[] {
+  const L = gkLines(hp), hi = score >= (L.benke + L.special) / 2;
+  return (majorsOf(u) as Major[]).filter(m => offers(u, m) && !(hi && m.lv === 'zhuan')).sort((a, b) => a.heat - b.heat).map(m => ({ n: m.n, p: majorP(score, u, m) }));
+}
+export const GK_FORM = 'zy';
+/** 志愿表上换了一所学校，专业默认填什么：够得着五成的里最热门的，都够不着就挑把握最大的；keep：原来填的专业这所学校也有、就留着 */
+export function gkFit(u: any, score: number, hp: string, keep?: string): string {
+  const xs = gkMajors(u, score, hp);
+  return (xs.find(m => m.n === keep) || xs.find(m => m.p >= 0.5) || xs.reduce((a, m) => m.p > a.p ? m : a, xs[0]))?.n || '';
+}
+/** 第一张上给自动的人生的那几所（「另一个你」的说法）：985、211 写校名和城市，别的写「一所省属重点大学 · 郑州」 */
+const schoolLine = (u: any) => named(u) ? `${u.name} · ${u.city}` : `${u.name.slice(u.name.lastIndexOf('的') + 1)} · ${u.city}`;
+// 志愿表上的说法：985、211 写真名和层次（「南昌大学 · 211」）；别的只分一本、二本、专科（民办本科、职业本科算二本），
+// 后面写在哪座城市（「一本 · 南昌」「专科 · 北京」）。具体是哪一所，录上了看通知书
+const LV: Record<string, string> = { ben1: '一本', ben2: '二本', minban: '二本', zhiben: '二本', zhuan: '专科' };
+export const gkSchoolLabel = (u: any) => named(u) ? `${u.name} · ${u.tier}` : `${LV[u.tier] || '专科'} · ${u.city}`;
 // 第二张最多列几个专业（不算「专业服从调剂」）：热门的先占四个，其余挑把握大的
 const MAJORS = 7;
 /** 第一张：4–6 所学校（schoolsFor：冲、稳、保、便宜的、离家近、外省、省城），几率是进这所学校的把握（专业服从调剂）；
@@ -261,7 +280,29 @@ export function gkSheet(score: number, rank: number, hp: string, pool: any[], ca
   }
   const rt = raw.reduce((a, b) => a + b, 0) || 1;
   choices.forEach((c, i) => { c.w = plansW * raw[i] / rt; });
-  return { choices, opts, head, top: allRows.length ? tierWord(topU) : '', topRk: allRows.length ? topRk : 0 };
+  // 志愿表：冲、稳、保底三行，下拉框里是这个分数能填的学校（gkPool 里进得去的把握有半成以上的），按把握从低到高排：
+  // 985、211 一所一项（写真名，最多四所，把握大的先）；别的同一个层次、同一座城市（「一本 · 南昌」）只留一所：三成把握以上的先，再挑公办的、线高的。
+  // 这样的最多八项：本省的、大城市的（一样要紧）、有三成把握的、层次高的先留。
+  // 默认：冲的是一成不到到六成把握里层次最高的，稳的是六成以上里层次最高的，保底的是九成把握以上里层次最高的（再挑本省的）；
+  // 专业默认是够得着五成的里最热门的（gkFit）。第一张上的几所学校（u:0…）界面上不列，留给自动的人生和「另一个你」
+  const better = (a: any, b: any) => (+(a.p >= 0.3) - +(b.p >= 0.3)) || (+!a.fee - +!b.fee) || (a.line - b.line);
+  const reach = pool.filter(u => u.p >= 0.05), rep = new Map<string, any>();
+  for (const u of reach.filter(u => !named(u))) { const key = gkSchoolLabel(u), x = rep.get(key); if (!x || better(u, x) > 0) rep.set(key, u); }
+  const keep = (u: any) => (u.prov === hp ? 3 : 0) + (BIG[u.city] ? 3 : 0) + (u.p >= 0.3 ? 1 : 0) + rk(u) * 0.3;
+  const plain = [...rep.values()].sort((a, b) => keep(b) - keep(a) || b.line - a.line).slice(0, 8);
+  const us = [...reach.filter(named).sort((a, b) => b.p - a.p).slice(0, 4), ...plain].sort((x, y) => x.p - y.p || y.line - x.line).map(u => idx(cands, u));
+  const used = new Set<number>(), take = (f: (c: any) => boolean, by: (a: any, b: any) => number) => {
+    const i = us.filter(i => !used.has(i) && f(cands[i])).sort((a, b) => by(cands[a], cands[b]))[0];
+    if (i == null) return null; used.add(i); return { i, major: gkFit(cands[i], score, hp) };
+  };
+  const rushD = take(c => c.p >= 0.08 && c.p < 0.6, (a, b) => rk(b) - rk(a) || b.p - a.p);
+  let steadyD = take(c => c.p >= 0.6, (a, b) => rk(b) - rk(a) || b.line - a.line);
+  let safeD = take(() => true, (a, b) => (+(b.p >= 0.9) - +(a.p >= 0.9)) || rk(b) - rk(a) || b.p - a.p || +(b.prov === hp) - +(a.prov === hp));
+  // 能填的只有两三所的：保底的比稳的还没把握，两行对调（稳的在上、更稳的在下）
+  if (steadyD && safeD && cands[safeD.i].p < cands[steadyD.i].p) [steadyD, safeD] = [safeD, steadyD];
+  const slots: GkSlot[] = [{ g: '冲', us, d: rushD }, { g: '稳', us, d: steadyD }, { g: '保', us, d: safeD }];
+  if (slots.some(x => x.d)) choices.unshift({ k: GK_FORM, label: '冲稳保各填一所', w: 0 });
+  return { choices, opts, head, top: allRows.length ? tierWord(topU) : '', topRk: allRows.length ? topRk : 0, slots };
 }
 
 /** 选的这一项填的是哪张志愿表：第二张选了第几所的照那一所；自己填的照那张表；只定了第一张的，按稳妥的填法挑一所（多半是稳的，见 schoolsFor 的权重） */
@@ -269,6 +310,7 @@ export function gkApps(k: string, ctx: any): { apps: { c: any; major: string }[]
   const b = gkBase(k), t = tailOf(k), opts: GkSchool[] = ctx.opts?.[b] || [];
   let sel: { apps: App[]; adjust: boolean }, want: string | null = null;
   if (t && t.startsWith('apply:')) { sel = JSON.parse(t.slice(6)); want = sel.apps[0]?.major ?? null; }
+  else if (b === GK_FORM) { sel = { apps: (ctx.slots || []).map((x: GkSlot) => x.d).filter(Boolean), adjust: true }; want = sel.apps[0]?.major ?? null; }
   else {
     let i = t != null ? +t : -1;
     if (!(i >= 0 && i < opts.length)) {
@@ -285,7 +327,7 @@ export function gkLabel(k: string, d: any) {
   const b = gkBase(k), t = tailOf(k), c = d.choices.find((x: Choice) => x.k === b);
   const head = c ? c.label : k;
   if (t == null) return head;
-  if (t.startsWith('apply:')) return `自己填了${JSON.parse(t.slice(6)).apps.map((a: App) => d.ctx.cands[a.i].name).join('、')}`;
+  if (t.startsWith('apply:')) return `填了${JSON.parse(t.slice(6)).apps.map((a: App) => `${d.ctx.cands[a.i].name}（${a.major}）`).join('、')}`;
   const o: GkSchool | undefined = d.ctx.opts?.[b]?.[+t];
   return o ? `${head}，${o.label}` : head;
 }

@@ -1,11 +1,11 @@
-// 高考的两张单子：界面上先是「去哪读」（几所学校），选了一所换成「读什么」（这所学校的专业）；定下的那一下是一条输入，能重放；「另一个你」能换一所学校重走
+// 高考的志愿表：界面上是冲、稳、保底三行，每一行挑学校、挑专业，右边是几率；提交的那一下是一条输入，能重放；「另一个你」能换一所学校重走
 import { expect, test } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import * as E from '../src/engine';
 import { applyInput, replay } from '../src/game/replay';
 import { newRun, type RunLog } from '../src/game/runlog';
 import { altRun } from '../src/game/altlife';
-import { GkSchools, Modal } from '../src/ui/Modal';
+import { Modal } from '../src/ui/Modal';
 import { oddsDots, oddsPct } from '../src/ui/Odds';
 
 const stable = (v: unknown) => JSON.stringify(v, (_k, x) => x && typeof x === 'object' && !Array.isArray(x) ? Object.fromEntries(Object.keys(x).sort().map(k => [k, x[k]])) : x);
@@ -33,30 +33,38 @@ function play(seed: number, atGk: (P: any) => string | null, stopAtGk = false) {
 }
 const benke = (P: any) => P.d.ctx.score >= E.gkLines(E.S.home.p).benke;
 
-test('the sheet first asks which school; picking one shows its majors, with filling it in yourself at the end', () => {
+test('the form has three rows (reach, match, safety), each a school and a major with its odds; submitting it is one input', () => {
   let r: ReturnType<typeof play> = null;
   for (let seed = 7100; !r && seed < 7100 + 89 * 40; seed += 89) r = play(seed, P => benke(P) ? 'x' : null, true);
   expect(r).not.toBeNull();
-  const P = E.S.pending as any;
+  const P = E.S.pending as any, c = P.d.ctx;
   const html = renderToStaticMarkup(<Modal />);
-  const us = P.d.choices.filter((c: any) => c.k.startsWith('u:'));
-  for (const c of us) expect(html).toContain(c.label);
-  expect(html).not.toContain('读什么');
-  // 第一张每所学校右侧：进这所学校的几率
-  for (const c of us) expect(html).toContain(`<span class="odds" aria-label="约${oddsPct(c.p)}%"><span class="dots">${'●'.repeat(oddsDots(c.p))}${'○'.repeat(5 - oddsDots(c.p))}</span><small>约${oddsPct(c.p)}%</small></span>`);
-  const base = us[0].k, two = renderToStaticMarkup(<GkSchools P={P} photo={null} base={base} back={() => {}} self={() => {}} />);
-  expect(two).toContain('读什么');
-  for (const o of P.d.ctx.opts[base]) expect(two).toContain(o.label);
-  expect(two).toContain('专业服从调剂');
-  expect(two).toContain('自己一个个填');
-  expect(two).toContain('回去重选');
-  expect(two).toContain(P.d.ctx.head[base]);
-  // 每个专业右侧：五个圆点（实心 = round(p×5)，至少一个）加「约X%」，和 Odds.tsx 一样
-  for (const o of P.d.ctx.opts[base]) {
-    const n = oddsDots(o.p), pct = oddsPct(o.p); // 约多少夹在 5%–95% 之间
-    expect(two).toContain(`<span class="odds" aria-label="约${pct}%"><span class="dots">${'●'.repeat(n)}${'○'.repeat(5 - n)}</span><small>约${pct}%</small></span>`);
+  // 三行：冲、稳、保底，每一行两个选择框（学校、专业），不是系统的下拉框
+  expect(html).not.toContain('<select');
+  for (const g of ['冲', '稳', '保底']) expect(html).toContain(`<span class="gkf-g">${g}</span>`);
+  expect((html.match(/class="pick-b"/g) || []).length).toBe(6);
+  // 默认填好的那几行：学校名、专业名、录到这个专业的几率（和 Odds.tsx 一样的五个圆点加「约X%」）
+  for (const x of c.slots) {
+    if (!x.d) continue;
+    const u = c.cands[x.d.i], p = E.gkMajors(u, c.score, E.S.home.p).find(m => m.n === x.d.major)!.p;
+    expect(html).toContain(E.gkSchoolLabel(u));
+    expect(html).toContain(`<span class="pick-v">${x.d.major}</span>`);
+    expect(html).toContain(`<span class="odds" aria-label="约${oddsPct(p)}%"><span class="dots">${'●'.repeat(oddsDots(p))}${'○'.repeat(5 - oddsDots(p))}</span><small>约${oddsPct(p)}%</small></span>`);
   }
-  expect(html).not.toMatch(/<span class="lb">[^<]+<\/span><small>/);
+  // 冲的比稳的没把握，稳的比保底的没把握（学校）
+  const [a, b2, s2] = c.slots.map((x: any) => x.d ? c.cands[x.d.i].p : null);
+  if (a != null && b2 != null) expect(a).toBeLessThanOrEqual(b2);
+  if (b2 != null && s2 != null) expect(b2).toBeLessThanOrEqual(s2 + 1e-9);
+  expect(html).toContain('提交志愿');
+  expect(html).toContain('复读一年');
+  // 第一张上给自动的人生的几所学校（u:0…）不列成按钮
+  for (const x of P.d.choices.filter((x: any) => x.k.startsWith('u:'))) expect(html).not.toContain(`<span class="lb">${x.label}</span>`);
+  // 提交默认的这张表：一条输入「zy|apply:…」，时间线写填了哪几所、什么专业
+  const apps = c.slots.map((x: any) => x.d).filter(Boolean), k = `${E.GK_FORM}|apply:` + JSON.stringify({ apps, adjust: true });
+  applyInput({ a: E.S.age, t: E.S.t, type: 'decide', id: 'gaokao', k });
+  const line = E.S.log.find((e: any) => e.k === 'choice')!.t;
+  expect(line).toMatch(/^高考 —— 填了.+（.+）/);
+  for (const a2 of apps) expect(line).toContain(`${c.cands[a2.i].name}（${a2.major}）`);
 });
 
 test('a school picked on the second sheet, and a form filled in yourself, replay to the same life', () => {

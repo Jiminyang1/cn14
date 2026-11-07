@@ -1,8 +1,9 @@
 // 弹窗：抉择单（含高考填报志愿）。选定后在那一行盖一个「已定」章，再结算。
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { MAJOR_LIST, NO_TIAOJI, S, TIER_N, calMonth, calYear, groupLine, majorP, majorsOf, type Decision, type Pending } from '../engine';
+import { GK_FORM, NO_TIAOJI, S, calMonth, calYear, gkFit, gkMajors, gkOdds, gkSchoolLabel, type Decision, type GkSlot, type Pending } from '../engine';
 import { game } from '../game/controller';
 import { Odds } from './Odds';
+import { Pick } from './Pick';
 import { Photo, decScene } from './Photo';
 import { fileNo } from './util';
 import './actions.css';
@@ -98,18 +99,6 @@ function DecisionSheet({ P, photo, extras = [], next, head }: { P: Extract<Pendi
   </>;
 }
 
-// 高考两张单子（引擎的 content/gaokao.ts）：第一张「去哪读」（几所学校），选了一所换成第二张「读什么」（这所学校的专业）；
-// 第二张最后是「自己一个个填」（逐个学校填的表）。只有最后定下的那一下是一条输入：「第一张的 k|第二张」
-function Zhiyuan({ P, photo }: { P: Extract<Pending, { type: 'dec' }>; photo: ReactNode }) {
-  const [base, setBase] = useState<string | null>(null);
-  const [self, setSelf] = useState(false);
-  const c = P.d.ctx;
-  // key：换一张单子就重新挂载，盖章的状态不会串
-  if (base && self) return <ZhiyuanForm key={'self' + base} P={P} photo={photo} base={base} back={() => setSelf(false)} />;
-  if (base) return <GkSchools key={base} P={P} photo={photo} base={base} back={() => setBase(null)} self={() => setSelf(true)} />;
-  return <DecisionSheet key="school" P={P} photo={photo} next={k => { if (!c.opts?.[k]) return false; setBase(k); return true; }} />;
-}
-
 // 别的两步的抉择（毕业去向的「考研」→「考什么」）：ctx.next 里有的那几项，点了换成第二张；定下的是「第一张的 k|第二张的 k」
 function TwoStep({ P, photo }: { P: Extract<Pending, { type: 'dec' }>; photo: ReactNode }) {
   const [base, setBase] = useState<string | null>(null);
@@ -119,67 +108,49 @@ function TwoStep({ P, photo }: { P: Extract<Pending, { type: 'dec' }>; photo: Re
   return <DecisionSheet key="first" P={P} photo={photo} next={k => { if (!nx[k]) return false; setBase(k); return true; }} />;
 }
 
-/** 第二张「读什么」：这所学校够得着的专业和「专业服从调剂」，选一个就定了 */
-export function GkSchools({ P, photo, base, back, self }: { P: Extract<Pending, { type: 'dec' }>; photo: ReactNode; base: string; back: () => void; self: () => void }) {
-  const c = P.d.ctx, opts = c.opts[base] || [];
-  const head = {
-    k: '志愿', title: '读什么',
-    body: `${c.score}分，全省前${(c.rank * 100).toFixed(c.rank < 0.01 ? 2 : 1)}%。${c.head?.[base] || ''}`,
-    choices: opts.map((o, i) => ({ k: `${base}|${i}`, label: o.label, p: o.p })),
-  };
-  const extras: Extra[] = [];
-  if (c.cands.length) extras.push({ label: '自己一个个填', onClick: self });
-  extras.push({ label: '回去重选', onClick: back });
-  return <DecisionSheet P={P} photo={photo} head={head} extras={extras} />;
-}
-
-// 填报志愿：从冲/稳/保里按顺序勾选最多 3 个学校，每个学校选一个专业，再决定是否服从调剂。
-// 从第二张进来的：想学的那个专业，学校里有的就先选上
-function ZhiyuanForm({ P, photo, base, back }: { P: Extract<Pending, { type: 'dec' }>; photo: ReactNode; base: string; back: () => void }) {
-  const d = P.d, c = d.ctx;
-  const [order, setOrder] = useState<number[]>([]);
-  // 默认：想学的专业；没有的话，够得着的专业里排在最前的（专业表大致按热门程度排）；都够不着就选把握最大的
-  const [majors, setMajors] = useState<Record<number, string>>(() => Object.fromEntries(c.cands.map((u, i) => {
-    const ms = majorsOf(u), ok = ms.find(m => majorP(c.score, u, m) >= 0.5);
-    return [i, (ok || ms.reduce((a, b) => majorP(c.score, u, b) > majorP(c.score, u, a) ? b : a)).n];
-  })));
+// 高考的志愿表（引擎的 content/gaokao.ts）：冲、稳、保底三行，每一行挑一所学校、再挑这所学校的一个专业，右边是录到这个专业的几率；
+// 下面是服从专业调剂和「提交志愿」（几率是这张表被录取的把握），还有复读、不读了。提交的那一下是一条输入：「zy|apply:{志愿表}」
+const SLOT_N: Record<string, string> = { 冲: '冲', 稳: '稳', 保: '保底' };
+export function GkForm({ P, photo }: { P: Extract<Pending, { type: 'dec' }>; photo: ReactNode }) {
+  const d = P.d, c = d.ctx, slots: GkSlot[] = c.slots || [], hp = S.home.p;
+  const ms = (i: number) => gkMajors(c.cands[i], c.score, hp);
+  const [rows, setRows] = useState<({ i: number; major: string } | null)[]>(() => slots.map(x => x.d ? { ...x.d } : null));
   const [adjust, setAdjust] = useState(true);
   const [picked, choose] = useChoose();
-  const toggle = (i: number, checked: boolean) => setOrder(o => checked ? (o.length >= 3 ? o : [...o, i]) : o.filter(x => x !== i));
-  const submit = () => choose(base + '|apply:' + JSON.stringify({ apps: order.map(i => ({ i, major: majors[i] })), adjust }));
-  const group = (g: string, title = g) => {
-    const rows = c.cands.map((u, i) => [u, i]).filter(([u]) => u.group === g);
-    if (!rows.length) return null;
-    return <div key={g}><h4 className="zy-g">{title}</h4>{rows.map(([u, i]) => {
-      const k = order.indexOf(i), m = MAJOR_LIST.find(x => x.n === majors[i]) || majorsOf(u)[0];
-      return (
-        <div key={i} className={'zy-row' + (k >= 0 ? ' on' : '')}>
-          <label>
-            <input type="checkbox" checked={k >= 0} onChange={e => toggle(i, e.target.checked)} />
-            <span className="zy-ord">{k >= 0 ? `第${k + 1}志愿 ` : ''}</span>
-            <b>{u.name}</b> <span className="tag">{TIER_N[u.tier]}</span><br />
-            <small>{u.city} · {u.prov === S.home.p ? '本省' : '外省'}{u.fee ? ' · 学费高' : ''} · 去年最低投档线约 {u.line} 分 · {u.nt ? '这个专业' : '这个专业所在的组'}约 {groupLine(u, m)} 分</small>
-          </label>
-          <select value={majors[i]} onChange={e => setMajors(m => ({ ...m, [i]: e.target.value }))}>
-            {majorsOf(u).map(m => <option key={m.n} value={m.n}>{m.n} · 约{u.ml?.[m.n] ?? u.line}分</option>)}
-          </select>
-        </div>
-      );
-    })}</div>;
-  };
-  const noTj = NO_TIAOJI.has(S.home.p);
+  const set = (j: number, r: { i: number; major: string } | null) => setRows(xs => xs.map((x, k) => k === j ? r : x));
+  const apps = rows.filter(Boolean) as { i: number; major: string }[];
+  const total = apps.length ? gkOdds(apps.map(a => ({ c: c.cands[a.i], major: a.major })), c.score, adjust).r.reduce((t, y) => t + y.p, 0) : 0;
+  const noTj = NO_TIAOJI.has(hp), sub = `${GK_FORM}|apply:` + JSON.stringify({ apps, adjust });
+  const others = d.choices.filter(x => x.k !== GK_FORM && !x.k.startsWith('u:'));
   return <>
-    <Head k="志愿" title="自己填" photo={photo}><p>{c.score}分，全省前{(c.rank * 100).toFixed(c.rank < 0.01 ? 2 : 1)}%。{noTj ? '本省按专业投档，没有调剂。' : ''}</p></Head>
-    <div className="zy">{group('冲')}{group('稳')}{group('保')}{group('', '其他')}</div>
-    {!noTj && <label className="chk" style={{ marginTop: 10 }}><input type="checkbox" checked={adjust} onChange={e => setAdjust(e.target.checked)} /> 服从专业调剂（不服从的话，专业没录上会被退档）</label>}
+    <Head k="抉择" title={d.title} photo={photo}><p>{d.body}</p></Head>
+    <Card d={d} />
+    <div className="ds-ask"><b>填报志愿</b></div>
+    <div className="gkf">
+      {slots.map((x, j) => {
+        const r = rows[j], xs = r ? ms(r.i) : [], p = r ? xs.find(m => m.n === r.major)?.p : undefined;
+        return (
+          <div className="gkf-row" key={x.g}>
+            <span className="gkf-g">{SLOT_N[x.g]}</span>
+            <Pick label={`${SLOT_N[x.g]}：学校`} value={r ? String(r.i) : ''} disabled={!!picked}
+              opts={[...x.us.map(i => ({ k: String(i), label: gkSchoolLabel(c.cands[i]), p: c.cands[i].p })), { k: '', label: '不填' }]}
+              onChange={k => set(j, k === '' ? null : { i: +k, major: gkFit(c.cands[+k], c.score, hp, r?.major) })} />
+            <Pick label={`${SLOT_N[x.g]}：专业`} value={r?.major ?? ''} disabled={!!picked || !r}
+              opts={xs.map(m => ({ k: m.n, label: m.n, p: m.p }))} onChange={k => r && set(j, { i: r.i, major: k })} />
+            {p != null ? <Odds p={p} /> : <span />}
+          </div>
+        );
+      })}
+    </div>
+    {!noTj && <label className="chk gkf-tj"><input type="checkbox" checked={adjust} disabled={!!picked} onChange={e => setAdjust(e.target.checked)} /> 服从专业调剂</label>}
     <div className="ds-ask"><b>请选择一项</b></div>
     <div className="choices">
-      <Choice n={1} on={!!picked} picked={!!picked} disabled={!order.length || !!picked} onClick={submit}>
-        <span className="lb">提交志愿</span><small>{order.length ? `已填 ${order.length} 个志愿` : '先勾选至少一个学校'}</small>
+      <Choice n={1} on={picked === sub} picked={picked === sub} disabled={!apps.length || !!picked} p={apps.length ? total : undefined} onClick={() => choose(sub)}>
+        <span className="lb">提交志愿</span>
       </Choice>
-      <Choice n={2} on={false} picked={false} disabled={!!picked} onClick={back}>
-        <span className="lb">返回</span>
-      </Choice>
+      {others.map((x, i) => <Choice key={x.k} n={i + 2} on={picked === x.k} picked={picked === x.k} disabled={!!picked} onClick={() => choose(x.k)}>
+        <span className="lb">{x.label}</span>
+      </Choice>)}
     </div>
     <AutoFoot />
   </>;
@@ -190,7 +161,7 @@ export function Modal() {
   if (!P || game.hidden === game.pendingKey()) return null; // 收起来了：页面上浮着「等待抉择」（Actions.tsx 的 PendingFloat），点了再打开
   const scene = decScene(P);
   const photo = scene ? <Photo {...scene} /> : null;
-  const body = P.d.form === 'zhiyuan' && !S.auto ? <Zhiyuan P={P} photo={photo} />
+  const body = P.d.form === 'zhiyuan' && !S.auto && P.d.ctx?.slots?.some((x: GkSlot) => x.d) ? <GkForm P={P} photo={photo} />
     : P.d.ctx?.next && Object.keys(P.d.ctx.next).length && !S.auto ? <TwoStep P={P} photo={photo} />
     : <DecisionSheet P={P} photo={photo} />;
   // 第几份抉择单：已经做过的抉择数 + 1（只读日志，不碰随机数）
