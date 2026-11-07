@@ -180,6 +180,14 @@ export function People() {
       facts={[palWhere(pal), '认识' + (S.age - pal.at) + '年', pal.loan && (pal.loan.back == null || pal.loan.back > S.age) && `借过${pal.sex === 'M' ? '他' : '她'}${wan(pal.loan.amt)}，还没还`]} close={pals(pal.close)} />);
     else gone.push(<Person key="pal" rel="发小" name={pal.name} age="已去世" gone who={w} />);
   }
+  // 大学室友（content/campus.ts）：在读的时候同一间宿舍，毕业以后在哪
+  const mt = S.ppl?.mate;
+  if (mt) {
+    const w = { sex: mt.sex, age: S.age, id: mt.name };
+    const where = mt.out == null ? '同一间宿舍' : mt.fate === 'fade' ? '很少联系' : mt.fate === 'home' ? '在' + (PBY[mt.prov]?.n || '老家') : '在' + mt.city;
+    if (mt.alive) friends.push(<Person key="mate" rel="室友" name={mt.name} who={w} facts={[where, '认识' + (S.age - mt.at) + '年']} close={pals(mt.close)} />);
+    else gone.push(<Person key="mate" rel="室友" name={mt.name} age="已去世" gone who={w} />);
+  }
   const mineMeta = pt?.alive && pt.marriedAt != null ? `结婚${Math.max(0, S.age - pt.marriedAt)}年` : !f.married && F.divorced ? '离异' : F.widowed != null && !f.married ? '丧偶' : undefined;
   return <>
     <Group n="家里" meta={homeMeta}>{home.length ? home : <p className="note-line" style={{ margin: '4px 0 0' }}>父母和兄弟姐妹都不在了。</p>}</Group>

@@ -36,6 +36,7 @@ import { LATE_DOM, LATE_EVENTS } from './late';
 import { KID_DOM, KID_ECHOES, countyMid, kidSays } from './kid';
 import { KIDS_DOM, KIDS_EVENTS, withMe } from './kids';
 import { MID_DOM, MID_EVENTS } from './mid';
+import { CAMPUS_DOM, CAMPUS_EVENTS } from './campus';
 import { STRAIN_EVENTS } from './strain';
 import { ORIGIN_DOM, ORIGIN_EVENTS, TONGUE_EVENTS } from './origin';
 import { DEMOL_DOM, DEMOL_EVENTS } from '../demol';
@@ -736,6 +737,7 @@ export const EVENTS = [
   ...BACKING_EVENTS, // 家里兜底的那几条路，后来的回响（content/backing.ts）
   ...MAJOR_EVENTS, // 学了不喜欢的专业，后来的回响（content/major.ts）
   ...STRAIN_EVENTS, // 日子的波折：意外的大开销、工资降了（content/strain.ts）
+  ...CAMPUS_EVENTS, // 大学那几年：军训、室友和后来的回响、社团、挂科、实习、毕业季（content/campus.ts）
 ];
 /** 想起从前的那些事（回响）：得了认知症以后不再来（health.ts 的认知症那几年；原来九十五岁、走前两年还清清楚楚地想起小时候的红绳）。
  *  模块加载时这几个数组可能还没好（和 schedule.ts 互相引用），第一次用到时再建 */
@@ -789,5 +791,5 @@ export const EV_DOM: Record<string, string> = {
 };
 Object.assign(EV_DOM, LATE_DOM);
 Object.assign(EV_DOM, KID_DOM);
-Object.assign(EV_DOM, KIDS_DOM, ORIGIN_DOM, DEMOL_DOM, BACKING_DOM, MID_DOM, MAJOR_DOM);
+Object.assign(EV_DOM, KIDS_DOM, ORIGIN_DOM, DEMOL_DOM, BACKING_DOM, MID_DOM, MAJOR_DOM, CAMPUS_DOM);
 EVENTS.forEach(e => { EVMAP[e.id] = e; });

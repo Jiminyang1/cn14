@@ -1,7 +1,7 @@
 // 节奏（src/game/pace.ts）：没事的时候快、有事的时候正常；只读状态、不改状态、不碰随机数；推进得快慢不影响这一生
 import { expect, test } from 'vitest';
 import * as E from '../src/engine';
-import { LINGER, NEAR, QUIET_K, YEAR_SEC, ageK, busy, lifeMin, paceK } from '../src/game/pace';
+import { LINGER, NEAR, QUIET_K, UNI_K, YEAR_SEC, ageK, busy, lifeMin, paceK } from '../src/game/pace';
 
 /** 只有节奏用到的那几样：年龄、进度、队列、时间线 */
 const life = (o: Partial<E.Life> = {}) => ({ age: 30, t: 0.5, month: 6, birthYear: 2026, birthMonth: 3, queue: [], log: [], ...o }) as unknown as E.Life;
@@ -29,6 +29,12 @@ test('刚有过人生大事、刚做完抉择，也按正常速度走', () => {
   expect(busy(entry(9 - LINGER, { x: 1 }))).toBe(true);
   expect(busy(entry(9 - LINGER - 1, { x: 1 }))).toBe(false);
   expect(busy(entry(9, {}))).toBe(false);
+});
+
+test('读大学的那几年慢一些：一生里时间最多、事也最多的几年', () => {
+  expect(paceK(life({ age: 20, school: '本科' } as Partial<E.Life>))).toBeCloseTo(QUIET_K * UNI_K);
+  expect(paceK(life({ age: 20, school: '大专' } as Partial<E.Life>))).toBeCloseTo(QUIET_K * UNI_K);
+  expect(paceK(life({ age: 17, school: '高中' } as Partial<E.Life>))).toBe(QUIET_K);
 });
 
 test('只读：不改这一生的状态，不消耗随机数', () => {

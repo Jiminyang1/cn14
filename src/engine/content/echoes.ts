@@ -4,6 +4,7 @@
 // 回响事件和一般的随机事件一样排进每年的位置（schedule.ts），权重高一些，到了年龄窗口多半会遇到。
 // 发小那条线里有两个真正的岔路口：拉你合伙创业（venture）、找你借钱（palloan），放在 ECHO_DEC 里，由 decisions.ts 并进 DEC。
 import type { Fork, Kid, Sex } from '../types';
+import type { Mate } from './campus';
 import { calMonth, calYear } from '../monthly';
 import { S } from '../state';
 import { chance, clamp, pick, ri, wpick } from '../rng';
@@ -41,7 +42,7 @@ export interface Pal {
   vow?: 'gao' | 'city' | 'base' | 'wed' | 'swap'; // 小时候的约定：考同一所高中、一起去大城市、秘密基地、给对方当伴郎伴娘、交换最宝贝的东西
 }
 declare module '../types' {
-  interface Life { ppl?: { pal?: Pal; crush?: Pal; bullied?: Pal } }
+  interface Life { ppl?: { pal?: Pal; crush?: Pal; bullied?: Pal; mate?: Mate } } // mate：大学室友（content/campus.ts）
 }
 
 const ta = (p: Pal) => p.sex === 'M' ? '他' : '她';

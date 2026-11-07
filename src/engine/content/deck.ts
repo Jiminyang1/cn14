@@ -96,8 +96,9 @@ const EV: Record<string, Card> = {
   // 6–14 岁
   homework: 0.45, myopia: 0.45, cadre: 0.35, phone: 0.4, game: 0.3, river: 0.35, snack: 0.3, parentFight: 0.5, peTest: 0.4, sportsDay: 0.5,
   chickenpox: 0.35, essay: 0.6, pet: 0.4, firstTrain: 0.35, fightKid: 0.35, keyKid: 0.45, newYearShow: 0.35,
-  // 高中、大学
+  // 高中、大学（大学里的小事在 content/campus.ts）
   nosleep: 0.5, dorm: 0.45, parttime: 0.5,
+  club: 0.6, failExam: 0.5, scholar: 0.55, allnight: 0.45, license: 0.45, volunteer: 0.4, intern: 0.55, cet6: 0.4, uniFit: 0.4, laptop: 0.45, homesick: 0.5,
   // 工作与生活：成年以后的事大多在这几件上，p 高一些，三十岁以后的时间线才不至于空
   overtime: 0.6, redEnv: 0.5, stock: 0.4, drink: 0.5, low: { p: 0.5, live: () => S.st.h < 40 }, kidSchool: 0.6, reunion: { p: 0.35, n: 4 }, scam: 0.4,
   visitHome: 0.65, checkup: 0.4, dance: 0.4, phoneOld: 0.3, oldFriend: 0.65, workTrip: 0.55, workClash: 0.55, workPraise: 0.5, famKid: 0.55,
