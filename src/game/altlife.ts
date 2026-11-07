@@ -344,7 +344,8 @@ export function altLine(alt: Life, me: Life, step = '', f?: Fork, seen?: Set<str
     const ex = (me.loves || []).find(l => l.kind === 'love' && l.div != null);
     if (ex && ex.name === w.name && alt.death.age > ex.div && (w.died == null || w.died > ex.div)) {
       if (wedSaid) push('两个人一直没有分开', 3, 'l');
-      else { if (!wedTold) push(`${w.wed}岁还是和${w.name}结了婚`, 0, 'l', { same: 1 }); push('这一次没有离婚', 3, 'l'); }
+      // 名字和「没有离婚」写在同一句里：分开写时前一句分量是 0，句子多了会被删掉，只剩一句没头没尾的「这一次没有离婚」
+      else push(wedTold ? `和${w.name}这一次没有离婚` : `${w.wed}岁还是和${w.name}结了婚，这一次没有离婚`, 3, 'l');
     }
   }
   // 孩子：没结过婚的不说「没有孩子」（不言自明）；岔路口问的就是要不要孩子的，一样也要说

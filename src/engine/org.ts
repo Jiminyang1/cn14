@@ -35,16 +35,16 @@ export interface Org {
 }
 export const ORGS: Record<string, Org> = {
   bigtech: { n: '一家互联网大厂', m: 1.7, mj: { clerk: 1.6, engineer: 1.55, sales: 1.45 }, hl: -1.5, h: -1, risk: 1, r35: 2, gr: 1.06, promo: 1.18, ly: 0.8 },
-  foreign: { n: '一家外企', m: 1.4, mj: { tech: 1.2, engineer: 1.25 }, hl: 0.5, h: 1, risk: 0.8, r35: 1.2, gr: 0.95, promo: 1.08 },
-  csoe: { n: '一家央企', m: 1.3, mj: { tech: 0.75 }, hl: 0.5, h: 0.5, risk: 0.15, r35: 0.1, gr: 0.9, promo: 1.07, ly: 1.15 },
-  soe: { n: '一家地方国企', m: 1.05, mj: { tech: 0.6, skilled: 1.1 }, hl: 0.5, h: 0.5, risk: 0.3, r35: 0.2, gr: 0.9, promo: 1.06, ly: 1.15 },
-  bank: { n: '一家国有大行', m: 1.6, mj: { sales: 2.6, tech: 0.85 }, hl: -0.5, h: -0.5, risk: 0.3, r35: 0.3, promo: 1.1 },
-  cbank: { n: '一家城商行', m: 1.25, mj: { sales: 1.8, tech: 0.7 }, hl: -0.5, h: -0.5, risk: 0.5, r35: 0.5, promo: 1.08 },
+  foreign: { n: '一家外企', m: 1.5, mj: { tech: 1.2, engineer: 1.25 }, hl: 0.5, h: 1, risk: 0.8, r35: 1.2, gr: 0.95, promo: 1.08 },
+  csoe: { n: '一家央企', m: 1.2, mj: { tech: 0.75 }, hl: 0.5, h: 0.5, risk: 0.15, r35: 0.1, gr: 0.9, promo: 1.07, ly: 1.15 },
+  soe: { n: '一家地方国企', m: 0.98, mj: { tech: 0.6, skilled: 1.1 }, hl: 0.5, h: 0.5, risk: 0.3, r35: 0.2, gr: 0.9, promo: 1.06, ly: 1.15 },
+  bank: { n: '一家国有大行', m: 1.5, mj: { sales: 2.6, tech: 0.85 }, hl: -0.5, h: -0.5, risk: 0.3, r35: 0.3, promo: 1.1 },
+  cbank: { n: '一家城商行', m: 1.1, mj: { sales: 1.8, tech: 0.7 }, hl: -0.5, h: -0.5, risk: 0.5, r35: 0.5, promo: 1.08 },
   gov: { n: '机关单位', m: 1, risk: 0, r35: 0, bz: 1, promo: 1.06, ly: 1.2 },
   inst: { n: '事业单位', m: 1, risk: 0, r35: 0, bz: 1, promo: 1.08 },
-  private: { n: '一家民企', m: 1, risk: 1, r35: 1, promo: 1.1 },
-  startup: { n: '一家创业公司', m: 1.05, hl: -1, risk: 2.5, r35: 1.5, gr: 1.05, promo: 1.12, ly: 0.85 },
-  factory: { n: '一家工厂', m: 1, risk: 1, r35: 1, promo: 1.08 },
+  private: { n: '一家民企', m: 0.88, risk: 1.15, r35: 1.1, promo: 1.1 },
+  startup: { n: '一家创业公司', m: 1, hl: -1, risk: 2.5, r35: 1.5, gr: 1.05, promo: 1.12, ly: 0.85 },
+  factory: { n: '一家工厂', m: 0.95, risk: 1, r35: 1, promo: 1.08 },
   self: { n: '', m: 1, risk: 1, r35: 1, promo: 1.1 },
 };
 const O = (k?: string) => ORGS[k || 'self'] || ORGS.self;

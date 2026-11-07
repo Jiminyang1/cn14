@@ -303,9 +303,9 @@ export function monthDecisions() {
   if (J && J.priv && a >= 35 && a <= 48 && once('crisis') && yearly('crisis', (CUT35[S.job] ?? 0.01) * orgOf().r35)) d.push('crisis');
   // 跳槽：被别的公司挖，只说得通有雇主的工作（骑手、司机、个体户、小老板、务农不算）；刚进这家单位不满一年的，没人来挖
   // 工地上的活跟着包工头走，没有「被挖去别的公司」一说
-  // 外面来的 offer（抉择 jobhop）：在这家干满一年半、隔三年以上，每年约一成；格子放在工作上的多。三十五岁以后少一些。
+  // 外面来的 offer（抉择 jobhop）：在这家干满一年半、隔五年以上，每年不到一成；格子放在工作上的多。三十五岁以后少一些。
   // 一生只停下来问三回（隔五年以上），别的几回按性格自己定
-  if (working && J.risk > 0 && !SELF_EMP.has(S.job) && S.job !== 'build' && a >= 24 && a <= 52 && (S.empY || 0) >= 1.5 && gapOK('jobhop', 3) && yearly('jobhop', 0.12 * domK('work') * (a >= 35 ? 0.6 : 1))) d.push('jobhop');
+  if (working && J.risk > 0 && !SELF_EMP.has(S.job) && S.job !== 'build' && a >= 24 && a <= 52 && (S.empY || 0) >= 1.5 && gapOK('jobhop', 5) && yearly('jobhop', 0.08 * domK('work') * (a >= 35 ? 0.6 : 1))) d.push('jobhop');
   if (a >= 78 && once('oldcare') && yearly('oldcare', 0.3)) d.push('oldcare');
   if (S.indep && a >= 24 && a <= 65 && !S.flags.sibLoan && sibsAlive().some(s => s.age >= 22) && S.money > inc * 0.6 && gapOK('sibloan', 10) && yearly('sibloan', 0.015)) d.push('sibloan'); // 有兄弟姐妹的人一辈子约被借 0.6 次（估计）
   if (lb && !arrears && !(S.debt > 0) && S.money - inc * 1.5 > Math.max(inc * 0.5, lb * 0.2) && gapOK('prepay', 4) && yearly('prepay', 0.3)) d.push('prepay');
@@ -834,16 +834,16 @@ export const DEC = {
       const kyP = cross ? clamp(kaoyanP() - 0.1, 0.05, 0.9) : kaoyanP();
       if (lv === 6) {
         ch.push({ k: 'kaoyan', label: cross ? `跨专业考研，考${cross}` : S.flags.tier === 'top' || S.flags.tier === '211' ? '读研（保研或考研）' : '考研', sub: '再读三年' + studyNote(), p: kyP });
-        sc.kaoyan = ({ top: 1.1, '211': 0.8, ben1: 0.2, ben: -0.15 }[S.flags.tier] ?? -0.15) + 0.5 * c + 1.2 * flog(kyP / 0.35) + (cross ? 0.5 : 0) + (os.length ? 0 : 0.8) + noise('ky');
+        sc.kaoyan = ({ top: 2.4, '211': 2.1, ben1: 1.3, ben: 1.0 }[S.flags.tier] ?? 1.0) + 0.5 * c + 1.2 * flog(kyP / 0.35) + (cross ? 0.5 : 0) + (os.length ? 0 : 0.8) + noise('ky');
       }
       // 不想干这一行的：毕业就转行，去做想学的那一行里进得去的
       const tj = turnJob();
       if (tj) { ch.push({ k: 'turn', label: `转行去做${JOBS[tj].n}`, sub: '在这一行从头做起' }); sc.turn = 0.3 + 0.4 * r + noise('turn'); }
-      const ab = abroadChoice(lv); if (ab) { ch.push(ab.c); sc[ab.c.k] = -0.2 + (S.q >= 5 ? 0.6 : 0) + 0.3 * r + noise('ab'); } // 家里拿得出钱的：出国读研（content/backing.ts）
+      const ab = abroadChoice(lv); if (ab) { ch.push(ab.c); sc[ab.c.k] = 0.9 + (S.q >= 5 ? 0.6 : 0) + 0.3 * r + noise('ab'); } // 家里拿得出钱的：出国读研（content/backing.ts）
       // 学法学、中文、历史、哲学的，考公的多（这几个专业对口的岗位里，机关单位占一大块）
       const civW = ['法学', '汉语言文学', '历史', '哲学'].includes(S.flags.major) ? 0.6 : 0, cp = civilP();
       ch.push({ k: 'civil', label: '考公务员或事业编', sub: '全职备考', p: cp });
-      sc.civil = 0.65 + civW - 0.5 * r + 0.3 * n + (S.q >= 4 ? 0.3 : 0) + 0.8 * flog(cp / 0.35) + (os.length ? 0 : 0.6) + noise('civ');
+      sc.civil = 1.4 + civW - 0.5 * r + 0.3 * n + (S.q >= 4 ? 0.3 : 0) + 0.8 * flog(cp / 0.35) + (os.length ? 0 : 0.6) + noise('civ');
       ch.push({ k: 'spring', label: os.length ? '都不去，春招再找' : '春招再找', sub: '' }); sc.spring = (os.length ? -0.8 : 0.4) + 0.2 * c + noise('spr');
       // 一个 offer 都没有的：自己去大城市闯
       // 一个 offer 都没有的：自己去大城市闯，或者留在读书的那座城市接着找

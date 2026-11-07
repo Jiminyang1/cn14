@@ -98,7 +98,7 @@ export const luckK = (sd: number) => fexp(gauss(0, sd) - sd * sd / 2);
 export const EXP0 = 0.58, EXP5 = 0.95, EXP_PEAK = 1.16, EXP_PEAK_Y = 15, EXP_BLUE = 0.5;
 // gr：单位的「成长」（org.ts 的 gr）：涨了多少（相对起薪）再取 gr 次幂。大厂 1.12，往后涨得快；国企 0.9，起薪以后涨得慢
 // 坐办公室的起薪从 EXP0_DESK 起（2026-11：秋招 offer 上普通公司本科应届要有七八万到十来万，原来 0.58，新一线城市只有五六万），五年后一样涨到 EXP5
-export const EXP0_DESK = 0.7;
+export const EXP0_DESK = 0.62;
 export const expCurve = (y: number, age: number, jk?: string, gr = 1) => {
   const blue = !!(jk && JOBS[jk] && JOBS[jk].blue), e0 = blue ? EXP0 : EXP0_DESK;
   let k = y <= 5 ? e0 + (EXP5 - e0) * y / 5 : Math.min(EXP_PEAK, EXP5 + (EXP_PEAK - EXP5) * (y - 5) / (EXP_PEAK_Y - 5));

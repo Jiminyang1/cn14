@@ -53,7 +53,7 @@ export const grind = () => {
   return clamp(((S.fy?.study || 0) - (S.flags.fyU || 0)) / y, 0, 1.6);
 };
 export function gradLevel(spring = false) {
-  const lv = S.school === '硕士' ? 7 : S.school === '本科' ? 6 : 5;
+  const lv = S.school === '硕士' ? 7 : S.school === '本科' ? 6 : S.school ? 5 : S.edu;
   return (TIER_S[S.flags.tier] ?? (lv >= 6 ? 0 : -0.6)) + (S.st.kn - 58) / 15 + 0.6 * (grind() - 0.5) + (lv === 7 ? 0.5 : 0) + (HOT[S.flags.major] || 0) - (spring ? 0.8 : 0);
 }
 // 对口的岗位缺人的专业：offer 多一些（医院、学校、幼儿园年年招护士、老师），只加个数，不加大厂
@@ -88,16 +88,23 @@ function orgW(job: string, L: Loc, s: number): Record<string, number> {
 const spK = (org: string, s: number) => org === 'bigtech' ? 1 + 0.1 * clamp(s - 1.5, 0, 2) : 1;
 function makeOffer(job: string, org: string, L: Loc, s: number): Offer {
   const rs = rolesOf(job, org), role = rs.length ? wpick(rs.map(r => [r.n, r.w ?? 1])) as string : undefined;
-  const k = knWageK() * eduWageK(job) * luckK(0.12) * spK(org, s);
+  // 0.95：几个 offer 里挑年包高的那一份，挑出来的比同行平均高一截；拉回一点，让各行的平均不因为能挑而变高
+  const k = 0.95 * knWageK() * eduWageK(job) * luckK(0.12) * spK(org, s);
   return { org, job, role, L, k, pkg: Math.round(pkgOf(job, org, role, L, k, 0) / 1e3) * 1e3 };
 }
 /** 秋招（spring：春招）拿到的 offer：0–4 个，年包从高到低 */
 export function gradOffers(spring = false): Offer[] {
-  const s = gradLevel(spring), lv = S.school === '硕士' ? 7 : S.school === '本科' ? 6 : 5;
+  // 毕业那一刻学历还没记上（gradApply 里才记）：按要拿到的学历找（专业对口、学历溢价都看它）
+  const lv = S.school === '硕士' ? 7 : S.school === '本科' ? 6 : S.school === '大专' ? 5 : S.edu, e0 = S.edu;
+  S.edu = Math.max(S.edu, lv);
+  try { return gradOffers0(spring, lv); } finally { S.edu = e0; }
+}
+function gradOffers0(spring: boolean, lv: number): Offer[] {
+  const s = gradLevel(spring);
   const n = clamp(Math.floor(1.6 + 0.8 * s + (DEMAND[S.flags.major] || 0) + gauss(0, 0.7)), 0, lv >= 6 ? 4 : 3);
   // 去哪些城市投：读得好的多投大城市；读书的那座城市、老家的省会、老家
   const U = uniLoc(), H = homeCity(), cap = cityLoc(S.home.p, PBY[S.home.p].cities[0]);
-  const cities: [Loc, number][] = [...['北京', '上海', '深圳', '广州', '杭州', '成都'].map(c => [bigLoc(c), clamp(0.55 + 0.35 * s, 0.25, 1.3) * (c === '成都' ? 0.6 : 1)] as [Loc, number]),
+  const cities: [Loc, number][] = [...['北京', '上海', '深圳', '广州', '杭州', '成都'].map(c => [bigLoc(c), clamp(0.4 + 0.35 * s, 0.2, 1.2) * (c === '成都' ? 0.6 : 1)] as [Loc, number]),
     ...(U && !BIG[U.city] ? [[U, 1.5] as [Loc, number]] : []), [cap, 1], ...(H.city !== cap.city ? [[H, s < 0.5 ? 0.8 : 0.4] as [Loc, number]] : [])];
   const out: Offer[] = [];
   for (let tries = 0; out.length < n && tries < n * 4; tries++) {
@@ -117,15 +124,16 @@ export function gradOffers(spring = false): Offer[] {
 export function vocOffers(job: string): Offer[] {
   if (!Object.keys(orgW(job, S.loc, 0)).length) return [];
   const H = homeCity(), M = migrantCity();
-  const ls: Loc[] = [H, ...(M.city !== H.city ? [M] : [])];
-  return ls.map(L => makeOffer(job, wpick(orgW(job, L, -0.5)) as string, L, -0.5)).sort((a, b) => b.pkg - a.pkg);
+  const ls: Loc[] = [H, ...(M.city !== H.city ? [M] : [])], e0 = S.edu;
+  S.edu = Math.max(S.edu, 4); // 职高毕业的学历（vocgrad 的 apply 里才记）
+  try { return ls.map(L => makeOffer(job, wpick(orgW(job, L, -0.5)) as string, L, -0.5)).sort((a, b) => b.pkg - a.pkg); } finally { S.edu = e0; }
 }
 
 // ===== 自动的人生挑哪一份 =====
 // 打分（不抽签）：钱（年包相对当地的工资水平，家里穷的更看重钱）、性格（敢闯的去大厂、创业公司，求稳的、敏感的去国企、体制内，
 // 外向的去外企）、家境（家里过得好的更愿意求稳、回家）、离家远近；再加一点按种子定的偏好（seedRoll），同样处境的人不总是选同一项
 export function offerScore(o: Offer, tag: string) {
-  const money = (S.q <= 2 ? 1.8 : 1.4) * flog(o.pkg / wageBase(o.L)) + 0.5 * flog(o.pkg / 1e5);
+  const money = (S.q <= 2 ? 2.2 : 1.8) * flog(o.pkg / wageBase(o.L)) + 0.5 * flog(o.pkg / 1e5);
   const r = pz('r'), n = pz('n'), e = pz('e'), a = pz('a');
   const aff = o.org === 'bigtech' ? 0.5 * r - 0.3 * n : o.org === 'startup' ? 0.6 * r - 0.4 - 0.2 * n : o.org === 'foreign' ? 0.3 * e + 0.15
     : ['csoe', 'soe', 'bank', 'cbank', 'inst', 'gov'].includes(o.org) ? -0.5 * r + 0.3 * n + 0.2 + (S.q >= 4 ? 0.3 : 0) : 0;
@@ -158,9 +166,9 @@ export function hopOffers(): Offer[] {
   const kinds: [string, number, string, Loc, number][] = [];
   if (btOK && a < 45) kinds.push(['bigtech', (old ? 0.12 : 1) * (inBt ? 2 : 1.4) * (1 + 0.15 * lvlNow()), 'bigtech', B ? S.loc : bigLoc(wpick(bigs.map(c => [c, 1])) as string), cur === 'bigtech' ? 1.15 : 0.9]);
   if (desk && B && cur !== 'foreign') kinds.push(['foreign', 0.7, 'foreign', S.loc, 0.95]);
-  if (desk && B && job !== 'engineer' && a < 42) kinds.push(['startup', old ? 0.25 : 0.9, 'startup', S.loc, 1.25]);
-  kinds.push(['same', 1.1, cur === 'self' ? 'private' : cur, S.loc, 1.12]);
-  if (S.loc.kind !== 'big' && a < 40) kinds.push(['city', 1, desk ? (cur === 'bigtech' ? 'bigtech' : 'private') : cur, bigLoc(wpick(bigs.map(c => [c, 1])) as string), 1.1]);
+  if (desk && B && job !== 'engineer' && a < 42) kinds.push(['startup', old ? 0.25 : 0.9, 'startup', S.loc, 1.2]);
+  kinds.push(['same', 1.1, cur === 'self' ? 'private' : cur, S.loc, 1.08]);
+  if (S.loc.kind !== 'big' && a < 40) kinds.push(['city', 0.5, desk ? (cur === 'bigtech' ? 'bigtech' : 'private') : cur, bigLoc(wpick(bigs.map(c => [c, 1])) as string), 1]);
   if (desk && !['csoe', 'soe', 'bank'].includes(cur)) kinds.push(['stable', old ? 1.4 : 0.8, job === 'sales' ? (cur === 'cbank' ? 'bank' : 'cbank') : job === 'tech' ? wpick({ bank: 1, csoe: 1, soe: 1 }) as string : wpick({ csoe: 1, soe: 1.5 }) as string, S.loc, 0.95]);
   if (job === 'skilled' && cur !== 'soe') kinds.push(['stable', 0.8, 'soe', S.loc, 0.95]);
   if (away) kinds.push(['home', old ? 1.4 : 0.7, desk ? 'private' : cur, H.kind === 'rural' ? cityLoc(S.home.p, PBY[S.home.p].cities[0]) : H, 1.05]);
