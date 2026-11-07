@@ -1,7 +1,7 @@
 // 你自己的账：经济独立、每个月的收入和开销。
 
 import { fexp, fpow } from './fmath';
-import { JOBS, RESID_LOW, RESID_PENSION_JOBS, expK, wageMonth } from './career';
+import { JOBS, RESID_LOW, RESID_PENSION_JOBS, expK, jobM, wageMonth } from './career';
 import { PBY } from './data';
 import { S } from './state';
 import { clamp, gauss } from './rng';
@@ -178,7 +178,7 @@ export function moneyMonth(m: number) {
   let gross = 0, net = 0, hpfOwn = 0, myW = 0;
   if (working) {
     wageMonth(); // 比同龄同行多涨的工资慢慢回落（career.ts）
-    myW = H.wb * J.m * S.wageK * expK() * incomeLuck(J.v); // 一年的税前工资，即 wageRate() × 收入运气
+    myW = H.wb * jobM() * S.wageK * expK() * incomeLuck(J.v); // 一年的税前工资，即 wageRate() × 收入运气
     const pay = myPay(myW, mate);
     gross += myW / MONTHS; net += pay.net / MONTHS; hpfOwn = pay.hpf / MONTHS;
     if (!S.flags.noSI) penMonth(penBase(myW, S.job, S.loc.p) / MONTHS);
@@ -468,7 +468,7 @@ export function monthlyPay(): { gross: number; net: number } {
   return { gross: x, net: x };
 }
 // 当前工作的年薪（税前，不含个体户、销售的年度波动）
-export const wageRate = () => { const J = JOBS[S.job]; return J && J.m ? wageBase() * J.m * S.wageK * expK() : 0; };
+export const wageRate = () => { const J = JOBS[S.job]; return J && J.m ? wageBase() * jobM() * S.wageK * expK() : 0; };
 /** 夫妻俩谁的税前工资高（配偶退休、没有工作时是 0） */
 const mateGross = (mate: Partner | null) => mate && !mate.retired && mate.jk ? mate.inc : 0;
 const marriedMate = () => S.fam.married && S.fam.partner && S.fam.partner.alive ? S.fam.partner : null;

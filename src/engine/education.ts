@@ -49,6 +49,8 @@ export function schoolStart() {
   S.flags.toSchool = null;
   if (T.loc && T.loc.city !== S.loc.city) { log(`开学了，去${T.loc.city}报到。`, 'ev'); moveTo(T.loc); }
   S.school = T.s; S.schoolEnd = T.end;
+  // 大学（读研）这几年放在学习上的多少，毕业秋招时看（content/offers.ts 的 grind）
+  if (T.s === '本科' || T.s === '大专' || T.s === '硕士') S.flags.fyU = S.fy?.study || 0;
   if (T.doc) addDoc('school', '学籍卡', [...T.doc, ['入学', `${T.y}年`]]);
 }
 // 被录取：发录取通知书，记下学校层次和专业；9 月开学时搬去读书的城市（admit）。本科临床医学读五年（docs.ts 的 uniYears）

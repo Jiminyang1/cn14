@@ -4,6 +4,7 @@ import { EDU_LV } from './education';
 import { CAUSE } from './mortality';
 import { BIG, PBY } from './data';
 import { JOBS, RESID_LOW, mainJob, mainWork } from './career';
+import { orgName } from './org';
 import { mjStuck } from './content/major';
 import { wan } from './format';
 import { FOCUS } from './focus';
@@ -556,6 +557,8 @@ const TIME_LINE: Record<string, (he: string) => string> = {
 
 // 「做得最久的是进城务工」不通，这几样换个说法
 const JOB_WORD: Record<string, string> = { 进城务工: '进城打工', 务农: '种地', 个体户: '开小店' };
+// 「在一家互联网大厂写了12年代码」：[动词, 宾语]
+const ORG_DO: Record<string, [string, string]> = { tech: ['写', '代码'], teacher: ['教', '书'], doctor: ['当', '医生'], nurse: ['当', '护士'], civil: ['干', ''], clerk: ['坐', '办公室'], sales: ['跑', '销售'] };
 /** 一段小传：出身、读书和发小、工作和城市、这一生最少见的两三件事、感情、家人、时间放在哪里、回头看。每句都从这一生的状态里拼出来 */
 export function lifeStory(L: Life): string[] {
   const he = L.sex === 'M' ? '他' : '她', P = PBY[L.born], out: string[] = [];
@@ -576,8 +579,11 @@ export function lifeStory(L: Life): string[] {
   }
   const job = mainJob(L);
   if (job) {
-    const cities = [...new Set(L.jobs.map(j => j.city))];
-    out.push(`${he}做得最久的是${JOB_WORD[job] || job}${cities.length > 1 ? `，先后在${cities.slice(0, 4).join('、')}工作过` : cities[0] ? `，在${cities[0]}` : ''}。${TH('work')?.t ?? ''}`);
+    const cities = [...new Set(L.jobs.map(j => j.city))], mw = mainWork(L);
+    // 在哪类单位干了多少年（org.ts）：「在一家互联网大厂写了12年代码」；没有单位的（种地、开店、跑外卖）不写
+    const on = mw.org && mw.org !== 'self' && mw.oy >= 2 ? orgName(mw.org, mw.job) : '', yr = Math.round(mw.oy), dv = ORG_DO[mw.job];
+    const where = on ? `，在${on}${dv ? `${dv[0]}了${yr}年${dv[1]}` : `干了${yr}年`}` : '';
+    out.push(`${he}做得最久的是${JOB_WORD[job] || job}${where}${cities.length > 1 ? `，先后在${cities.slice(0, 4).join('、')}工作过` : cities[0] ? `，在${cities[0]}` : ''}。${TH('work')?.t ?? ''}`);
   }
   const ms = storyMoments(L);
   if (ms.length) out.push(ms.map(m => m.t).join(''));

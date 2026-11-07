@@ -3,7 +3,7 @@
 
 import { gradDoc, lastDoc, markDoc, marryDoc, schoolRows, unitName, vocSchool } from '../docs';
 import type { Choice, Partner } from '../types';
-import { fpow } from '../fmath';
+import { flog, fpow } from '../fmath';
 import { BIG, BIRTH_TOTAL, NATION, PBY } from '../data';
 import { CAUSE } from '../mortality';
 import { EDU_LV, HS_NAME, admit, enroll, pickMajor, gkCandidates, gkLines, gkPool, gkRank, gkResolve, gkScore, gkShock, hsTier, schoolStart, tutorFee } from '../education';
@@ -15,7 +15,7 @@ import { LOVE_COLD, MEET_HOW, togYrs, READY0, READY_K, becameJob, breakUp, bianz
 import { S } from '../state';
 import { log, logLater, nth, nthOf, seedSay, vary } from '../journal';
 import { badCredit, houseAt, houseUp, upsize, rentY, buyNow, houseHelp, houseHere, houseHome, inlawHelp, mate, foreclose, hhIncome, loanBal, loanArrears, loanPayY, planSub, prepayLoans, sellHouse, sellInherited } from '../housing';
-import { awayFromHome, cityLoc, farFromParents, homeCity, migrantCity, moveTo, placeCons, placeHp, placeInc, placeLive, placeName } from '../place';
+import { awayFromHome, cityLoc, farFromParents, homeCity, migrantCity, moveTo, placeCons, placeHp, placeInc, placeLive, placeName, wageBase } from '../place';
 import { babyP, canBaby, conceive, kidsAlive, sibsAlive, sibsWord } from '../family';
 import { MONTHS, calMonth, calYear, perMonth } from '../monthly';
 import { livingCost, styleOf } from '../budget';
@@ -75,7 +75,9 @@ import { wedLocal } from './origin';
 import { abroadChoice, abroadHead, famPays, goAbroad, houseHelpWord, illBack, studyNote } from './backing';
 import { heirShares, inheritSplit, nurseY } from '../household';
 import { KEEP, goHomeOld, jumpShip, lastJob, layOff, listDue, rehireText, severance, startRehire, startSnowbird } from '../turns';
-import { shape } from '../personality';
+import { pz, shape } from '../personality';
+import { type Offer, byScore, curPkg, gradOffers, hopOffers, noise, offerChoice, offerScore, payW, pkgW, roleDo, takeOffer, vocOffers } from './offers';
+import { orgName, orgOf } from '../org';
 import { DIBAO_M, DOWNSIZE_K, KID_ADV_Y, PAR_SHARE, SELL_K, askKids, askParents, parentsCan, dibaoOK, downsize, freshOut, grownKids, kidSupportY, parWord, tightDue, tightText } from '../tight';
 import { hobby } from '../hobby';
 
@@ -248,7 +250,10 @@ export function monthDecisions() {
   const a = S.age, f = S.fam, d = [], J = JOBS[S.job], working = !!J && J.m > 0;
   // ---- 由状态触发：一出现就排 ----
   if (S.flags.ill && !S.flags.ill.treat) d.push('illness');
-  if (S.job === 'seeking' && !S.school && !S.flags.hunt && !S.flags.disabled) { // 中风致残的不再找工作
+  // 等春招的：到了春天投一轮（抉择 spring），这之前不问「还没有工作」
+  if (S.flags.spring != null && (S.job !== 'seeking' || S.school)) S.flags.spring = undefined;
+  if (S.flags.spring != null) { if (nowM() >= S.flags.spring) d.push('spring'); }
+  else if (S.job === 'seeking' && !S.school && !S.flags.hunt && !S.flags.disabled) { // 中风致残的不再找工作
     // 公务员考试一年一次：上次考完满 12 个月才再问要不要再考，中间这一年在家备考
     if (S.flags.civilRetry && a < 35) { if (nowM() - (S.flags.civilAt ?? -Infinity) >= 12) d.push('civilretry'); }
     else d.push('seek');
@@ -294,10 +299,13 @@ export function monthDecisions() {
   // 人到中年，在外地，爸妈老了：回不回老家（一生只问一次；爸妈病了是另一个抉择 parentcare）
   if (working && a >= 38 && a <= 52 && awayFromHome() && !S.flags.parWithMe && !S.flags.disabled && S.job !== 'civil' && oldParent() && once('homeback') && yearly('homeback', 0.2)) d.push('homeback');
   // 每年 1%：在私企干到 48 岁的约一成会遇到（智联招聘：46–50 岁求职者 11.5% 曾因年龄被裁，见 DATA.md）；这一年出过的，裁员名单不再出现（见 layofflist）
-  if (J && J.priv && a >= 35 && a <= 48 && once('crisis') && yearly('crisis', CUT35[S.job] ?? 0.01)) d.push('crisis');
+  // 单位不一样，三十五岁这一关的险也不一样（org.ts 的 r35）：大厂高得多，国企、银行几乎没有
+  if (J && J.priv && a >= 35 && a <= 48 && once('crisis') && yearly('crisis', (CUT35[S.job] ?? 0.01) * orgOf().r35)) d.push('crisis');
   // 跳槽：被别的公司挖，只说得通有雇主的工作（骑手、司机、个体户、小老板、务农不算）；刚进这家单位不满一年的，没人来挖
   // 工地上的活跟着包工头走，没有「被挖去别的公司」一说
-  if (working && J.risk > 0 && !SELF_EMP.has(S.job) && S.job !== 'build' && a >= 24 && a <= 50 && (S.empY || 0) >= 1 && gapOK('jobhop', 6) && yearly('jobhop', 0.07 * domK('work'))) d.push('jobhop');
+  // 外面来的 offer（抉择 jobhop）：在这家干满一年半、隔三年以上，每年约一成；格子放在工作上的多。三十五岁以后少一些。
+  // 一生只停下来问三回（隔五年以上），别的几回按性格自己定
+  if (working && J.risk > 0 && !SELF_EMP.has(S.job) && S.job !== 'build' && a >= 24 && a <= 52 && (S.empY || 0) >= 1.5 && gapOK('jobhop', 3) && yearly('jobhop', 0.12 * domK('work') * (a >= 35 ? 0.6 : 1))) d.push('jobhop');
   if (a >= 78 && once('oldcare') && yearly('oldcare', 0.3)) d.push('oldcare');
   if (S.indep && a >= 24 && a <= 65 && !S.flags.sibLoan && sibsAlive().some(s => s.age >= 22) && S.money > inc * 0.6 && gapOK('sibloan', 10) && yearly('sibloan', 0.015)) d.push('sibloan'); // 有兄弟姐妹的人一辈子约被借 0.6 次（估计）
   if (lb && !arrears && !(S.debt > 0) && S.money - inc * 1.5 > Math.max(inc * 0.5, lb * 0.2) && gapOK('prepay', 4) && yearly('prepay', 0.3)) d.push('prepay');
@@ -582,14 +590,24 @@ function gradApply(k: string, ctx: any) {
       if (ctx.cross) { S.flags.major = ctx.cross; S.flags.mjMeh = undefined; if (S.flags.mjSw) S.flags.mjSw.cross = 1; return { t: `跨专业考上了${ctx.cross}的研究生。`, k: 'good', pic: 'master' }; }
       return { t: base >= 0.6 && chance(0.5) ? '拿到了保研名额，免试读研。' : '考上了研究生。', k: 'good', pic: 'master' };
     }
-    // 没考上的是岔路口，但不是人生大事（small）：什么都没发生，接下来找工作
-    quitJob(); return { t: '考研差了几分，没上线。先找工作吧。', k: 'bad', f: '2026年考研报名343万人，2025年硕士招生123.7万人', small: 1 };
+    // 没考上的是岔路口，但不是人生大事（small）：什么都没发生，等春招（应届生身份还在）
+    quitJob(); S.flags.spring = nowM() + 1;
+    return { t: '考研差了几分，没上线。秋招已经过了，只能等春招。', k: 'bad', f: '2026年考研报名343万人，2025年硕士招生123.7万人', small: 1 };
   }
   if (k === 'civil') { const r = civilTry(); return r.k === 'bad' ? { ...r, small: 1 } : r; }
+  // 拿着 offer 去的：去哪座城市、哪类单位、做什么、年包多少，都是 offer 上写的
+  if (k[0] === 'o') {
+    const o: Offer = ctx.os[+k.slice(1)], moved = o.L.city !== S.loc.city;
+    takeOffer(o);
+    return seedSay('gradOffer', [`${moved ? `去了${o.L.city}，` : `留在了${o.L.city}，`}进了${orgName()}，${roleDo()}。第一年的${payW(o).replace(' ', '是')}。`,
+      `${moved ? `拖着行李箱到了${o.L.city}。` : ''}入职${orgName()}，${roleDo()}，${payW(o).replace(' ', '')}。`]);
+  }
+  // 都不去，等春招：秋招的 offer 都推了，先在家待几个月（春招在第二年三月前后，抉择 spring）
+  if (k === 'spring') { quitJob(); S.flags.spring = nowM() + ri(6, 9); return { t: ctx.os?.length ? '秋招的offer都推了，打算春招再试一次。' : '秋招没有着落，打算春招再试一次。', small: 1 }; }
   // 毕业即失业：16–24 岁（不含在校生）调查失业率 2026 年 8 月为 18.9%
-  // 毕业半年后未落实去向：双一流 8.1%、地方本科 14.4%、高职 11.9%（麦可思 2024/2025 届）
-  if (chance({ top: 0.08, '211': 0.09, ben1: 0.13, ben: 0.145, zhuan: 0.12 }[S.flags.tier] || 0.14)) { if (k === 'big') { const city = wpick({ 深圳: 3, 上海: 3, 北京: 3, 杭州: 2, 广州: 2, 成都: 1.5 }); moveTo(cityLoc(BIG[city].p, city)); } else if (k === 'home') moveTo(homeCity()); quitJob(); return { t: `投了几十份简历，毕业时还没有找到工作。`, k: 'bad', f: '2024届本科毕业生半年后去向落实率：“双一流”高校91.9%，地方本科85.6%（麦可思）' }; }
-  if (k === 'big') { const city = wpick({ 深圳: 3, 上海: 3, 北京: 3, 杭州: 2, 广州: 2, 成都: 1.5 }); moveTo(cityLoc(BIG[city].p, city)); hire(gradJob()); return `去了${city}，成了一名${JOBS[S.job].n}。`; }
+  // 毕业半年后未落实去向：双一流 8.1%、地方本科 14.4%、高职 11.9%（麦可思 2024/2025 届）。没拿 offer、自己去找的才有这一下，所以高一些
+  if (chance(1.5 * ({ top: 0.08, '211': 0.09, ben1: 0.13, ben: 0.145, zhuan: 0.12 }[S.flags.tier] || 0.14))) { if (k === 'big') { const city = wpick({ 深圳: 3, 上海: 3, 北京: 3, 杭州: 2, 广州: 2, 成都: 1.5 }); moveTo(cityLoc(BIG[city].p, city)); } else if (k === 'home') moveTo(homeCity()); quitJob(); return { t: `投了几十份简历，毕业时还没有找到工作。`, k: 'bad', f: '2024届本科毕业生半年后去向落实率：“双一流”高校91.9%，地方本科85.6%（麦可思）' }; }
+  if (k === 'big') { const city = wpick({ 深圳: 3, 上海: 3, 北京: 3, 杭州: 2, 广州: 2, 成都: 1.5 }); moveTo(cityLoc(BIG[city].p, city)); hire(gradJob()); return `去了${city}，${didJob()}。`; }
   if (k === 'stay') { hire(gradJob()); return `留在了${S.loc.city}，${didJob()}。`; }
   if (k === 'turn') { hire(ctx.tj); eff({ h: 2 }); return `没去找${S.flags.major}对口的工作，在${S.loc.city}${didJob()}，从头学起。`; }
   const back = awayFromHome();
@@ -773,14 +791,19 @@ export const DEC = {
     fork: true,
     build: () => {
       const mj = S.flags.vocMj, v = VOC_FIRST[mj] || VOC_FIRST.数控技术;
+      // 学的是能进单位的（数控、护理、学前、会计……）：学校推荐的一两份工作列出来（content/offers.ts 的 vocOffers），写单位、岗位、城市、月薪；
+      // 学烹饪、美容美发的从学徒干起，没有 offer
+      const os = vocOffers(v.job), first: Choice[] = os.length ? os.map((o, i) => ({ ...offerChoice(o, 'o' + i), w: 2 / os.length, tilt: { r: -0.2 } }))
+        : [{ k: 'skilled', label: v.label, sub: v.sub, w: 2, tilt: { r: -0.2 } }];
       return {
-        title: '职高毕业', body: `三年职高读完了。${mj ? `你学的是${mj}。` : ''}`, fact: v.job === 'skilled' ? '技术工人是中国制造业长期紧缺的岗位' : undefined,
-        choices: [{ k: 'skilled', label: v.label, sub: v.sub, w: 2, tilt: { r: -0.2 } }, { k: 'zhuan', label: '考高职，读大专', sub: '再读三年', w: 4, tilt: { c: 0.4 } }, { k: 'city', label: '去大城市打工', sub: '', w: 1.5, tilt: { r: 0.3, e: 0.2 } }],
+        title: '职高毕业', body: `三年职高读完了。${mj ? `你学的是${mj}。` : ''}${os.length ? '学校推荐了几个工作的去处。' : ''}`, fact: v.job === 'skilled' ? '技术工人是中国制造业长期紧缺的岗位' : undefined,
+        choices: [...first, { k: 'zhuan', label: '考高职，读大专', sub: '再读三年', w: 4, tilt: { c: 0.4 } }, { k: 'city', label: '去大城市打工', sub: '', w: 1.5, tilt: { r: 0.3, e: 0.2 } }], ctx: { os },
       };
     },
-    apply: k => {
+    apply: (k, c) => {
       S.edu = Math.max(S.edu, 4); S.school = null; markDoc('school', '已毕业', 'blue'); gradDoc(4);
       const vm = S.flags.vocMj;
+      if (k[0] === 'o') { const o: Offer = c.os[+k.slice(1)], moved = o.L.city !== S.loc.city; takeOffer(o); return `${moved ? `去了${o.L.city}，` : `在${o.L.city}，`}进了${orgName()}，${roleDo()}，${payW(o)}。`; }
       if (k === 'skilled') { const v = VOC_FIRST[vm] || VOC_FIRST.数控技术, L = S.loc.kind === 'rural' ? migrantCity() : null; hire(v.job, L); return v.t(S.loc.city); }
       // 专业在考上的时候就定下（原来开学以后另起一行「你的专业是……」）；职高学的是什么，大专多半接着学相近的
       if (k === 'zhuan') {
@@ -794,34 +817,72 @@ export const DEC = {
     },
   },
 
+  // 毕业去向：秋招拿到的 offer（content/offers.ts）一份一份列出来，只写单位类型 · 岗位 · 城市和年包；
+  // 外加都不去等春招（差一档）、考研、考公、回家乡找。读得好、学校好、大学里刷题实习的多，offer 多、去大厂的多；冷门专业、大专的少。
+  // 自动的人生按性格和家境打分挑一项（offers.ts 的 byScore），不抽签
   graduate: {
     fork: true,
-    // 毕业即失业（下面 apply 里按学校层次那一下）是去大城市、留下、回家乡都有的风险，不算哪一条路「成没成」，不画几率
     build: () => {
-      const lv = { 大专: 5, 本科: 6, 硕士: 7 }[S.school], top = ['top', '211'].includes(S.flags.tier);
-      const ch = [];
+      const lv = { 大专: 5, 本科: 6, 硕士: 7 }[S.school], ch: Choice[] = [], sc: Record<string, number> = {}, top = ['top', '211'].includes(S.flags.tier);
+      const r = pz('r'), c = pz('c'), n = pz('n');
+      const os = gradOffers();
+      os.forEach((o, i) => { ch.push(offerChoice(o, 'o' + i)); sc['o' + i] = offerScore(o, 'g' + i); });
+      const best = os.length ? Math.max(...os.map((o, i) => sc['o' + i])) : -1;
       // 深造率：中上游 985 约 53%–75%，211 约 50%–64%，地方本科国内读研约 14%（各校就业质量报告、麦可思）
       // 读着不喜欢的专业（content/major.ts 的 mjMeh）：考研可以换个方向，跨专业考想学的那个（难一些；临床、护理跨不过去）
       const dream = S.flags.mjMeh && S.flags.mjMeh === S.flags.major ? mjDream() : null, cross = lv === 6 && !!dream && dream !== '临床医学' && dream !== '护理' ? dream : null;
       const kyP = cross ? clamp(kaoyanP() - 0.1, 0.05, 0.9) : kaoyanP();
-      if (lv === 6) ch.push({ k: 'kaoyan', label: cross ? `跨专业考研，考${cross}` : S.flags.tier === 'top' || S.flags.tier === '211' ? '读研（保研或考研）' : '考研', sub: '再读三年' + studyNote(), w: { top: 9, '211': 6, ben1: 3, ben: 2.5 }[S.flags.tier] || 2, tilt: { c: 0.4 }, p: kyP });
+      if (lv === 6) {
+        ch.push({ k: 'kaoyan', label: cross ? `跨专业考研，考${cross}` : S.flags.tier === 'top' || S.flags.tier === '211' ? '读研（保研或考研）' : '考研', sub: '再读三年' + studyNote(), p: kyP });
+        sc.kaoyan = ({ top: 1.1, '211': 0.8, ben1: 0.2, ben: -0.15 }[S.flags.tier] ?? -0.15) + 0.5 * c + 1.2 * flog(kyP / 0.35) + (cross ? 0.5 : 0) + (os.length ? 0 : 0.8) + noise('ky');
+      }
       // 不想干这一行的：毕业就转行，去做想学的那一行里进得去的
       const tj = turnJob();
-      if (tj) ch.push({ k: 'turn', label: `转行去做${JOBS[tj].n}`, sub: '在这一行从头做起', w: 1.5, tilt: { r: 0.3 } });
-      const ab = abroadChoice(lv); if (ab) ch.push(ab.c); // 家里拿得出钱的：出国读研（content/backing.ts）
+      if (tj) { ch.push({ k: 'turn', label: `转行去做${JOBS[tj].n}`, sub: '在这一行从头做起' }); sc.turn = 0.3 + 0.4 * r + noise('turn'); }
+      const ab = abroadChoice(lv); if (ab) { ch.push(ab.c); sc[ab.c.k] = -0.2 + (S.q >= 5 ? 0.6 : 0) + 0.3 * r + noise('ab'); } // 家里拿得出钱的：出国读研（content/backing.ts）
       // 学法学、中文、历史、哲学的，考公的多（这几个专业对口的岗位里，机关单位占一大块）
-      const civW = ['法学', '汉语言文学', '历史', '哲学'].includes(S.flags.major) ? 3.5 : 2;
-      ch.push({ k: 'civil', label: '考公务员或事业编', sub: '稳定，但竞争激烈', w: civW, tilt: { r: -0.3, c: 0.2 }, p: civilP() });
-      ch.push({ k: 'big', label: '去大城市找工作', sub: '工资高，房租也高', w: top ? 4 : 2, tilt: { r: 0.3, e: 0.2 } });
-      const U = S.flags.uni;
-      if (U && U.prov !== S.home.p && !BIG[U.city]) ch.push({ k: 'stay', label: `留在${U.city}工作`, sub: '读了几年书，已经熟悉这座城市', w: 2 });
-      ch.push({ k: 'home', label: awayFromHome() ? '回家乡找份工作' : '留在家乡找份工作', sub: '离家近，节奏慢', w: 2, tilt: { r: -0.2 } });
-      return { title: '毕业去向', body: `${abroadHead() || `${S.school}毕业了。`}${S.flags.major ? `你学的是${S.flags.major}。` : ''}`, fact: '2026届全国高校毕业生预计为1270万人', choices: ch, ctx: { lv, ab: ab?.a, kyP, cross, tj, sold: mjGradLine() } };
+      const civW = ['法学', '汉语言文学', '历史', '哲学'].includes(S.flags.major) ? 0.6 : 0, cp = civilP();
+      ch.push({ k: 'civil', label: '考公务员或事业编', sub: '全职备考', p: cp });
+      sc.civil = 0.65 + civW - 0.5 * r + 0.3 * n + (S.q >= 4 ? 0.3 : 0) + 0.8 * flog(cp / 0.35) + (os.length ? 0 : 0.6) + noise('civ');
+      ch.push({ k: 'spring', label: os.length ? '都不去，春招再找' : '春招再找', sub: '' }); sc.spring = (os.length ? -0.8 : 0.4) + 0.2 * c + noise('spr');
+      // 一个 offer 都没有的：自己去大城市闯
+      // 一个 offer 都没有的：自己去大城市闯，或者留在读书的那座城市接着找
+      if (!os.length) {
+        ch.push({ k: 'big', label: '去大城市找工作', sub: '' }); sc.big = 0.9 + 0.5 * r + (top ? 0.3 : 0) + noise('big');
+        const U = S.flags.uni;
+        if (U && U.prov !== S.home.p && !BIG[U.city]) { ch.push({ k: 'stay', label: `留在${U.city}接着找`, sub: '' }); sc.stay = 0.7 + noise('stay'); }
+      }
+      ch.push({ k: 'home', label: awayFromHome() ? '回家乡找份工作' : '留在家乡找份工作', sub: '' });
+      sc.home = 0.3 * pz('a') - 0.3 * r + (S.q >= 4 ? 0.3 : 0) + (os.length ? Math.min(0, -0.5 * best) : 0.9) + noise('home');
+      byScore(ch, sc);
+      const head = abroadHead() || `${S.school}毕业了。`;
+      const got = os.length ? `秋招投了一圈简历，拿到了${['', '一', '两', '三', '四'][os.length]}个offer。` : '秋招投了一圈简历，没有拿到offer。';
+      return { title: '毕业去向', body: `${head}${S.flags.major ? `你学的是${S.flags.major}。` : ''}${got}`, fact: '2026届全国高校毕业生预计为1270万人', choices: ch, ctx: { lv, ab: ab?.a, kyP, cross, tj, sold: mjGradLine(), os } };
     },
     apply: (k, ctx) => {
       // 读着不喜欢的专业，毕业那天单写一句（content/major.ts 的 mjGradLine），不和去向写在一起（「另一个你」说那一步只说去向）
       if (ctx.sold) log(ctx.sold, 'ev');
       return gradApply(k, ctx);
+    },
+  },
+
+  // 秋招都没去的、秋招没拿到 offer 的：第二年春天再投一轮，offer 少、差一档。不是岔路口（岔路口是毕业去向那一回）
+  spring: {
+    build: () => {
+      if (S.job !== 'seeking' || S.school) return null;
+      const os = gradOffers(true), ch: Choice[] = [], sc: Record<string, number> = {};
+      os.forEach((o, i) => { ch.push(offerChoice(o, 'o' + i)); sc['o' + i] = offerScore(o, 's' + i); });
+      ch.push({ k: 'any', label: '降低要求，有活先干着', sub: '' }); sc.any = -0.5 + noise('sany');
+      ch.push({ k: 'home', label: awayFromHome() ? '回家乡找份工作' : '托亲戚朋友打听', sub: '' }); sc.home = -0.3 + 0.3 * pz('a') + noise('shome');
+      byScore(ch, sc);
+      return { title: '春招', body: os.length ? `春招又投了一轮简历，拿到了${['', '一', '两', '三', '四'][os.length]}个offer。` : '春招又投了一轮简历，还是没有拿到offer。', choices: ch, ctx: { os } };
+    },
+    apply: (k, c) => {
+      S.flags.spring = undefined;
+      if (k[0] === 'o') { const o: Offer = c.os[+k.slice(1)], moved = o.L.city !== S.loc.city; takeOffer(o); return `${moved ? `去了${o.L.city}，` : ''}进了${orgName()}，${roleDo()}，${payW(o).replace(' ', '')}。`; }
+      if (k === 'any') { const job = pickJob({ L: S.loc.kind === 'rural' ? homeCity() : S.loc, grad: true, no: ['farmer'] }); S.flags.hunt = { at: nowM() + ri(1, 4), job }; return null; }
+      const away = awayFromHome(); moveTo(homeCity()); const job = pickJob({ L: S.loc, grad: true }); S.flags.hunt = { at: nowM() + ri(...HUNT.home), job, home: 1 };
+      return away ? `回到了${S.loc.city}，托亲戚朋友打听工作。` : null;
     },
   },
 
@@ -961,40 +1022,54 @@ export const DEC = {
     },
   },
 
-  // 跳槽不算岔路口：只是工资高一点、忙一点。一生只停下来问一回（第一回有人来挖你）；以后再有人来挖，按性格自己定
-  // （跳、留、拿着 offer 找领导谈），不替你辞职创业，时间线上接着写「又」
+  // 外面来的 offer：按履历来一两个（content/offers.ts 的 hopOffers），和留下来比：钱多、累、稳、编制、离家远近。
+  // 一生停下来问三回（隔五年以上）；别的几回按性格和处境自己定（byScore，不抽签），时间线上接着写「又」
   jobhop: {
-    quiet: d => askAgain('jobhop', 1, 0) ? false : autoPick({ ...d, choices: d.choices.filter(c => c.k !== 'boss') }),
+    fork: true,
+    quiet: () => !askAgain('jobhop', 3, 5),
     build: () => {
       if (!isWorking() || SELF_EMP.has(S.job)) return null;
-      const w = S.wageK, x = raise(RAISE.hop); S.wageK = w; // 先算一下能涨多少（不消耗随机数），选了跳槽时 apply 里照样再涨一次
-      const more = x >= 1.1 ? '一成多' : x >= 1.06 ? '一成左右' : '一点';
-      const ey = Math.floor(S.empY || 0), who = ({ tech: '以前的组长跳去了另一家公司，拉你过去', sales: '一家同行的公司约你喝茶，想挖你过去带团队', engineer: '一家对口的企业托猎头找到了你', factory: '另一家厂在招熟手，托老乡给你带话', migrant: '另一家厂在招熟手，托老乡给你带话', skilled: '另一家厂的车间主任托人来问，想请你过去带徒弟' } as Record<string, string>)[S.job] || '猎头打来电话，说另一家公司想要你';
+      const os = hopOffers(); if (!os.length) return null;
+      const cur = curPkg(), ey = Math.floor(S.empY || 0), on = orgName().replace(/^一家/, '现在这家').replace(/^一所/, '现在这所'), ch: Choice[] = [], sc: Record<string, number> = {};
+      const r = pz('r'), here = S.loc.city, mate = S.fam.married && S.fam.partner?.alive, kids = kidsAlive().some(k => k.age < 18 && withMe(k));
+      const own = !!S.house && S.house.city === here;
+      os.forEach((o, i) => {
+        ch.push(offerChoice(o, 'o' + i));
+        // 钱看实际多了多少（换了城市的按当地的工资水平折一下）；换城市的，成了家、孩子在这边上学、房子在这边的不愿意动
+        const gain = flog((o.pkg / wageBase(o.L)) / (Math.max(cur, 1) / wageBase(S.loc)));
+        const move = o.L.city !== here ? 0.5 + (mate ? 0.5 : 0) + (kids ? 0.4 : 0) + (own ? 0.4 : 0) - 0.3 * r : 0;
+        const home = o.L.p === S.home.p && awayFromHome() ? 0.4 + 0.3 * pz('a') + (S.age >= 35 ? 0.3 : 0) : 0;
+        const aff = o.org === 'bigtech' ? 0.4 * r - 0.3 * pz('n') - (S.age >= 32 ? 0.3 : 0) : o.org === 'startup' ? 0.6 * r - 0.5 : o.org === 'foreign' ? 0.2 + 0.2 * pz('e')
+          : ['csoe', 'soe', 'bank', 'cbank'].includes(o.org) ? 0.2 - 0.5 * r + 0.3 * pz('n') + (S.age >= 35 ? 0.4 : 0) : 0;
+        sc['o' + i] = 2.5 * gain + aff + home - move + noise('h' + i);
+      });
+      ch.push({ k: 'ask', label: '拿着offer找领导谈', sub: '', p: HOP_ASK }); sc.ask = -0.3 + 0.3 * pz('e') - 0.2 * pz('a') + noise('hask');
+      ch.push({ k: 'stay', label: `留在${on}`, sub: payW({ job: S.job, pkg: cur }) }); sc.stay = 0.15 + 0.2 * pz('a') + (ey >= 5 ? 0.2 : 0) + noise('hstay');
+      byScore(ch, sc);
+      const who = ({ tech: '以前的组长跳去了别处，拉你过去', sales: '同行约你喝茶，想挖你过去带团队', engineer: '猎头找到了你', factory: '老乡给你带话，别的厂在招熟手', migrant: '老乡给你带话，别的厂在招熟手', skilled: '别的厂托人来问，想请你过去带徒弟' } as Record<string, string>)[S.job] || '猎头打来电话';
+      const n = os.length > 1 ? '，手上有两个机会' : '';
       return {
-        title: '跳槽？', body: `${who}。对方开的工资高${more}，听说活也更多。你在现在这家${ey >= 1 ? `干了${ey}年` : '干了不到一年'}。`,
-        choices: [
-          { k: 'hop', label: '跳过去', sub: `工资高${more} · 更忙（健康↓）${ey >= 3 ? ` · 在这家攒的${ey}年工龄从头算` : ''}`, w: 2, tilt: { r: 0.3 } },
-          { k: 'ask', label: '拿着offer找领导谈', sub: '领导松口就涨一点工资，不松口就照旧', w: 1, tilt: { e: 0.3, a: -0.2 }, p: HOP_ASK },
-          { k: 'stay', label: '留在原来的地方', sub: ey >= 5 ? '熟门熟路，人头也熟' : '不折腾', w: 2.5, tilt: { a: 0.2 } },
-          { k: 'boss', label: '干脆辞职自己干', sub: `拿出约${wan(placeInc() * 1.2)}本钱，成不成看运气`, w: 0.4, tilt: { r: 0.5 } },
-        ],
-        ctx: { more },
+        title: '跳槽？', body: `${who}${n}。你在${on}${ey >= 1 ? `干了${ey}年` : '干了一年多'}，${payW({ job: S.job, pkg: cur }).replace(' ', '')}。`,
+        choices: ch, ctx: { os, cur },
       };
     },
-    // 第二回起没有弹窗：时间线上的那一句接着写「又」
+    // 第二回起常常没有弹窗：时间线上的那一句接着写「又」
     apply: (k, c) => {
       const n = nth('hopAsk');
-      if (k === 'stay') return n > 1 ? vary('hopStay', ['又有公司来挖你，你没挪窝。', '猎头又打来电话。你听完，说再考虑考虑，就没了下文。']) : null;
+      if (k === 'stay') return n > 1 ? { t: vary('hopStay', ['又有人来挖你，你没挪窝。', '猎头又打来电话。你听完，说再考虑考虑，就没了下文。']), small: 1 } : { t: '你想了几天，回绝了。', small: 1 };
       if (k === 'ask') {
         // 领导松不松口（选项上的几率）
-        if (chance(HOP_ASK)) { raise(1.05); return n > 1 ? '又有公司来挖你。你拿着offer去找领导，领导给你涨了一点工资，你留了下来。' : '你拿着offer去找领导谈。领导沉默了一会儿，给你涨了一点工资。'; }
-        return n > 1 ? '又有公司来挖你。你拿着offer去找领导，领导说「再看看」，就没了下文。你也没走。' : '你拿着offer去找领导谈。领导说「我理解，但今年真没有名额」。你没走。';
+        if (chance(HOP_ASK)) { raise(1.05); return { t: n > 1 ? '又有人来挖你。你拿着offer去找领导，领导给你涨了一点工资，你留了下来。' : '你拿着offer去找领导谈。领导沉默了一会儿，给你涨了一点工资。', small: 1 }; }
+        return { t: n > 1 ? '又有人来挖你。你拿着offer去找领导，领导说「再看看」，就没了下文。你也没走。' : '你拿着offer去找领导谈。领导说「我理解，但今年真没有名额」。你没走。', small: 1 };
       }
-      // 涨工资统一走 raise（career.ts）：涨得多的人越往上越难涨，实际涨幅可能不到 RAISE.hop
-      if (k === 'hop') { const w = S.wageK; hire(S.job); S.wageK = w; raise(RAISE.hop); eff({ hl: -2 }); const u = unitName(), to = u ? `跳槽到了${u}` : '跳槽到了新公司';
-        return nth('hop') === 1 ? seedSay('hop', [`${to}，工资涨了${c.more}。`, `${to}。入职那天领了新工牌、新电脑，工资涨了${c.more}。`, `交接完最后一个项目，${to}，工资涨了${c.more}。老同事给你建了个群，叫「常回来看看」。`])
-          : `又跳了一次槽，${u ? `这回是${u}` : '新公司的工牌换了个颜色'}。工资涨了${c.more}，加班也跟着涨了。`; }
-      eff({ money: -placeInc() * 1.2 }); hire(wpick({ boss: 1, shop: 1.5 })); return '辞了职，和朋友合伙做起了生意。';
+      // 钱怎么变的：坐办公室的说年包，体力活、护士说月薪（offers.ts 的 payW）
+      const o: Offer = c.os[+k.slice(1)], moved = o.L.city !== S.loc.city, pw = payW(o), mo = pw.startsWith('月薪'), amt = pw.replace(/^年包 |^月薪/, '');
+      const up = `${mo ? '月薪' : '年包'}${o.pkg >= c.cur * 1.05 ? `涨到了${amt}` : o.pkg >= c.cur * 0.97 ? `差不多，${amt}` : `少了一截，${amt}`}`;
+      const same = o.org === S.org; takeOffer(o); if (o.org === 'bigtech' || o.org === 'startup') eff({ hl: -2 });
+      const to = `${moved ? `去了${o.L.city}，` : ''}进了${same ? orgName().replace(/^一家/, '另一家') : orgName()}，${roleDo()}`;
+      const hn = nth('hop');
+      return hn === 1 ? seedSay('hop', [`跳槽了：${to}，${up}。`, `交接完最后一摊事，${to}。${up}。`, `${to}。入职那天领了新工牌，${up}。`])
+        : hn === 2 ? `又跳了一次槽，${to}。${up}。` : `这些年换了好几回工作，这回${to.replace(/^去了/, '去的是').replace(/^进了/, '进的是')}。${up}。`;
     },
   },
 

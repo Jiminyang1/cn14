@@ -1,7 +1,7 @@
 // 职业：收入公式、找工作、毕业去向、退休。
 
 import { endJobDoc, jobDoc, retireDoc, retirePension } from './docs';
-import { fexp } from './fmath';
+import { fexp, fpow } from './fmath';
 import { PBY } from './data';
 import { S } from './state';
 import { log, logLater, major, noteMoney, nth, nthOf, seedRoll, seedSay } from './journal';
@@ -16,6 +16,7 @@ import { MONTHS, approachPerMonth, calYear } from './monthly';
 import { INS_FLEX, socAvg } from './tax';
 import { nowM } from './calendar';
 import type { Loc } from './types';
+import { defOrg, defRole, orgM, orgName, orgOf, roleK } from './org';
 
 declare module './types' {
   interface Flags {
@@ -70,7 +71,9 @@ export const isWorking = () => !!(S.job && JOBS[S.job] && JOBS[S.job].m > 0);
 export const DORM_JOBS = new Set(['factory', 'migrant', 'build']);
 export const inDorm = () => DORM_JOBS.has(S.job) && !S.house && !S.fam.married;
 /** 「去了某地，___」：做的是哪一行。进城务工是一类人，不是一个岗位（原来写成「做了进城务工」）；后面的文字写它是流水线、厂里的活 */
-export const didJob = () => S.job === 'migrant' ? '进了一家厂打工' : `做了${JOBS[S.job].n}`;
+// 进了有名目的单位（大厂、外企、国企、银行）的，写上单位类型：「进了一家外企，做销售」
+const NAMED = new Set(['bigtech', 'foreign', 'csoe', 'soe', 'bank', 'cbank', 'startup']);
+export const didJob = () => S.job === 'migrant' ? '进了一家厂打工' : NAMED.has(S.org) ? `进了${orgName()}，${S.role ? `做${S.role}` : `当${JOBS[S.job].n}`}` : `做了${JOBS[S.job].n}`;
 // 学历溢价（同一行里）：CGSS 2010–2017 估计 高中/初中 1.20、大专/高中 1.25、本科/大专 1.17；一部分已体现在职业差异里，
 // 原来只取约一半（1.06 / 1.12 / 1.2 / 1.28）。工资对齐统计局时调大一些（估计）：麦可思 2025 届毕业半年后本科 6,435 元、高职 4,882 元，
 // 前程无忧 2025 年校招起薪 硕士 ÷ 本科约 1.58（大企业校招，偏高），原来的溢价做出来本科 ÷ 大专只有约 1.1
@@ -93,25 +96,40 @@ export const luckK = (sd: number) => fexp(gauss(0, sd) - sd * sd / 2);
 // 游戏里工资水平不随年份涨，扣掉每年约 4% 的普调后约 +50%）；Fang & Qiu（NBER 29523）：中国横截面收入在 35 岁前后最高，
 // 40 年工作经验约使收入涨 150%。体力活的曲线、50 岁以后的下降是估计
 export const EXP0 = 0.58, EXP5 = 0.95, EXP_PEAK = 1.16, EXP_PEAK_Y = 15, EXP_BLUE = 0.5;
-export const expCurve = (y: number, age: number, jk?: string) => {
-  let k = y <= 5 ? EXP0 + (EXP5 - EXP0) * y / 5 : Math.min(EXP_PEAK, EXP5 + (EXP_PEAK - EXP5) * (y - 5) / (EXP_PEAK_Y - 5));
-  if (jk && JOBS[jk] && JOBS[jk].blue) k = 1 + (k - 1) * EXP_BLUE;
+// gr：单位的「成长」（org.ts 的 gr）：涨了多少（相对起薪）再取 gr 次幂。大厂 1.12，往后涨得快；国企 0.9，起薪以后涨得慢
+// 坐办公室的起薪从 EXP0_DESK 起（2026-11：秋招 offer 上普通公司本科应届要有七八万到十来万，原来 0.58，新一线城市只有五六万），五年后一样涨到 EXP5
+export const EXP0_DESK = 0.7;
+export const expCurve = (y: number, age: number, jk?: string, gr = 1) => {
+  const blue = !!(jk && JOBS[jk] && JOBS[jk].blue), e0 = blue ? EXP0 : EXP0_DESK;
+  let k = y <= 5 ? e0 + (EXP5 - e0) * y / 5 : Math.min(EXP_PEAK, EXP5 + (EXP_PEAK - EXP5) * (y - 5) / (EXP_PEAK_Y - 5));
+  if (gr !== 1) k = e0 * fpow(k / e0, gr);
+  if (blue) k = 1 + (k - 1) * EXP_BLUE;
   return k * (age > 50 ? Math.max(0.85, 1 - 0.01 * (age - 50)) : 1);
 };
-export const expK = () => expCurve(S.jobY, S.age, S.job);
+export const expK = () => expCurve(S.jobY, S.age, S.job, orgOf().gr ?? 1);
+/** 这份工作的工资倍数：行当（JOBS 的 m）× 单位（org.ts）× 岗位（算法、管培生高一些） */
+export const jobM = (job = S.job, org = S.org, role = S.role) => (JOBS[job]?.m || 0) * orgM(org, job) * roleK(job, role);
+/** 这份工作每年对健康、幸福的影响：行当的加上单位的（大厂累，外企、国企松一些） */
+export const jobHl = () => (JOBS[S.job]?.hl || 0) + (orgOf().hl || 0);
+export const jobH = () => (JOBS[S.job]?.h || 0) + (orgOf().h || 0);
 // 还是同一行（跳槽、换城市、失业后重新找到老本行）：工龄和个人工资系数（升职加薪攒下的）都保留；换了行才从头算。
 // 每次 hire 都是进了一家新单位：在本单位的年数 empY 从头算（经济补偿按它算，见 turns.ts 的 severance）
-export function hire(job, L?) {
+// o：拿着 offer 入职的（content/offers.ts）：单位、岗位、个人工资系数 k（offer 上的年包就是按它算的）。
+// 没有 offer 的（失业后再找、回老家……）单位按这里的行情定（org.ts 的 defOrg，按种子挑，不耗随机数）
+export interface HireAs { org?: string; role?: string; k?: number }
+export function hire(job, L?, o: HireAs = {}) {
   if (isWorking()) endJobDoc('离职'); // 跳槽：上一份工作的证件写上怎么结束的
   if (L) moveTo(L);
   const same = job === (S.job === 'seeking' ? S.flags.lastJob : S.job) && JOBS[job] && JOBS[job].m > 0;
   S.job = job; S.empY = 0;
+  S.org = o.org || defOrg(job); S.role = o.role || defRole(job, S.org);
   goIndep();
-  if (!same) { S.jobY = 0; S.wageK = S.wageK0 = luckK(WAGE_SD) * knWageK() * eduWageK(job); }
+  if (!same) { S.jobY = 0; S.wageK = S.wageK0 = o.k ?? luckK(WAGE_SD) * knWageK() * eduWageK(job); }
+  else if (o.k != null) S.wageK = o.k;
   if (JOBS[job] && (JOBS[job].stable || JOBS[job].priv)) S.flags.empIns = 1;
   siStart(job);
   hpfStart(job);
-  S.jobs.push({ job, age: S.age, city: S.loc.city });
+  S.jobs.push({ job, age: S.age, city: S.loc.city, org: S.org });
   if (!S.headless) jobDoc(job);
 }
 // 这份工作交不交职工养老保险：小厂、小公司、按件计酬的活，不少是不给交的（工资里不扣，到手多一点），小老板自己交灵活就业的也有不交的。
@@ -143,11 +161,15 @@ export const WAGE_REV = 0.12, WAGE_G0 = 0.9, WAGE_G_MAX = 1.6;
 // · 每年的普调（2025 年平均约 4%：前程无忧 4.1%、美世 3.8%）不单独算：游戏里的工资水平不随年份涨，工龄曲线已经是扣掉普调以后的
 export const RAISE = { promo: 1.1, work: 1.05, hop: 1.12 };
 const WAGE_REV_M = approachPerMonth(WAGE_REV);
-/** 涨工资（k > 1）或降薪（k < 1）。涨幅随 g 接近上限递减，降薪照实算。返回实际的倍数 */
-export function raise(k: number) {
+/** 涨 k 倍（越接近上限涨得越少）以后的个人工资系数，不改状态：offer 上的年包按它算 */
+export function raisedK(k: number) {
   const k0 = S.wageK0 || S.wageK, g = S.wageK / k0;
   const g2 = k >= 1 ? Math.min(WAGE_G_MAX, g * (1 + (k - 1) * clamp((WAGE_G_MAX - g) / (WAGE_G_MAX - 1), 0, 1))) : g * k;
-  const x = g2 / g; S.wageK *= x; return x;
+  return k0 * g2;
+}
+/** 涨工资（k > 1）或降薪（k < 1）。涨幅随 g 接近上限递减，降薪照实算。返回实际的倍数 */
+export function raise(k: number) {
+  const w = raisedK(k), x = w / S.wageK; S.wageK = w; return x;
 }
 /** 每个在岗的月份：多涨（或少涨）的部分向 WAGE_G0 回落一点；超过上限的部分在这里截掉 */
 export function wageMonth() {
@@ -254,23 +276,25 @@ export function farmPension() {
 // 原来按单独的一段比、最后一段一直算到离世：二十多年的销售被四十九岁进的厂、一直「做」到九十四岁比了下去。
 // 种地没有退休证，六十五岁以后不算
 const WORK_END = 65;
-/** 做得最久的那一行，和这一行里待得最久的那座城市 */
-export function mainWork(L): { job: string; city: string } {
+/** 做得最久的那一行、这一行里待得最久的那座城市和那类单位（org.ts）；y 是在这一行一共干了几年，oy 是其中在那类单位的年数 */
+export function mainWork(L): { job: string; city: string; org: string; y: number; oy: number } {
   const ret = (L.docs || []).find(d => d.k === 'retire')?.a ?? WORK_END, stop = Math.min(ret, L.death ? L.death.age : L.age);
-  const yrs: Record<string, number> = {}, at: Record<string, Record<string, number>> = {};
+  const yrs: Record<string, number> = {}, at: Record<string, Record<string, number>> = {}, og: Record<string, Record<string, number>> = {};
   L.jobs.forEach((j, i) => {
     if (!(JOBS[j.job]?.m > 0)) return;
     const y = Math.max(0, Math.min(L.jobs[i + 1] ? L.jobs[i + 1].age : Infinity, stop) - j.age);
     yrs[j.job] = (yrs[j.job] || 0) + y;
     (at[j.job] ||= {})[j.city] = (at[j.job][j.city] || 0) + y;
+    const o = j.org || 'self'; (og[j.job] ||= {})[o] = (og[j.job][o] || 0) + y;
   });
   // 一样长的按先做的那一行（Object.keys 按第一次出现的顺序）
   let job = '';
   for (const k of Object.keys(yrs)) if (!job || yrs[k] > yrs[job]) job = k;
-  if (!job) return { job: '', city: '' };
-  let city = '';
+  if (!job) return { job: '', city: '', org: '', y: 0, oy: 0 };
+  let city = '', org = '';
   for (const c of Object.keys(at[job])) if (!city || at[job][c] > at[job][city]) city = c;
-  return { job, city };
+  for (const c of Object.keys(og[job])) if (!org || og[job][c] > og[job][org]) org = c;
+  return { job, city, org, y: yrs[job], oy: og[job][org] };
 }
 export function mainJob(L) { const { job } = mainWork(L); return job ? JOBS[job].n : ''; }
 

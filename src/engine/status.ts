@@ -4,7 +4,7 @@
 // · 只读状态，不改任何东西，也不用随机数。
 import { S } from './state';
 import { FOCUS, slotW } from './focus';
-import { JOBS, isWorking } from './career';
+import { JOBS, isWorking, jobH, jobHl } from './career';
 import { liquidBalance } from './accounts';
 import { placeInc } from './place';
 import { pz } from './personality';
@@ -54,7 +54,7 @@ export function targetTerms(): Record<'hl' | 'h' | 'so', { k: string; n: string;
       { k: 'soH', n: '人缘', v: (st.so - 70) * 0.2, base: true },
       { k: 'hlH', n: '身体', v: (st.hl - 60) * 0.15, base: true },
       { k: 'kid', n: '还是孩子', v: a < 18 ? H_KID : 0 },
-      { k: 'job', n: JOBS[S.job]?.n || '工作', v: isWorking() ? (JOBS[S.job].h || 0) * H_JOB : 0 },
+      { k: 'job', n: JOBS[S.job]?.n || '工作', v: isWorking() ? jobH() * H_JOB : 0 },
       { k: 'debt', n: '欠债太多', v: a >= 22 && liquidBalance() < -placeInc() ? -7 : 0 },
       { k: 'lb', n: '留守', v: S.flags.lb && a < 16 ? -6 : 0 },
       { k: 'seek', n: '没有工作', v: S.job === 'seeking' ? -6 : 0 },
@@ -77,7 +77,7 @@ export function targetTerms(): Record<'hl' | 'h' | 'so', { k: string; n: string;
 /** 每年直接加减的（不经过目标值） */
 function yearly(): { k: string; n: string; y: Fx; act?: string }[] {
   const out: { k: string; n: string; y: Fx; act?: string }[] = [];
-  if (isWorking()) { const J = JOBS[S.job]; if (J.hl) out.push({ k: 'job', n: J.n, y: { hl: J.hl * 0.5 } }); }
+  if (isWorking()) { const hl = jobHl(); if (hl) out.push({ k: 'job', n: JOBS[S.job].n, y: { hl: hl * 0.5 } }); }
   // 格子：每格的效果（幸福走目标值，这里只算健康、学识、人际）
   for (const k of new Set(S.slots || [])) {
     if (!k || !FOCUS[k] || !FOCUS[k].ok()) continue;

@@ -9,13 +9,16 @@ import { JOBS, hire, quitJob, raise } from './career';
 import { wageRate } from './finance';
 import { moveTo, placeInc } from './place';
 import { MONTHS, calMonth } from './monthly';
+import { orgOf } from './org';
 
 // ===== 裁员名单 =====
 // 私企岗位（销售、职员、程序员、工程师）的裁员，不再是突然落下的随机事件，而是先听说“名单上可能有你”，再决定怎么应对。
 // 每年听到风声的概率 = 职业风险 × LIST_K（估计）：校准到和原来的随机事件“公司裁员”差不多的被裁频率（私企在岗每年约 5%）。
 // 听到风声的年份约占一成，其中大约一半最后真的被裁
 export const LIST_K = 2.5;
-export const listDue = () => !!(JOBS[S.job] && JOBS[S.job].priv) && S.age >= 24 && S.age <= 58 && chance(JOBS[S.job].risk * LIST_K);
+// 单位不一样，风险也不一样（org.ts 的 risk、r35）：创业公司、大厂高，国企、银行低；大厂三十五岁以后高得多
+export const orgRisk = () => { const o = orgOf(); return S.age >= 35 ? o.r35 : o.risk; };
+export const listDue = () => !!(JOBS[S.job] && JOBS[S.job].priv) && S.age >= 24 && S.age <= 58 && chance(Math.min(0.6, JOBS[S.job].risk * LIST_K * orgRisk()));
 // 各种应对之后能留下的概率（估计）
 export const KEEP = {
   stay: 0.5,                                                        // 拼命加班表现
