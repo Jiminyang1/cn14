@@ -2,7 +2,7 @@
 // 引擎直接修改当前人生对象 S，所以 React 组件通过 useGame() 订阅一个版本号，版本号变了就重新读 S。
 // 会影响模拟结果的操作（抉择、改重心、开关自动抉择）一律先记进局日志，再通过 applyInput 生效，这样每一局都能精确重放。
 import { useSyncExternalStore } from 'react';
-import { CAUSE, S, autoPick, leOf, lifeLine, lifeTags, newLife, placeName, setS, tick, type Life, type Pending } from '../engine';
+import { CAUSE, S, autoPick, leOf, lifeLine, lifeTags, newLife, placeName, setS, tick, type Life, type LogEntry, type Pending } from '../engine';
 import { sink } from './devsink';
 import { applyInput } from './replay';
 import { YEAR_SEC, ageK, lifeMin, paceK } from './pace';
@@ -55,6 +55,11 @@ function input(inp: Input) {
   engine(inp.type, () => applyInput(inp));
 }
 const here = () => ({ a: S.age, t: S.t });
+/** 选这一项的时候还不知道结果：选项带几率；高考的志愿表（「冲;稳;保」）；两步的抉择第二张带几率的（考研的「kaoyan|学校|专业」） */
+export function unsure(d: Pending['d'], k: string) {
+  const b = k.split('|')[0], c = d.choices.find(x => x.k === k) || d.choices.find(x => x.k === b);
+  return c?.p != null || (d.form === 'zhiyuan' && k.includes(':')) || (k.includes('|') && !!d.ctx?.next?.[b]?.pair);
+}
 
 
 export const game = {
@@ -66,6 +71,9 @@ export const game = {
   yearSec: 45,         // 一年对应多少秒（出生时按平均寿命算）
   ended: false,        // 已经进入结局流程
   get run() { return run; },
+  // 抉择的结果：选的时候还不知道成没成的（选项带几率 p：考研、表白；高考的志愿表），结算完弹窗翻到这一页，游戏停着，点「继续」才往下走。
+  // 选项本身就是结果的（只做朋友、不办了）不翻。只是界面上的一步，不进局日志、不碰随机数；开着自动抉择的不停
+  result: null as { id: string; title: string; es: LogEntry[]; scene: Pending | null } | null,
 
   /** 出生：随机抽一个种子 */
   bornNow() { this.born(randomSeed()); },
@@ -129,6 +137,7 @@ export const game = {
   showDec() { this.hidden = null; emit(); },
   setSlot(i: number, k: string | null) { input({ ...here(), type: 'slot', i, k }); emit(); },
   act(k: string) { input({ ...here(), type: 'act', k }); this.save(); emit(); },
+  card(id: string, k: string) { input({ ...here(), type: 'card', id, k }); this.save(); emit(); },
   plan(k: string, v: string) { input({ ...here(), type: 'plan', k, v }); this.save(); emit(); },
 
   /** 自动抉择要选哪个。抽签会消耗随机数，所以每个弹窗只抽一次，并记成一条输入（和存档一起保存，刷新后不会重抽） */
@@ -144,9 +153,14 @@ export const game = {
   /** 抉择结算（弹窗里盖完章以后调用） */
   decide(k: string) {
     const P = S.pending; if (!P || P.type !== 'dec') return;
+    const n0 = S.log.length;
     input({ ...here(), type: 'decide', id: P.id, k });
+    // 这一下写进时间线的（选了什么那一行不算），按先后
+    const es = S.log.slice(0, S.log.length - n0).reverse().filter(e => e.k !== 'choice');
+    this.result = !S.auto && S.phase === 'life' && es.length && unsure(P.d, k) ? { id: P.id, title: P.d.title, es, scene: P } : null;
     this.afterModal();
   },
+  closeResult() { this.result = null; emit(); },
   afterModal() {
     this.save(); emit();
     if (S.phase === 'end') this.finish();
@@ -197,7 +211,7 @@ let last = 0;
 function loop(ts: number) {
   const dt = Math.min(0.25, last ? (ts - last) / 1000 : 0);
   last = ts;
-  if (game.screen === 'life' && S && S.phase === 'life' && !game.paused && !S.pending && ts >= holdUntil) {
+  if (game.screen === 'life' && S && S.phase === 'life' && !game.paused && !S.pending && !game.result && ts >= holdUntil) {
     paceNow += (paceK(S) - paceNow) * Math.min(1, dt / PACE_EASE);
     const sp = game.speed * (game.ff ? 40 : 1) * paceNow;
     const age0 = S.age, n0 = S.log.length, statement0 = S.statement;

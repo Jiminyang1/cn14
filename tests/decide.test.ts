@@ -205,55 +205,49 @@ function toGaokao(seed: number, pass: (P: any) => boolean) {
   return null;
 }
 
-test('gaokao: first which school, then which major; options carry no notes but their odds; the fork says what you studied and where', () => {
+test('gaokao: the sheet lists a few ways to fill the form (reach, match, safety rows), each named short; the fork says what you studied and where', () => {
   let found = 0;
   for (let seed = 5000; seed < 5000 + 131 * 60 && found < 4; seed += 131) {
-    const P = toGaokao(seed, P => P.d.ctx.score >= E.gkLines(E.S.home.p).zhuanke);
+    const P = toGaokao(seed, P => P.d.ctx.score >= E.gkLines(E.S.home.p).zhuanke && P.d.choices.filter((c: any) => c.k.includes(':')).length >= 2);
     if (!P) continue;
     found++;
-    const L = E.S, d = P.d;
-    // 第一张：3–6 所学校（「校名 · 城市」，985、211 写校名），带进这所学校的几率；还有不读了；没有小字
-    const us = d.choices.filter((c: any) => c.k.startsWith('u:'));
-    expect(us.length).toBeGreaterThanOrEqual(2);
-    expect(us.length).toBeLessThanOrEqual(6);
+    const L = E.S, d = P.d, us = d.choices.filter((c: any) => c.k.includes(':'));
+    // 几种填法：每一行是自己那一档的学校、这所学校列着的专业；没有小字；还有不读了
+    expect(us.length).toBeLessThanOrEqual(4);
+    expect(new Set(us.map((c: any) => c.k)).size).toBe(us.length);
     expect(new Set(us.map((c: any) => c.label)).size).toBe(us.length);
     for (const c of d.choices) expect(c.sub || '').toBe('');
-    for (const c of us) { expect(c.label).toMatch(/^\S.* · \S+$/); expect(c.p).toBeGreaterThan(0); }
-    expect(d.choices.some((c: any) => c.k === 'work')).toBe(true);
-    // 第二张：这所学校的专业（只有专业名）和最后的「专业服从调剂」，都带几率；报的专业就是这一行
     for (const c of us) {
-      const opts = d.ctx.opts[c.k];
-      expect(opts.length).toBeGreaterThanOrEqual(2);
-      expect(opts.length).toBeLessThanOrEqual(8);
-      expect(opts[opts.length - 1].label).toBe('专业服从调剂');
-      expect(opts[opts.length - 1].p).toBe(c.p);
-      for (const o of opts.slice(0, -1)) {
-        expect(o.label).toBe(o.major);
-        expect(o.apps[0].major).toBe(o.major);
-        expect(o.p).toBeGreaterThan(0); expect(o.p).toBeLessThanOrEqual(1);
-      }
-      expect(new Set(opts.map((o: any) => o.label)).size).toBe(opts.length);
+      const g = E.gkParse(c.k);
+      // 单子上写一句短的（结局里没走的路要放得进手机）：去哪、读什么
+      expect([...c.label].length).toBeLessThanOrEqual(18);
+      expect(c.label).toMatch(/ · /);
+      g.rows.forEach((r, j) => {
+        if (!r) return;
+        expect(d.ctx.slots[j]).toContain(r.i);
+        expect(E.gkMajors(d.ctx.us[r.i], d.ctx.score, d.ctx.hi, d.ctx.order, d.ctx.want).some((m: any) => m.n === r.major)).toBe(true);
+      });
     }
-    // 选第一所学校的第一个专业：照平行志愿投档；时间线写学校和专业；岔路口那一行写学了什么、去了哪，没走的路是别的学校
-    const u = us[0], k = u.k + '|0', o0 = d.ctx.opts[u.k][0];
-    E.resolveDec('gaokao', d, k);
-    expect(L.log.some((e: any) => e.id === 'dec_gaokao')).toBe(true);
-    expect(L.log.some((e: any) => e.k === 'choice' && e.t === `高考 —— ${u.label}，${o0.major}`)).toBe(true);
+    expect(d.choices.some((c: any) => c.k === 'work')).toBe(true);
+    // 选第一项：时间线写每一行；岔路口那一行写学了什么、去了哪，没走的路是别的几项
+    const u = us[0];
+    E.resolveDec('gaokao', d, u.k);
+    expect(L.log.some((e: any) => e.k === 'choice' && e.t === `高考 —— ${E.gkRowsLabel(d.ctx.us, E.gkParse(u.k).rows)}`)).toBe(true);
     const f = L.forks.find((x: any) => x.id === 'gaokao')!;
-    expect(f.k).toBe(k);
+    expect(f.k).toBe(u.k);
     expect(f.pick).toMatch(/^(学了|报了).+(去了|留在|滑档|退档)/);
     expect(f.ks).not.toContain(u.k);
-    expect(f.ks.filter((x: string) => x.startsWith('u:')).length).toBe(us.length - 1);
+    expect(f.ks.filter((x: string) => x.includes(':')).length).toBe(us.length - 1);
     if (L.flags.uni) expect(f.pick).toContain(L.flags.major);
   }
   expect(found).toBe(4);
 });
 
-test('gaokao: only the major given (auto life, another you) picks a school on its own; the same input gives the same life', () => {
+test('gaokao: the same input gives the same life', () => {
   let P: any = null;
   for (let seed = 6000; !P && seed < 6000 + 97 * 40; seed += 97) P = toGaokao(seed, P => P.d.ctx.score >= E.gkLines(E.S.home.p).benke);
   expect(P).not.toBeNull();
-  const k = P.d.choices.find((c: any) => c.k.startsWith('u:')).k, snap = JSON.stringify(E.S);
+  const k = P.d.choices.find((c: any) => c.k.includes(':')).k, snap = JSON.stringify(E.S);
   const run = () => { const L = JSON.parse(snap); E.setS(L); E.resolveDec('gaokao', L.pending.d, k); return L; };
   const a = run(), b = run();
   expect(a.flags.toSchool || a.queue.some((e: any) => e.id === 'slip')).toBeTruthy();

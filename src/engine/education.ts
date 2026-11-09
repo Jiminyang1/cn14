@@ -1,4 +1,4 @@
-// 学历、高考与填报志愿：成绩 → 全省排名 → 冲/稳/保院校 → 选专业、是否服从调剂 → 平行志愿投档 → 录取 / 调剂 / 退档 / 滑档。
+// 学历、高考与填报志愿：成绩 → 全省排名 → 挑一所学校、一个专业、服从不服从调剂 → 录取 / 调剂 / 退档 / 落到保底那所 / 滑档。
 // 参数集中在 GK；各省分数线来自 real.generated.ts。
 
 import { admitRows, uniYears } from './docs';
@@ -53,11 +53,12 @@ export function schoolStart() {
   if (T.s === '本科' || T.s === '大专' || T.s === '硕士') S.flags.fyU = S.fy?.study || 0;
   if (T.doc) addDoc('school', '学籍卡', [...T.doc, ['入学', `${T.y}年`]]);
 }
+/** 学校在哪座城市（开学时搬过去） */
+export const uniLoc = (c: { city: string; prov: string }): Loc => BIG[c.city] ? cityLoc(BIG[c.city].p, c.city) : PBY[c.prov].cities.includes(c.city) ? cityLoc(c.prov, c.city) : { p: c.prov, city: c.city, kind: 'city' } as Loc;
 // 被录取：发录取通知书，记下学校层次和专业；9 月开学时搬去读书的城市（admit）。本科临床医学读五年（docs.ts 的 uniYears）
 export function enroll(c, major, adjusted) {
   addDoc('admit', '录取通知书', [['学校', c.name], ['专业', major + (adjusted ? '（调剂）' : '')], ['层次', TIER_N[c.tier] || ''], ...admitRows(c, major)]);
-  const L = BIG[c.city] ? cityLoc(BIG[c.city].p, c.city) : PBY[c.prov].cities.includes(c.city) ? cityLoc(c.prov, c.city) : { p: c.prov, city: c.city, kind: 'city' } as Loc;
-  admit(c.tier === 'zhuan' ? '大专' : '本科', uniYears(c.tier, major), L);
+  admit(c.tier === 'zhuan' ? '大专' : '本科', uniYears(c.tier, major), uniLoc(c));
   S.flags.tier = { '985': 'top', '211': '211', ben1: 'ben1', ben2: 'ben', minban: 'ben', zhiben: 'ben', zhuan: 'zhuan' }[c.tier];
   S.flags.uni = { name: c.name, city: c.city, prov: c.prov, tier: c.tier, attr: c.attr };
   S.flags.major = major;
@@ -76,7 +77,9 @@ export const GK = {
   pos: { ben1: 1.0, ben1Out: 1.3, ben2: 0.6, ben2Out: 0.9, minban: 0.08, zhuanPub: 0.88, zhuanPri: 0,
     // 中低层次多几所（估计）：省会、第二座城市各一所民办本科，一所公办的职业技术大学（职业本科，贴着本科线）；
     // 公办高职从省城最好的那所往下，第二座城市、小城里的线低一些；民办高职多半招不满，线贴着专科线；邻省的在本省招得少，线高一点
-    minban2: 0.03, minbanOut: 0.2, zhiben: 0.15, zhuanPub3: 0.5, zhuanPubOut: 0.7, zhuanPubOut2: 0.4, zhuanPri2: 0.04, zhuanPriOut: 0.02, priSd: 0.06 },
+    minban2: 0.03, minbanOut: 0.2, zhiben: 0.15, zhuanPub3: 0.5, zhuanPubOut: 0.7, zhuanPubOut2: 0.4, zhuanPri2: 0.04, zhuanPriOut: 0.02, priSd: 0.06,
+    // 北上广深的普通学校（估计）：想去大城市的人多，外省考生的线高一截——普通本科在特控线附近，民办本科、公办高职也比本省的难进
+    bigBen2: 1.15, bigMinban: 0.45, bigZhuan: 1.0, bigSd: 0.08 },
   posSd: 0.25,      // 同层次学校之间的差别（x 或 y 的标准差）：四省省属重点最低组在 x = 0.56–1.66 之间
   // 各省分数线；没有数据的省份用 default（物理类/理科口径）
   lines: { default: { total: 750, special: 520, benke: 440, zhuanke: 200 } },
@@ -87,8 +90,6 @@ export const GK = {
   // 二本又缩回来（research/gaokao.json majors.within_university_by_tier_2025：985/211 计算机 +20~+30，省属重点 +55~+75，二本 +20~+38，
   // 民办理工压线、会计高约 50，高职最热约 +70）。民办和高职里最热的是会计、铁路这类，计算机不突出，这里没有细分
   spread: { '985': 25, '211': 25, ben1: 65, ben2: 30, minban: 20, zhiben: 30, zhuan: 45 },
-  // 院校专业组省份：一个组里有几个专业，你报的专业所在组的投档线在学校最低线和这个专业的线之间（取中间，估计值）；组内服从调剂
-  groupK: 0.5,
   sd: 0.012,        // 学校投档线每年的波动（logistic 宽度，占满分的比例，750 分制约 9 分）：高出 20 分就很稳，低 20 分基本没戏
 };
 
@@ -184,8 +185,9 @@ const sexK = (n: string) => MAJOR_SEX[S.sex === 'F' ? 'F' : 'M'][n] ?? 1;
 export const wishW = (n: string) => (MAJOR_W[n] ?? 1) * sexK(n) * (MAJOR_HOME[S.home.kind]?.[n] ?? 1) * (n === '地质' && MINE.has(S.home.p) ? 1.8 : 1);
 // 服从调剂分到哪个专业：学校往没招满的专业里分，招得多的专业空位多；男女只看一半（学校不看你是男是女，可男生被调去护理、学前的，多半想办法转走了）
 const adjW = (n: string) => (MAJOR_W[n] ?? 1) * Math.sqrt(sexK(n));
+// 心里想读的先后（高考的志愿表按它填专业）：热门的（计算机、电子信息、临床、金融）想读的人多两倍
 export function majorOrder(): string[] {
-  const left = MAJOR_LIST.map(m => [m.n, wishW(m.n)] as [string, number]), out: string[] = [];
+  const left = MAJOR_LIST.map(m => [m.n, wishW(m.n) * (m.heat < 0.8 ? 3 : 1)] as [string, number]), out: string[] = [];
   while (left.length) { const n = wpick(left); out.push(n); left.splice(left.findIndex(x => x[0] === n), 1); }
   return out;
 }
@@ -270,7 +272,7 @@ export function gkScore(u, pid) {
 // 中低层次（民办本科、职业技术大学、公办和民办高职）每个分数段都有好几所：家门口还是省城、本省还是邻省、本科（民办，学费贵）还是专科（公办，便宜），有得取舍
 export function genericUnis(hp: string, hc = '') {
   const P = PBY[hp], L = gkLines(hp), out: Uni[] = [], G = GK.pos;
-  const ben = x => Math.round(L.benke + (L.special - L.benke) * Math.max(0, x + gauss(0, GK.posSd)));
+  const ben = (x, sd = GK.posSd) => Math.round(L.benke + (L.special - L.benke) * Math.max(0, x + gauss(0, sd)));
   // 民办高职多半招不满，线都贴着专科线，彼此差得少（sd 小）
   const zhuan = (y, sd = GK.posSd) => Math.round(L.zhuanke + (L.benke - L.zhuanke) * clamp(y + gauss(0, sd), 0, 1.1));
   // 同一种学校几所一起抽线，高的给省城：省城最好的那所总比小城的难进（不然常常读到小城的公办高职比省城的还难进）
@@ -321,6 +323,13 @@ export function genericUnis(hp: string, hc = '') {
     put(PBY[b2].cities[0], b2, 'zhuan', '公办高职', op[1]);
     put(PBY[c].cities[0], c, 'zhuan', '民办高职', zhuan(G.zhuanPriOut, G.priSd), 1);
   }
+  // 北上广深：各一所普通本科、民办本科、公办高职（志愿表上「去大城市」的那几项；985、211 之外，大城市原来几乎没有学校可填）
+  for (const city of ['北京', '上海', '广州', '深圳']) {
+    const bp = BIG[city]?.p || 'GD';
+    put(city, bp, 'ben2', '普通本科院校', ben(G.bigBen2, G.bigSd));
+    put(city, bp, 'minban', '民办本科', ben(G.bigMinban, G.bigSd), 1);
+    put(city, bp, 'zhuan', '公办高职', zhuan(G.bigZhuan, G.bigSd));
+  }
   return out;
 }
 // 相邻的省份（海南算广东、广西的邻省）：外省的中低层次学校多在邻省，第二张上「冲」的那一所也先找本省和邻省的
@@ -345,74 +354,49 @@ export function uniThreshold(u, hp) {
 // 录取概率：分数线每年有波动，离投档线越近越没把握。按分差算（宽度见 GK.sd）
 export const admitP = (score, line, w) => 1 / (1 + fexp(-(score - line) / w));
 
-// 这个分数能报的院校：每个学校带上投档线 line（分）、各专业的录取线 ml（分）、投档的把握 p
+// 这个分数能报的院校：每个学校带上投档线 line（分）、各专业的录取线 ml（分）、进这所学校的把握 p
 // 普通院校里有一所高职在老家那座城市（genericUnis）
 export function gkPool(hp, score) {
-  const L = gkLines(hp), w = L.total * GK.sd, nt = NO_TIAOJI.has(hp) ? 1 : 0;
+  const L = gkLines(hp), w = L.total * GK.sd;
   const pool = UNIS.map(u => ({ ...u })).concat(genericUnis(hp, S.home.p === hp ? S.home.city : '')).filter(u => score >= L.benke || u.tier === 'zhuan');
   for (const u of pool) {
     if (u.line == null) u.line = gkScore(uniThreshold(u, hp), hp);
-    u.p = admitP(score, u.line, w); u.w = w; u.nt = nt;
+    u.p = admitP(score, u.line, w); u.w = w;
     // 民办高职招不满，热门、冷门专业的线差得少（四成）
     const sp = GK.spread[u.tier] * L.total / 750 * (u.tier === 'zhuan' && u.fee ? 0.4 : 1);
     u.ml = Object.fromEntries(majorsOf(u).map(m => [m.n, Math.round(u.line + sp * clamp(1.6 - m.heat, 0, 1))]));
   }
   return pool;
 }
-const asCand = (u, g: string) => ({ name: u.name, city: u.city, prov: u.prov, tier: u.tier, attr: u.attr, line: u.line, ml: u.ml, w: u.w, p: u.p, nt: u.nt, fee: u.fee || 0, group: g });
-// 生成 冲 / 稳 / 保 的候选院校（「自己一个个填」的那张表）
-export function gkCandidates(rank, hp, score, pool = gkPool(hp, score)) {
-  void rank;
-  // 冲：先列最有希望的；稳、保：先列线最高的（保底也要尽量好）
-  const pickN = (lo, hi, n) => {
-    const c = pool.filter(u => u.p >= lo && u.p < hi && !u.taken).sort(hi <= 0.5 ? (a, b) => b.p - a.p : (a, b) => b.line - a.line);
-    const got = [];
-    // 本省和外省尽量都有，再按先后补满（志愿表上每一行的下拉框里有得挑）
-    for (const want of [x => x.prov !== hp, x => x.prov === hp, () => true, () => true, () => true, () => true]) {
-      const x = c.find(u => !u.taken && want(u));
-      if (x && got.length < n) { x.taken = 1; got.push(x); }
-    }
-    return got;
-  };
-  const rush = pickN(0.08, 0.5, 6), steady = pickN(0.5, 0.9, 6), safe = pickN(0.9, 1.01, 5);
-  for (const u of pool) u.taken = undefined;
-  return [...rush.map(u => asCand(u, '冲')), ...steady.map(u => asCand(u, '稳')), ...safe.map(u => asCand(u, '保'))];
-}
 export const TIER_N = { '985': '985', '211': '211', ben1: '一本', ben2: '二本', minban: '民办本科', zhiben: '职业本科', zhuan: '专科' };
-// 报这个学校的这个专业：所在专业组的投档线（「专业+院校」省份就是专业线）、投进这个组的概率、录到这个专业的概率
-export const groupLine = (c, m) => { const ml = c.ml[m.n] ?? c.line; return c.nt ? ml : Math.round(c.line + (ml - c.line) * GK.groupK); };
-export const groupP = (score, c, m) => admitP(score, groupLine(c, m), c.w);
-export const majorP = (score, c, m) => Math.min(groupP(score, c, m), admitP(score, c.ml[m.n] ?? c.line, c.w));
-
-// 「专业+院校」填报的省份：每个专业单独投档，没有专业调剂，也就不会因为专业没录上被退档（research/gaokao.json zhiyuan_rules）
-export const NO_TIAOJI = new Set(['ZJ', 'SD', 'HE', 'CQ', 'LN', 'GZ', 'QH']);
-
-// 平行志愿投档：按志愿顺序，第一个够得上专业组投档线的志愿投档；再看专业线够不够，没录上时服从调剂就分到组里更冷的专业，不服从就退档。
-// 「专业+院校」省份专业线不够就看下一个志愿。同一个学校的各条线一起涨落，所以只抽一次：今年线低到够得上专业，就一定也够得上组
-export function gkResolve(apps, score, adjust, hp) {
-  void hp;
-  for (const a of apps) {
-    const m = MAJOR_LIST.find(x => x.n === a.major) || MAJOR_LIST[6];
-    const v = rnd();
-    if (v >= groupP(score, a.c, m)) continue;
-    if (v < majorP(score, a.c, m)) return { ok: true, c: a.c, major: a.major };
-    if (a.c.nt) continue;
-    // 调剂：分到组里更冷的专业，招得多的空位多（adjW）。原来在更冷的几个里平均挑，高职的冷门里一半是哲学、地质、护理
-    const colder = majorsOf(a.c).filter(x => x.heat > m.heat).map(x => x.n), pool = colder.length ? colder : COLD.filter(x => majorsOf(a.c).some(y => y.n === x));
-    if (adjust) return { ok: true, c: a.c, major: (pool.length ? wpick(pool.map(n => [n, adjW(n)])) : null) || '农学', adjusted: true };
-    return { ok: false, rejected: a.c };
-  }
-  return { ok: false };
+/** 报这所学校的这个专业，录到它的把握（进了学校才谈得上专业） */
+export const majorP = (score, c, m) => Math.min(c.p, admitP(score, c.ml[m.n] ?? c.line, c.w));
+const mOf = (n: string) => MAJOR_LIST.find(x => x.n === n) || MAJOR_LIST[6];
+// 服从调剂分到哪个专业：组里更冷的专业，招得多的空位多（adjW）
+function adjMajor(c, m) {
+  const colder = majorsOf(c).filter(x => x.heat > m.heat).map(x => x.n), pool = colder.length ? colder : COLD.filter(x => majorsOf(c).some(y => y.n === x));
+  return (pool.length ? wpick(pool.map(n => [n, adjW(n)])) : null) || '农学';
 }
-/** 一张志愿表大概会怎么样（和 gkResolve 同一套规则，不耗随机数）：录到每一条的可能（专业录上 ok、服从调剂分过去 adj）、被退档 rej、滑档 slip */
-export function gkOdds(apps: { c: any; major: string }[], score: number, adjust: boolean) {
+
+// 投档：志愿表上冲、稳、保三行（content/gaokao.ts），按先后一行一行投，第一行够得上这所学校的就投给它。
+// 一所学校的各条线一起涨落，只抽一次：够得上专业线就录到这个专业；够得上学校、够不上专业的，服从调剂就调到更冷的专业，不服从就退档（这一批落空）。
+// 平行志愿、专业组这些玩家感觉不到的规则不做。row：录到的是第几行；want：那一行报的专业
+export function gkResolve(apps: { c: any; major: string }[], score, adjust: boolean) {
+  for (let row = 0; row < apps.length; row++) {
+    const { c, major } = apps[row], m = mOf(major), v = rnd();
+    if (v < majorP(score, c, m)) return { ok: true, c, major, row, want: major };
+    if (v < c.p) return adjust ? { ok: true, c, major: adjMajor(c, m), adjusted: true, row, want: major } : { ok: false, rejected: c, row, want: major };
+  }
+  return { ok: false, want: apps[0]?.major ?? null };
+}
+/** 这张志愿表大概会怎么样（和 gkResolve 同一套规则，不耗随机数）：每一行录到这个专业的 ok、调剂过去的 adj；退档 rej、滑档 slip */
+export function gkOdds(apps: { c: any; major: string }[], score, adjust: boolean) {
   let left = 1, rej = 0;
-  const r = apps.map(a => {
-    const m = MAJOR_LIST.find(x => x.n === a.major) || MAJOR_LIST[6], g = groupP(score, a.c, m), mp = majorP(score, a.c, m);
-    const ok = left * mp, mid = left * Math.max(0, g - mp), adj = !a.c.nt && adjust ? mid : 0;
-    if (!a.c.nt && !adjust) rej += mid;
-    left *= a.c.nt ? 1 - mp : 1 - g;
-    return { c: a.c, major: a.major, ok, adj, p: ok + adj };
+  const r = apps.map(({ c, major }) => {
+    const ok = left * majorP(score, c, mOf(major)), mid = left * Math.max(0, c.p - majorP(score, c, mOf(major)));
+    if (!adjust) rej += mid;
+    left *= 1 - c.p;
+    return { ok, adj: adjust ? mid : 0 };
   });
   return { r, rej, slip: left };
 }

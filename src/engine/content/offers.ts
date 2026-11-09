@@ -1,7 +1,7 @@
 // offer：毕业那年的秋招、春招，工作以后外面来的机会。
-// 一份 offer = 单位类型（org.ts）× 行当（career.ts 的 JOBS）× 城市，年包按入职以后第一年的工资算（和 finance.ts 的 wageRate 同一个公式），
-// 选了哪一份就按它入职（career.ts 的 hire 带上单位、岗位和个人工资系数），读到的年包就是到时候拿到的。
-// 选项上只写事实：「一家互联网大厂 · 后端开发 · 北京」「年包 42万」，成不成没有几率（offer 已经拿在手上）。
+// 一份 offer = 单位类型（org.ts）× 行当（career.ts 的 JOBS）× 城市，年薪按入职以后第一年的工资算（和 finance.ts 的 wageRate 同一个公式），
+// 选了哪一份就按它入职（career.ts 的 hire 带上单位、岗位和个人工资系数），读到的年薪就是到时候拿到的。
+// 选项上只写事实：「一家互联网大厂 · 后端开发 · 北京」「年薪 42万」，成不成没有几率（offer 已经拿在手上）。
 // 生成 offer 时用随机数（在抉择的 build 里，一生只有这几回）；自动的人生挑哪一份按性格和家境打分（byDef），不抽签。
 import { S } from '../state';
 import { flog } from '../fmath';
@@ -26,14 +26,14 @@ declare module '../types' {
 
 export interface Offer { org: string; job: string; role?: string; L: Loc; k: number; pkg: number }
 
-/** 年包：这份工作第一年的税前收入（不含销售提成、生意的年度波动）。y：这一行已经干了几年 */
+/** 年薪：这份工作第一年的税前收入（不含销售提成、生意的年度波动）。y：这一行已经干了几年 */
 export const pkgOf = (job: string, org: string, role: string | undefined, L: Loc, k: number, y: number, age = S.age) =>
   wageBase(L) * jobM(job, org, role) * k * expCurve(y, age, job, ORGS[org]?.gr ?? 1);
 /** 「42万」「7.8万」 */
 export const pkgW = (x: number) => x >= 1e5 ? `${Math.round(x / 1e4)}万` : `${(x / 1e4).toFixed(1)}万`;
-// 体力活、幼儿园、护士按月说（「月薪约5200元」），坐办公室的按年包说
+// 体力活、幼儿园、护士按月说（「月薪约5200元」），坐办公室的按年薪说
 const MONTHLY = new Set(['factory', 'skilled', 'migrant', 'nurse']);
-export const payW = (o: { job: string; pkg: number }) => MONTHLY.has(o.job) || o.pkg < 6e4 ? `月薪约${Math.round(o.pkg / 12 / 100) * 100}元` : `年包 ${pkgW(o.pkg)}`;
+export const payW = (o: { job: string; pkg: number }) => MONTHLY.has(o.job) || o.pkg < 6e4 ? `月薪约${Math.round(o.pkg / 12 / 100) * 100}元` : `年薪 ${pkgW(o.pkg)}`;
 export const offerLabel = (o: Offer) => `${orgName(o.org, o.job)} · ${o.role || JOBS[o.job].n} · ${o.L.city}`;
 export const offerChoice = (o: Offer, k: string): Choice => ({ k, label: offerLabel(o), sub: payW(o) + (bzOrg(o.org) ? ' · 有编制' : '') });
 /** 拿着 offer 入职：换城市的先搬过去 */
@@ -88,11 +88,11 @@ function orgW(job: string, L: Loc, s: number): Record<string, number> {
 const spK = (org: string, s: number) => org === 'bigtech' ? 1 + 0.1 * clamp(s - 1.5, 0, 2) : 1;
 function makeOffer(job: string, org: string, L: Loc, s: number): Offer {
   const rs = rolesOf(job, org), role = rs.length ? wpick(rs.map(r => [r.n, r.w ?? 1])) as string : undefined;
-  // 0.95：几个 offer 里挑年包高的那一份，挑出来的比同行平均高一截；拉回一点，让各行的平均不因为能挑而变高
+  // 0.95：几个 offer 里挑年薪高的那一份，挑出来的比同行平均高一截；拉回一点，让各行的平均不因为能挑而变高
   const k = 0.95 * knWageK() * eduWageK(job) * luckK(0.12) * spK(org, s);
   return { org, job, role, L, k, pkg: Math.round(pkgOf(job, org, role, L, k, 0) / 1e3) * 1e3 };
 }
-/** 秋招（spring：春招）拿到的 offer：0–4 个，年包从高到低 */
+/** 秋招（spring：春招）拿到的 offer：0–4 个，年薪从高到低 */
 export function gradOffers(spring = false): Offer[] {
   // 毕业那一刻学历还没记上（gradApply 里才记）：按要拿到的学历找（专业对口、学历溢价都看它）
   const lv = S.school === '硕士' ? 7 : S.school === '本科' ? 6 : S.school === '大专' ? 5 : S.edu, e0 = S.edu;
@@ -118,7 +118,15 @@ function gradOffers0(spring: boolean, lv: number): Offer[] {
     if (out.some(o => o.org === org && o.job === job && o.L.city === L.city)) continue;
     out.push(makeOffer(job, org, L, s));
   }
-  return out.sort((a, b) => b.pkg - a.pkg);
+  return trimOffers(out.sort((a, b) => b.pkg - a.pkg));
+}
+// 单子上最多三份，每一份都是一种取舍：同一种单位只留年薪最高的那份；老家那个省的另算一份（回家，钱少一点也有人去）。
+// 被压过的不列（民企后端北京 15 万、民企后端广州 14 万，留一份就够了）
+const MAX_OFFERS = 3;
+function trimOffers(os: Offer[]): Offer[] {
+  const home = (o: Offer) => o.L.p === S.home.p, out: Offer[] = [];
+  for (const o of os) if (!out.some(x => x.org === o.org && (home(x) === home(o) || !home(o)))) out.push(o);
+  return out.slice(0, MAX_OFFERS);
 }
 /** 职高毕业：学什么的就在附近找对口的活（数控进厂、护理进医院、学前进幼儿园） */
 export function vocOffers(job: string): Offer[] {
@@ -130,7 +138,7 @@ export function vocOffers(job: string): Offer[] {
 }
 
 // ===== 自动的人生挑哪一份 =====
-// 打分（不抽签）：钱（年包相对当地的工资水平，家里穷的更看重钱）、性格（敢闯的去大厂、创业公司，求稳的、敏感的去国企、体制内，
+// 打分（不抽签）：钱（年薪相对当地的工资水平，家里穷的更看重钱）、性格（敢闯的去大厂、创业公司，求稳的、敏感的去国企、体制内，
 // 外向的去外企）、家境（家里过得好的更愿意求稳、回家）、离家远近；再加一点按种子定的偏好（seedRoll），同样处境的人不总是选同一项
 export function offerScore(o: Offer, tag: string) {
   const money = (S.q <= 2 ? 2.2 : 1.8) * flog(o.pkg / wageBase(o.L)) + 0.5 * flog(o.pkg / 1e5);
@@ -189,5 +197,5 @@ export function hopOffers(): Offer[] {
   S.flags.hopK = ks;
   return out.sort((x, y) => y.pkg - x.pkg);
 }
-/** 现在这份工作的年包（不含提成、生意的波动） */
+/** 现在这份工作的年薪（不含提成、生意的波动） */
 export const curPkg = () => Math.round(wageRate() / 1e3) * 1e3;

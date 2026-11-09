@@ -6,7 +6,8 @@ interface Open { key: string; anchor: HTMLElement; tip: Tip }
 let open: Open | null = null;
 const listeners = new Set<() => void>();
 const set = (o: Open | null) => { open = o; for (const f of listeners) f(); };
-const useOpen = () => useSyncExternalStore(f => { listeners.add(f); return () => { listeners.delete(f); }; }, () => open);
+// 第三个参数：服务端渲染（测试里 renderToStaticMarkup）时也有值
+const useOpen = () => useSyncExternalStore(f => { listeners.add(f); return () => { listeners.delete(f); }; }, () => open, () => open);
 const isMobile = () => window.matchMedia('(max-width: 640px)').matches;
 
 /** 数字旁边的小 i；k 形如 "famQuint" 或 "parentInc:dad" */

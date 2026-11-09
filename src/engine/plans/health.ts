@@ -76,7 +76,7 @@ illHook.early = k => checkupOn() ? EARLY[k] || EARLY.cancer : null;
 // 成功率（估计）：基础 35%，认真程度每个标准差 ±12%，四十岁以后知道怕了 +10%，生着大病 +20%；在 10%–75% 之间
 export const quitP = () => clamp(0.35 + 0.12 * pz('c') + (S.age >= 40 ? 0.1 : 0) + (S.flags.ill ? 0.2 : 0), 0.1, 0.75);
 defineAct('quitSmoke', {
-  n: '戒烟', g: 'health', max: 1, d: () => '把烟戒了',
+  n: '戒烟', g: 'health', max: 1, want: true, d: () => '把烟戒了',
   cost: () => 0, ok: () => !!S.flags.smoke,
   fx: () => ['健康 +3', '幸福 +2'],
   p: quitP,

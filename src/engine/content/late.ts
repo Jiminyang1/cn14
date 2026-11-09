@@ -306,6 +306,7 @@ export const LATE_DEC = {
 
   lasttrip: {
     fork: true,
+    card: 'hit', ignore: () => 'stay', // 「今年」的一张牌：一年里没动身，就是哪儿也没去
     build: () => {
       const o = tripOpts(); if (!o.length || S.st.hl < 40 || S.flags.disabled) return null;
       const x = tripCost(), p = ptNow();
@@ -665,6 +666,9 @@ export const LATE_EVENTS: any[] = [
       else out.push(`${c.name}也来了，${pick(c.sex === 'F' ? ['笑起来眼睛还是弯弯的。', '头发全白了，说话还是那么快，一桌人都插不上嘴。'] : ['头发白了，嗓门还是那么大。', '背有点驼了，跟你握手的时候，还是有点不好意思。'])}`);
     }
     if (K.kidBully === 'stand') out.push('当年被堵在厕所门口的那个同学，端着酒杯走过来，敬了你一杯，什么也没说。');
+    // 十几岁时替 Ta 出过头的同桌（content/yearcards.ts）：前些年的同学会上已经敬过你一回
+    const D = S.ppl?.desk;
+    if (D?.alive && S.yc?.desk?.k === 'stand' && S.done.ycDeskToast != null) out.push(`${D.name}又端着杯子过来敬你，这一回杯子里是茶。`);
     out.push(pick(['散场的时候，大家说好五年以后再聚。谁都没说出口：下一回，不知道还能来几个。', `散场的时候天已经黑了。一群老人站在${door}，谁也不先走，最后是被孩子们一个一个接回家的。`, '临走前，有人提议唱一首当年的歌。唱到一半好几个人忘了词，就那么哼着唱完了。']));
     eff({ h: 3, so: 2 });
     return out.join('');

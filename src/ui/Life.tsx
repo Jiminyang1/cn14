@@ -2,7 +2,7 @@
 // 右栏 五、我的经济 六、收支账本，底下是材料目录 / 同批建档 / 一生曲线。手机上是单栏，下面用五个标签切换。
 import { DocFolder, DocToast } from './Docs';
 import { memo, useEffect, useRef, useState } from 'react';
-import { FOCUS, PLANS, S, focusMore, calMonth, calYear, carer, focusList, planOpt, plansShown, slotN, type LogEntry, type MonthlyStatement } from '../engine';
+import { FOCUS, S, focusMore, calMonth, calYear, carer, focusList, slotN, type LogEntry, type MonthlyStatement } from '../engine';
 import { SPEEDS, game } from '../game/controller';
 const SEASON_W = (m: number) => m >= 3 && m <= 5 ? '春' : m >= 6 && m <= 8 ? '夏' : m >= 9 && m <= 11 ? '秋' : '冬';
 import { Modal } from './Modal';
@@ -10,14 +10,15 @@ import { LogPic } from './Photo';
 import { YearProgress } from './Progress';
 import { RunId } from './RunId';
 import { VersionTag } from './Version';
-import { ActionsButton, PendingFloat } from './Actions';
-import { YearHost, openYear, perMonth } from './Year';
+import { PendingFloat } from './Actions';
+import { YearHost } from './Year';
+import { Arrows, FOCUS_C, ThisYear, YearPlan } from './Plan';
 import { Account, ArchiveTabs, Basic, Body } from './Sidebar';
 import { statementAge } from './Finance';
 import { cnNum, fileNo } from './util';
 import { FileNo } from './FileNo';
 
-// ===== 页头：档案号、播放控制（▶、倍速、快进）、更多（自动抉择、离开）；「行动」在三、计划上 =====
+// ===== 页头：档案号、播放控制（▶、倍速、快进）、更多（自动抉择、离开） =====
 function Menu() {
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
@@ -64,12 +65,6 @@ function Header() {
 
 // ===== 三、本年度时间安排 =====
 // 6–17 岁 1 格、18 岁起 2 格（engine/focus.ts）。点一格展开选项，选完收起；两格可以放同一件事（全力投入，第二格打折）
-export const FOCUS_C: Record<string, string> = { study: 'var(--kn)', play: 'var(--h)', friends: 'var(--so)', sport: 'var(--hl)', work: 'var(--ink2)', love: '#C2557A', family: 'var(--kraft)', hobby: '#2F8C8C', rest: '#7C9A5E' };
-const STAT_N: Record<string, string> = { h: '幸福', hl: '健康', kn: '学识', so: '人际' };
-const STAT_C: Record<string, string> = { h: 'var(--h)', hl: 'var(--hl)', kn: 'var(--kn)', so: 'var(--so)' };
-// 选项旁边的箭头：这一项让哪几项状态升（↑）或降（↓）
-const Arrows = ({ k }: { k: string }) => <span className="fx">{(Object.entries(FOCUS[k].e) as [string, number][]).map(([st, v]) =>
-  <span key={st} style={{ color: STAT_C[st] }}>{STAT_N[st]}{v > 0 ? '↑' : '↓'}</span>)}</span>;
 function FocusPlan() {
   const l = focusList(), n = slotN(), slots = S.slots || [];
   const [open, setOpen] = useState<number | null>(null);
@@ -101,38 +96,7 @@ function FocusPlan() {
           <span className="pick-d">{focusMore(k)}</span>
         </button>)}
       </div>}
-    </section>
-  );
-}
-
-// 经济独立以后：三 只列出现在怎么过（两格 + 持续的计划），点「调整」在「这一年」里改
-const PLAN_N: Record<string, string> = { style: '过日子', gym: '健身', checkup: '体检', invest: '钱放在' };
-const PLAN_I = (k: string) => { const i = Object.keys(PLAN_N).indexOf(k); return i < 0 ? 99 : i; };
-function YearPlan() {
-  const n = slotN(), slots = (S.slots || []).slice(0, n);
-  const same = n > 1 && slots[0] && slots[0] === slots[1];
-  const pm = perMonth();
-  const yuan = (v: number) => Math.round(v).toLocaleString('zh-CN');
-  const plans = plansShown().sort((p, q) => PLAN_I(p) - PLAN_I(q));
-  return (
-    <section className="pg plan year-plan">
-      <div className="sec"><span className="no">三</span><h3>计划</h3><span className="yp-acts"><ActionsButton /></span></div>
-      <button type="button" className="yp" onClick={() => openYear('plan')} aria-label="打开计划">
-        <span className="yp-k">时间</span>
-        <span className="yp-v yp-time">
-          {(same ? [slots[0]] : slots).map((k, i) => <span key={i} className="yp-slot" style={{ '--c': k ? FOCUS_C[k] : 'var(--muted)' } as React.CSSProperties}><i /><b>{k ? FOCUS[k].n : '—'}</b>{same && <em>两格</em>}</span>)}
-        </span>
-        <span className="yp-k">花钱</span>
-        <span className="yp-v yp-money">
-          {plans.map(k => { const o = planOpt(k); return o && <span key={k}><em>{PLAN_N[k] || PLANS[k].n}</em>{o.label.replace(/^办张健身卡，?常去$/, '办卡常去').replace(/^每年全面/, '每年')}</span>; })}
-        </span>
-        <span className="yp-k">每月</span>
-        <span className="yp-v yp-led">
-          <span><em>收入</em><b className="mono">{yuan(pm.income)}</b></span>
-          <span><em>支出</em><b className="mono">{yuan(pm.income - pm.left)}</b></span>
-          <span><em>结余</em><b className={'mono ' + (pm.left >= 0 ? 'money-up' : 'neg')}>{(pm.left >= 0 ? '+' : '−') + yuan(Math.abs(pm.left))}</b></span>
-        </span>
-      </button>
+      <div className="pl pl-kid"><ThisYear kid /></div>
     </section>
   );
 }

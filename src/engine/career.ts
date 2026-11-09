@@ -114,7 +114,7 @@ export const jobHl = () => (JOBS[S.job]?.hl || 0) + (orgOf().hl || 0);
 export const jobH = () => (JOBS[S.job]?.h || 0) + (orgOf().h || 0);
 // 还是同一行（跳槽、换城市、失业后重新找到老本行）：工龄和个人工资系数（升职加薪攒下的）都保留；换了行才从头算。
 // 每次 hire 都是进了一家新单位：在本单位的年数 empY 从头算（经济补偿按它算，见 turns.ts 的 severance）
-// o：拿着 offer 入职的（content/offers.ts）：单位、岗位、个人工资系数 k（offer 上的年包就是按它算的）。
+// o：拿着 offer 入职的（content/offers.ts）：单位、岗位、个人工资系数 k（offer 上的年薪就是按它算的）。
 // 没有 offer 的（失业后再找、回老家……）单位按这里的行情定（org.ts 的 defOrg，按种子挑，不耗随机数）
 export interface HireAs { org?: string; role?: string; k?: number }
 export function hire(job, L?, o: HireAs = {}) {
@@ -161,7 +161,7 @@ export const WAGE_REV = 0.12, WAGE_G0 = 0.9, WAGE_G_MAX = 1.6;
 // · 每年的普调（2025 年平均约 4%：前程无忧 4.1%、美世 3.8%）不单独算：游戏里的工资水平不随年份涨，工龄曲线已经是扣掉普调以后的
 export const RAISE = { promo: 1.1, work: 1.05, hop: 1.12 };
 const WAGE_REV_M = approachPerMonth(WAGE_REV);
-/** 涨 k 倍（越接近上限涨得越少）以后的个人工资系数，不改状态：offer 上的年包按它算 */
+/** 涨 k 倍（越接近上限涨得越少）以后的个人工资系数，不改状态：offer 上的年薪按它算 */
 export function raisedK(k: number) {
   const k0 = S.wageK0 || S.wageK, g = S.wageK / k0;
   const g2 = k >= 1 ? Math.min(WAGE_G_MAX, g * (1 + (k - 1) * clamp((WAGE_G_MAX - g) / (WAGE_G_MAX - 1), 0, 1))) : g * k;

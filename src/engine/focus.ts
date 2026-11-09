@@ -35,7 +35,7 @@ export const FOCUS = {
 // 格子旁边写的「有什么用」（状态以外的结果）
 const MORE: Record<string, string> = {
   study: '', work: '更容易涨工资、被别的公司挖', love: '更容易认识人，感情更好',
-  family: '婚姻更稳，和孩子更亲（父母那边要自己回家看看）', friends: '朋友多了，事也多了', sport: '少生病', rest: '少生病', hobby: '日子过得有滋味', play: '开心',
+  family: '婚姻更稳，和孩子更亲', friends: '朋友多了，事也多了', sport: '少生病', rest: '少生病', hobby: '日子过得有滋味', play: '开心',
 };
 export const focusMore = (k: string) => k === 'study' ? (S.age < 18 ? '成绩更好，中考高考更有把握' : '学得更扎实，毕业去向更好') : MORE[k];
 export const focusList = () => Object.keys(FOCUS).filter(k => FOCUS[k].ok());

@@ -272,6 +272,8 @@ textarea { font: 15px/1.7 var(--sans); color: var(--ink); width: 100%; min-heigh
 .ds-body > :only-child { grid-column: 1 / -1; }
 .ds-body p { margin: 0; font-size: 15.5px; line-height: 1.8; }
 .ds-body .pix-photo { width: 192px; margin: 0; }
+.res-good { color: var(--ink); }
+.res-bad { color: var(--seal); }
 .fact { margin: 10px 0 0; padding: 8px 12px; background: var(--tint); font-size: 12.5px; color: var(--ink2); line-height: 1.6; }
 .fact b { font-family: var(--serif); color: var(--ink); margin-right: 6px; }
 .pcard { margin-top: 12px; border-top: 1px solid var(--hair); }
@@ -307,10 +309,12 @@ textarea { font: 15px/1.7 var(--sans); color: var(--ink); width: 100%; min-heigh
 .ds-foot .stamp-btn { margin-left: auto; }
 /* 志愿表 */
 .zy { border-top: 1px solid var(--hair); }
-/* 高考志愿表：冲、稳、保底三行，学校、专业两个下拉框，右边是几率 */
-.gkf { border-top: 1px solid var(--hair); }
-.gkf-row { display: grid; grid-template-columns: 3.2em minmax(0, 1.4fr) minmax(0, 1fr) auto; gap: 10px; align-items: center; border-bottom: 1px solid var(--hair); padding: 10px 4px; }
+/* 高考的志愿表：冲、稳、保三行（考研一行），学校、专业两个选择框，右边是几率 */
+.gkf { border-top: 1px solid var(--hair); border-bottom: 1px solid var(--hair); }
+.gkf-row { display: grid; grid-template-columns: 3.2em minmax(0, 1.4fr) minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 8px 4px; }
+.gkf-row.one { grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) auto; }
 .gkf-g { color: var(--seal); font-weight: 700; font-family: var(--serif); }
+.gkf-if { margin: 0; padding: 0 4px 6px; font-size: 13px; color: var(--muted); }
 
 /* 选择框（ui/Pick.tsx）：收起时是表单里的一格，点开是和「更多」一样的卡片 */
 .pick { position: relative; min-width: 0; }
@@ -521,6 +525,9 @@ table.cmp th { font-weight: 500; font-family: var(--serif); color: var(--muted);
   .gkf-row { grid-template-columns: 2.8em minmax(0, 1fr) auto; row-gap: 8px; }
   .gkf-row .pick:nth-of-type(1) { grid-column: 2 / 4; }
   .gkf-row .pick:nth-of-type(2) { grid-column: 2; }
+  .gkf-row.one { grid-template-columns: minmax(0, 1fr) auto; }
+  .gkf-row.one .pick:nth-of-type(1) { grid-column: 1 / 3; }
+  .gkf-row.one .pick:nth-of-type(2) { grid-column: 1; }
   .notes3 { grid-template-columns: 1fr; }
   .notes3 .wide { grid-column: auto; }
   .tip { left: 0 !important; right: 0; bottom: 0; top: auto !important; width: 100%; max-height: 65vh; overflow: auto; border-radius: 10px 10px 0 0; padding-bottom: 20px; }
@@ -627,41 +634,15 @@ table.cmp th { font-weight: 500; font-family: var(--serif); color: var(--muted);
 .row-link { padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
 .row-link:hover { color: var(--seal); }
 
-/* 五、经济：两个数 */
-.eco-two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-bottom: 8px; }
-.eco-two > div + div { padding-left: 12px; border-left: 1px solid var(--hair); }
-.eco-two span { display: block; font-family: var(--serif); font-size: 12px; color: var(--muted); }
-.eco-two b { display: block; font-size: 22px; font-weight: 600; line-height: 1.25; }
-.eco-two small { display: block; font-size: 11.5px; color: var(--muted); }
-.eco-two small.neg { color: var(--seal); }
-
-/* 三、计划的标题右边：行动、调整 */
-.yp-acts { margin-left: auto; display: flex; gap: 6px; align-self: center; }
-.yp-acts .ctl { height: 30px; }
-
-/* 三、计划（经济独立以后）：三行表单——时间、花钱、一年下来；整块点开「这一年」 */
-.yp { display: grid; grid-template-columns: 2.6em minmax(0, 1fr); gap: 0 12px; width: 100%; padding: 0; border: 0; background: none; color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
-.yp > span { padding: 6px 0; border-top: 1px solid var(--hair); }
-.yp > span:nth-child(-n+2) { border-top: 0; padding-top: 2px; }
-.yp:hover .yp-v { color: var(--ink); }
-.yp:focus-visible { outline: 2px solid var(--ink); outline-offset: 4px; border-radius: 2px; }
-.yp-k { font-family: var(--serif); font-size: 12px; color: var(--muted); padding-top: 8px !important; }
-.yp-v { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 16px; min-width: 0; font-size: 13.5px; }
-.yp-slot { display: inline-flex; align-items: baseline; gap: 6px; }
-.yp-slot i { width: 8px; height: 8px; background: var(--c); align-self: center; }
-.yp-slot b { font-family: var(--serif); font-size: 16px; }
-.yp-slot em { font-style: normal; font-size: 11.5px; color: var(--muted); }
-.yp-money em { font-style: normal; font-family: var(--serif); font-size: 12px; color: var(--muted); margin-right: 5px; }
-.yp-led { display: grid !important; grid-template-columns: repeat(3, minmax(0, 1fr)); }
-.yp-led > span { display: flex; align-items: baseline; gap: 6px; }
-.yp-led > span:last-child { justify-content: flex-end; }
-.yp-led em { font-style: normal; font-size: 12px; color: var(--muted); }
-.yp-led b { font-size: 14px; font-weight: 600; }
-
-@media (max-width: 900px) {
-  /* 手机上别的「三」不显示标题；计划的标题上有行动和调整，要留着 */
-  .year-plan .sec { display: flex; }
-}
+/* 五、经济：净资产一个大数、过日子的档位；住在哪 */
+.eco-hero { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+.eco-nw { min-width: 0; }
+.eco-nw b { display: block; font-size: 26px; font-weight: 600; line-height: 1.15; }
+.eco-nw > span { display: flex; align-items: baseline; flex-wrap: wrap; gap: 0 8px; font-family: var(--serif); font-size: 12px; color: var(--muted); }
+.eco-nw small { font-family: var(--sans); font-size: 11.5px; white-space: nowrap; }
+.eco-tier { display: grid; justify-items: end; flex-shrink: 0; font-size: 12px; color: var(--muted); }
+.eco-tier b { font-family: var(--serif); font-size: 15px; color: var(--ink); line-height: 1.3; }
+.eco-tier > span:last-child { font-family: var(--serif); }
 
 /* 二、体检与鉴定：横条上一根细竖线是目标值；下面一段鉴定意见（engine/status.ts 的 opinion） */
 .vts .vt { grid-template-columns: 2.4em 1fr 1.8em 10px; }

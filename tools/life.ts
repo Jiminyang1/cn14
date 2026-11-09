@@ -35,10 +35,8 @@ function live(seed: number) {
       pops.push(pop);
       const inp = { ...here, type: 'decide' as const, id: P.id, k }, ctx = P.d.ctx;
       run.inputs.push(inp); applyInput(inp);
-      // 两步的抉择（高考）：第二张单子，自动挑的是哪一项
-      if (ctx?.opts?.[k]) pop.next = { head: ctx.head?.[k] || '', opts: ctx.opts[k], i: ctx.autoI ?? -1 };
-      // 别的两步的抉择（考研 → 考什么）：只定了第一步的，按 ctx.auto 考
-      else if (ctx?.next?.[k]) pop.next = { head: ctx.next[k].title, opts: ctx.next[k].opts, i: ctx.next[k].opts.findIndex((o: any) => o.k === ctx.auto) };
+      // 两步的抉择（考研 → 考哪所、考什么）：只定了第一步的，按默认的那一对考
+      if (ctx?.next?.[k]?.pair) { const pr = ctx.next[k].pair, [a, b] = pr.d.split('|'); pop.next = { head: ctx.next[k].title, opts: pr.a.opts.map((o: any) => ({ label: `${o.label} · ${b}`, p: pr.p[`${o.k}|${b}`] })), i: +a }; }
     } else if (P) L.pending = null;
     else E.tick(0.37);
   }

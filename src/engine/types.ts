@@ -28,11 +28,11 @@ export interface Loc { p: string; city: string; kind: 'big' | 'capital' | 'city'
 export type Ax = 'e' | 'n' | 'c' | 'a' | 'r';
 export type PZ = Record<Ax, number>;
 /** 抉择里的一个选项。w 是自动抉择时的权重，tilt 是性格对这个权重的影响（每个标准差，见 personality.ts 的 tiltW），off 表示不可选 */
-export interface Choice { k: string; label: string; sub?: string; w?: number; tilt?: Partial<PZ>; noWhy?: boolean; off?: boolean; p?: number } // noWhy：自动选中时不写性格理由（读起来不对的几项）；p：这一项「成了」的几率（0–1，界面上画成 ui/Odds.tsx 的五个圆点）
+export interface Choice { k: string; label: string; sub?: string; w?: number; tilt?: Partial<PZ>; noWhy?: boolean; off?: boolean; p?: number; cost?: number } // noWhy：自动选中时不写性格理由（读起来不对的几项）；p：这一项「成了」的几率（0–1，界面上画成 ui/Odds.tsx 的五个圆点）；cost：「今年」的牌上，做这一项要花的钱（做的那一刻手上要有，cards.ts）
 export interface Decision { title: string; body: string; fact?: string; form?: string; card?: [string, string, string?][]; choices: Choice[]; ctx?: any; why?: { k: string; t: string } } // why：自动抉择时性格起了明显作用，记下理由
 
 /** 院校（gaokao.ts） */
-export interface Uni { name: string; city: string; prov: string; tier: string; pct?: number; u?: number; attr: string; fee?: number; thr?: number; line?: number; ml?: Record<string, number>; w?: number; nt?: number; p?: number; taken?: number; group?: string }
+export interface Uni { name: string; city: string; prov: string; tier: string; pct?: number; u?: number; attr: string; fee?: number; thr?: number; line?: number; ml?: Record<string, number>; w?: number; p?: number }
 
 // ===== 一个人的一生 =====
 
@@ -119,6 +119,8 @@ export interface Flags {
   pc1?: string;              // 爸妈第一个病倒时怎么照顾的（抉择 parentcare 的选项：care 请护工，self/back/take 自己照顾）
   smoke?: number; parDiv?: number; divorced?: number /* 离婚时几岁 */; mShift?: number;
   tier?: string; uni?: { name: string; city: string; prov: string; tier: string; attr?: string }; major?: string;
+  /** 考上了外校的研究生：读研的学校 */
+  ms?: { name: string; city: string; prov: string; tier: string };
   zkRedo?: number; slip?: { score: number }; stuLoan?: number;
   civilRetry?: number; civilN?: number; lastJob?: string; empIns?: number; farmStop?: number;
   noSI?: number;             // 这份工作不交职工养老保险（career.ts 的 siStart）：不算缴费年数，工资里也不扣

@@ -1,0 +1,80 @@
+/* 三、计划（经济独立以后，ui/Plan.tsx）：一行一样，左边一个小字的名目，右边直接点着改；点开的东西在那一行下面展开，大事记往下让 */
+.pl { display: grid; }
+.pl-r { display: grid; grid-template-columns: 2.6em minmax(0, 1fr); gap: 0 12px; align-items: baseline; padding: 7px 0; border-top: 1px solid var(--hair); }
+.pl-r:first-child { border-top: 0; padding-top: 2px; }
+.pl-k { font-family: var(--serif); font-size: 12px; color: var(--muted); }
+.pl-v { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; min-width: 0; font-size: 13.5px; }
+.pl-note { font-size: 12px; color: var(--muted); white-space: nowrap; }
+.pl-none { color: var(--muted); }
+
+/* 时间：两格，色块加名字；点一格在下面展开选项（和 6–17 岁的 .picks 同一套） */
+.pl-slot { display: inline-flex; align-items: baseline; gap: 6px; padding: 0 2px 2px; border: 0; border-bottom: 1px solid transparent; background: none; color: var(--ink); font: inherit; cursor: pointer; }
+.pl-slot i { width: 8px; height: 8px; background: var(--c); align-self: center; }
+.pl-slot b { font-family: var(--serif); font-size: 16px; }
+.pl-slot:hover, .pl-slot.on { border-bottom-color: var(--ink); }
+.pl-picks { margin: 0 0 6px; }
+
+/* 几档：一排小圆角按钮，选中的实心（和抉择单、志愿表的按钮一个样子） */
+.pl-seg { display: inline-flex; flex-wrap: wrap; gap: 4px; }
+.pl-seg button { height: 26px; padding: 0 10px; border: 0; border-radius: 13px; background: var(--tint); color: var(--ink2); font-size: 12.5px; cursor: pointer; white-space: nowrap; }
+.pl-seg button:hover { color: var(--ink); }
+.pl-seg button.on { background: var(--ink); color: var(--card); }
+.pl-more { margin-left: auto; padding: 0; border: 0; background: none; color: var(--muted); font-size: 12px; cursor: pointer; }
+.pl-more::after { content: ' ▾'; }
+.pl-more.on::after { content: ' ▴'; }
+.pl-more:hover, .pl-more.on { color: var(--ink); }
+.pl-subs { padding-left: calc(2.6em + 12px); }
+.pl-r.sub { grid-template-columns: 3.4em minmax(0, 1fr); padding: 5px 0; border-top: 1px dashed var(--hair); }
+
+/* 今年：一个个小签。碰上的带一个红点；分量重的签边是红的；做过的变灰、留到到期 */
+.yc { gap: 6px; }
+.yc-t { display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 9px; border: 1px solid var(--rule); border-radius: 3px; background: none; color: var(--ink); font-size: 12.5px; cursor: pointer; white-space: nowrap; }
+.yc-t i { width: 6px; height: 6px; border-radius: 50%; background: var(--seal); flex: none; }
+.yc-t small { font-size: 11px; color: var(--muted); }
+.yc-t:hover, .yc-t.on { border-color: var(--ink); }
+.yc-t.on { background: var(--tint); }
+.yc-t.heavy { border-color: var(--seal); }
+.yc-t.done { color: var(--muted); border-style: dashed; }
+.yc-t.off { color: var(--ink2); }
+.yc-t.more { border-style: dashed; color: var(--muted); }
+.yc-t.card:not(.done) { animation: yc-in .5s ease-out; }
+@keyframes yc-in { from { opacity: 0; transform: translateY(-2px); } }
+@media (prefers-reduced-motion: reduce) { .yc-t.card:not(.done) { animation: none; } }
+
+/* 点开的那一件：事由一段；每个做法一行——名字和代价、花多少和几率、「这样做」 */
+.yc-x { margin: 0 0 8px calc(2.6em + 12px); padding: 8px 10px; background: var(--tint); border-radius: 3px; }
+.yc-b { margin: 0 0 6px; font-size: 13px; line-height: 1.6; color: var(--ink2); }
+.yc-res { margin: 0; font-size: 13px; line-height: 1.6; }
+.yc-o { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 4px 12px; padding: 6px 0; border-top: 1px solid var(--hair); }
+.yc-b + .yc-o, .yc-x > .yc-o:first-child { border-top: 0; }
+.yc-ol { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.yc-ol b { font-weight: 500; font-size: 13.5px; }
+.yc-ol small { font-size: 12px; color: var(--muted); }
+.yc-fx { display: flex; flex-wrap: wrap; gap: 4px 10px; }
+.yc-om { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; font-size: 12.5px; }
+.yc-go { height: 28px; padding: 0 12px; border: 1px solid var(--ink); border-radius: 3px; background: var(--card); color: var(--ink); font-size: 12.5px; cursor: pointer; white-space: nowrap; }
+.yc-go:hover { background: var(--ink); color: var(--card); }
+.yc-o .dn { font-size: 12px; white-space: nowrap; }
+.fxd { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: var(--ink2); white-space: nowrap; }
+.fxd i { width: 7px; height: 7px; border-radius: 50%; flex: none; }
+.fxd.plain { color: var(--muted); }
+
+/* 每月：收入、支出、结余三格 */
+.pl-led { display: grid !important; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.pl-led > span { display: flex; align-items: baseline; gap: 6px; }
+.pl-led > span:last-child { justify-content: flex-end; }
+.pl-led em { font-style: normal; font-size: 12px; color: var(--muted); }
+.pl-led b { font-size: 14px; font-weight: 600; }
+
+.pl-slot:focus-visible, .pl-seg button:focus-visible, .pl-more:focus-visible, .yc-t:focus-visible, .yc-go:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+
+@media (max-width: 560px) {
+  .pl-seg button, .yc-t { height: 32px; }
+  .yc-go { height: 34px; }
+  .yc-x { margin-left: 0; }
+  .pl-subs { padding-left: 0; }
+  .pl-note { white-space: normal; }
+}
+
+/* 小时候：碰上的牌挂在时间格子下面 */
+.pl-kid:not(:empty) { margin-top: 8px; border-top: 1px solid var(--hair); }

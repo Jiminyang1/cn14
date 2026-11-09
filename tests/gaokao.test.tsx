@@ -1,4 +1,4 @@
-// 高考的志愿表：界面上是冲、稳、保底三行，每一行挑学校、挑专业，右边是几率；提交的那一下是一条输入，能重放；「另一个你」能换一所学校重走
+// 高考的志愿表：冲、稳、保三行，每一行只能挑自己那一档的两三所学校、这所学校的六七个专业，右边是几率；提交的那一下是一条输入，能重放；「另一个你」能换一种填法重走
 import { expect, test } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import * as E from '../src/engine';
@@ -6,6 +6,7 @@ import { applyInput, replay } from '../src/game/replay';
 import { newRun, type RunLog } from '../src/game/runlog';
 import { altRun } from '../src/game/altlife';
 import { Modal } from '../src/ui/Modal';
+import { game, unsure } from '../src/game/controller';
 import { oddsDots, oddsPct } from '../src/ui/Odds';
 
 const stable = (v: unknown) => JSON.stringify(v, (_k, x) => x && typeof x === 'object' && !Array.isArray(x) ? Object.fromEntries(Object.keys(x).sort().map(k => [k, x[k]])) : x);
@@ -33,7 +34,7 @@ function play(seed: number, atGk: (P: any) => string | null, stopAtGk = false) {
 }
 const benke = (P: any) => P.d.ctx.score >= E.gkLines(E.S.home.p).benke;
 
-test('the form has three rows (reach, match, safety), each a school and a major with its odds; submitting it is one input', () => {
+test('the form has three rows (reach, match, safety), each picking only from its own two or three schools, with the odds; submitting it is one input', () => {
   let r: ReturnType<typeof play> = null;
   for (let seed = 7100; !r && seed < 7100 + 89 * 40; seed += 89) r = play(seed, P => benke(P) ? 'x' : null, true);
   expect(r).not.toBeNull();
@@ -43,89 +44,115 @@ test('the form has three rows (reach, match, safety), each a school and a major 
   expect(html).not.toContain('<select');
   for (const g of ['冲', '稳', '保底']) expect(html).toContain(`<span class="gkf-g">${g}</span>`);
   expect((html.match(/class="pick-b"/g) || []).length).toBe(6);
-  // 默认填好的那几行：学校名、专业名、录到这个专业的几率（和 Odds.tsx 一样的五个圆点加「约X%」）
-  for (const x of c.slots) {
-    if (!x.d) continue;
-    const u = c.cands[x.d.i], p = E.gkMajors(u, c.score, E.S.home.p).find(m => m.n === x.d.major)!.p;
-    expect(html).toContain(E.gkSchoolLabel(u));
-    expect(html).toContain(`<span class="pick-v">${x.d.major}</span>`);
+  // 默认填好的那几行：在自己那一档里，学校名、专业名、录到这个专业的几率（和 Odds.tsx 一样的五个圆点加「约X%」）
+  c.d.forEach((x: any, j: number) => {
+    if (!x) return;
+    expect(c.slots[j]).toContain(x.i);
+    const u = c.us[x.i], p = E.gkMajors(u, c.score, c.hi, c.order, c.want).find((m: any) => m.n === x.major)!.p;
+    expect(html).toContain(`<span class="pick-v">${E.gkSchoolLabel(u)}</span>`);
+    expect(html).toContain(`<span class="pick-v">${x.major}</span>`);
     expect(html).toContain(`<span class="odds" aria-label="约${oddsPct(p)}%"><span class="dots">${'●'.repeat(oddsDots(p))}${'○'.repeat(5 - oddsDots(p))}</span><small>约${oddsPct(p)}%</small></span>`);
-  }
-  // 冲的比稳的没把握，稳的比保底的没把握（学校）
-  const [a, b2, s2] = c.slots.map((x: any) => x.d ? c.cands[x.d.i].p : null);
-  if (a != null && b2 != null) expect(a).toBeLessThanOrEqual(b2);
-  if (b2 != null && s2 != null) expect(b2).toBeLessThanOrEqual(s2 + 1e-9);
+  });
+  expect(html).toContain('服从专业调剂');
   expect(html).toContain('提交志愿');
   expect(html).toContain('复读一年');
-  // 第一张上给自动的人生的几所学校（u:0…）不列成按钮
-  for (const x of P.d.choices.filter((x: any) => x.k.startsWith('u:'))) expect(html).not.toContain(`<span class="lb">${x.label}</span>`);
-  // 提交默认的这张表：一条输入「zy|apply:…」，时间线写填了哪几所、什么专业
-  const apps = c.slots.map((x: any) => x.d).filter(Boolean), k = `${E.GK_FORM}|apply:` + JSON.stringify({ apps, adjust: true });
-  applyInput({ a: E.S.age, t: E.S.t, type: 'decide', id: 'gaokao', k });
-  const line = E.S.log.find((e: any) => e.k === 'choice')!.t;
-  expect(line).toMatch(/^高考 —— 填了.+（.+）/);
-  for (const a2 of apps) expect(line).toContain(`${c.cands[a2.i].name}（${a2.major}）`);
+  // 几种有代表性的填法（留给自动的人生和结局）不列成按钮
+  for (const x of P.d.choices.filter((x: any) => x.k.includes(':'))) expect(html).not.toContain(`<span class="lb">${x.label}</span>`);
+  // 提交默认的这张表：一条输入「冲;稳;保」，时间线写每一行填了哪所、什么专业
+  applyInput({ a: E.S.age, t: E.S.t, type: 'decide', id: 'gaokao', k: E.gkKey(c.d) });
+  expect(E.S.log.find((e: any) => e.k === 'choice')!.t).toBe(`高考 —— ${E.gkRowsLabel(c.us, c.d)}`);
 });
 
-test('a school picked on the second sheet, and a form filled in yourself, replay to the same life', () => {
+test('after a decision whose outcome was not known, the sheet turns to its result, with the note, and waits for 继续', () => {
+  let r: ReturnType<typeof play> = null;
+  for (let seed = 7100; !r && seed < 7100 + 89 * 40; seed += 89) r = play(seed, P => benke(P) ? 'x' : null, true);
+  const P = E.S.pending as any, c = P.d.ctx;
+  // 只有选的时候还不知道结果的才翻到结果页：志愿表、带几率的那几项要翻，复读、不读了不翻
+  expect(unsure(P.d, E.gkKey(c.d))).toBe(true);
+  expect(unsure(P.d, P.d.choices.find((x: any) => x.k.includes(':')).k)).toBe(true);
+  expect(unsure(P.d, 'redo')).toBe(false);
+  expect(unsure(P.d, 'work')).toBe(false);
+  expect(unsure({ title: '', body: '', choices: [{ k: 'ask', label: '', p: 0.6 }, { k: 'friend', label: '' }] }, 'friend')).toBe(false);
+  expect(unsure({ title: '', body: '', choices: [{ k: 'ask', label: '', p: 0.6 }, { k: 'friend', label: '' }] }, 'ask')).toBe(true);
+  applyInput({ a: E.S.age, t: E.S.t, type: 'decide', id: 'gaokao', k: E.gkKey(c.d) });
+  const es = [{ a: E.S.age, t: '考济南的一所省属重点大学，差了几分，没上线。', k: 'bad', f: '2026年考研报名343万人' }] as E.LogEntry[];
+  game.result = { id: 'gaokao', title: '高考', es, scene: P };
+  try {
+    const html = renderToStaticMarkup(<Modal />);
+    expect(html).toContain('<span class="k">结果</span>');
+    expect(html).toContain('<p class="res-bad">考济南的一所省属重点大学，差了几分，没上线。</p>');
+    expect(html).toContain('<b>附注</b>2026年考研报名343万人');
+    expect(html).toContain('<span class="lb">继续</span>');
+    expect(html).not.toContain('提交志愿');
+  } finally { game.result = null; }
+});
+
+test('reach, match and safety each hold two or three schools picked by the score: match is the best you can likely get, reach is better, safety is surer and worse', () => {
+  let n = 0, st = 0, sa = 0, ru = 0;
+  for (let i = 0; i < 24; i++) {
+    E.newLife(4100 + i * 53);
+    const hp = E.S.home.p, L = E.gkLines(hp);
+    for (const score of [Math.round(L.zhuanke + (L.benke - L.zhuanke) * 0.3), Math.round((L.zhuanke + L.benke) / 2), L.benke - 15, L.benke + 5, Math.round((L.benke + L.special) / 2), L.special + 30]) {
+      const hi = score >= (L.benke + L.special) / 2, order = E.majorOrder();
+      const sh = E.gkSheet(score, hp, E.gkPool(hp, score), order, hi, 6), [R, S, B] = sh.slots;
+      n++; if (S.length) st++; if (B.length) sa++; if (R.length) ru++;
+      // 每一档最多三所，三档合起来不重复，同一种学校、同一座城市只出现一次
+      for (const x of sh.slots) expect(x.length).toBeLessThanOrEqual(3);
+      expect(new Set([...R, ...S, ...B]).size).toBe(sh.us.length);
+      const ls = sh.us.map(E.gkSchoolLabel);
+      expect(new Set(ls).size).toBe(ls.length);
+      // 冲的不到七成把握，保的九成以上
+      for (const i2 of R) expect(sh.us[i2].p).toBeLessThan(0.7);
+      for (const i2 of B) expect(sh.us[i2].p).toBeGreaterThanOrEqual(0.9);
+      // 每所学校六七个专业；默认填的每一行都在自己那一档里
+      for (const u of sh.us) expect(E.gkMajors(u, score, hi, order, sh.want).length).toBeLessThanOrEqual(8);
+      if (sh.d) sh.d.forEach((x, j) => { if (x) expect(sh.slots[j]).toContain(x.i); });
+    }
+  }
+  expect(st / n).toBeGreaterThan(0.95);
+  expect(sa / n).toBeGreaterThan(0.9);
+  expect(ru / n).toBeGreaterThan(0.6);
+});
+
+test('a form filled in yourself, not in the sheet and not taking an adjustment, replays to the same life; the paths not taken are the sheet', () => {
   let n = 0;
   for (let seed = 8100; n < 2 && seed < 8100 + 89 * 60; seed += 89) {
-    // 第一局选第一所学校第二张上的最后一行（服从调剂），第二局自己填：第一所学校那一行的志愿表，不服从调剂
+    // 只填保那一行、它最热门的专业，不服从调剂
     const r = play(seed, P => {
       if (!benke(P)) return null;
-      const b = P.d.choices.find((c: any) => c.k.startsWith('u:')).k, opts = P.d.ctx.opts[b];
-      if (n === 0) return `${b}|${opts.length - 1}`;
-      return `${b}|apply:` + JSON.stringify({ apps: opts[0].apps.slice(0, 3), adjust: false });
+      const c = P.d.ctx, i = c.slots[2][0];
+      if (i == null) return null;
+      return E.gkKey([null, null, { i, major: E.gkMajors(c.us[i], c.score, c.hi, c.order)[0].n }], false);
     });
     if (!r) continue;
     const me = E.S, before = stable(me);
-    const again = replay(r.run);
-    expect(stable(again)).toBe(before);
+    expect(stable(replay(r.run))).toBe(before);
     const f = me.forks.find(x => x.id === 'gaokao')!;
-    expect(f.k).toContain('|');
+    expect(f.k).toMatch(/^;;\d+:.+\|x$/);
+    expect(f.alt.length).toBeGreaterThan(0);
     n++;
   }
   expect(n).toBe(2);
 });
 
-test('another you can go to a different school at the gaokao', () => {
+test('another you can fill the form another way at the gaokao', () => {
   let ok = 0;
   for (let seed = 9100; ok < 2 && seed < 9100 + 89 * 60; seed += 89) {
-    const r = play(seed, P => benke(P) ? P.d.choices.find((c: any) => c.k.startsWith('u:')).k + '|0' : null);
+    const r = play(seed, P => benke(P) ? P.d.choices.find((c: any) => c.k.includes(':')).k : null);
     if (!r) continue;
     const me = E.S, f = me.forks.find(x => x.id === 'gaokao');
     if (!f) continue;
-    const k = f.ks.find(x => x.startsWith('u:'))!, alt = altRun(r.run, f, k);
+    const k = f.ks.find(x => x.includes(':'));
+    if (!k) continue;
+    const alt = altRun(r.run, f, k);
     expect(alt).not.toBeNull();
     expect(E.S).toBe(me);
     const g = alt.forks.find(x => x.id === 'gaokao' && x.a === f.a && x.t === f.t)!;
     expect(g.k).toBe(k);
-    // 换的那所学校：录上了多半就是它（也可能落到后面垫着的），岔路口那一行照样写结果
     expect(g.pick).toMatch(/^(学了|报了)/);
     ok++;
   }
   expect(ok).toBe(2);
-});
-
-// 第一张要有得选：只够专科、刚过本科线、本科线往上，几乎都有三所以上，同一所学校不列两遍；
-// 最没把握的那一所（冲的）多半在本省、邻省（985、211 不论远近）
-test('the first sheet has at least three schools in every score band, and the reach school is close to home', () => {
-  let n = 0, three = 0, rush = 0, near = 0;
-  for (let i = 0; i < 24; i++) {
-    E.newLife(4100 + i * 53);
-    const hp = E.S.home.p, L = E.gkLines(hp), nb = E.NEAR[hp] || [];
-    for (const score of [Math.round(L.zhuanke + (L.benke - L.zhuanke) * 0.3), Math.round((L.zhuanke + L.benke) / 2), L.benke - 15, L.benke + 5, Math.round((L.benke + L.special) / 2)]) {
-      const pool = E.gkPool(hp, score), cands = E.gkCandidates(0.5, hp, score, pool), sh = E.gkSheet(score, 0.5, hp, pool, cands, 6);
-      const us = sh.choices.filter(c => c.k.startsWith('u:'));
-      n++; if (us.length >= 3) three++;
-      const names = us.map(c => sh.opts[c.k][0].name);
-      expect(new Set(names).size).toBe(us.length);
-      const c = us[0];
-      if (c && c.p! < 0.6) { const top = cands[sh.opts[c.k][0].apps[0].i]; rush++; if (top.prov === hp || nb.includes(top.prov) || ['985', '211'].includes(top.tier)) near++; }
-    }
-  }
-  expect(three / n).toBeGreaterThan(0.9);
-  expect(near / rush).toBeGreaterThan(0.85);
 });
 
 /** 跑到高考（别的抉择自动选），高考那一下交给 atGk（n：第几回高考，复读完再考是第 1 回）；返回 null 的照自动抉择选 */
@@ -144,23 +171,26 @@ function toGk(seed: number, atGk: (P: any, n: number) => string | null, upTo: nu
   }
 }
 
-test('when the first choice is missed and a backup school takes you, the timeline says so', () => {
-  let ok = 0;
-  for (let seed = 6100; ok < 2 && seed < 6100 + 71 * 160; seed += 71) {
-    let first = '';
-    // 第一张上最没把握的那一所（冲的），专业服从调剂，后面垫着稳的
+test('when the reach row misses and a later row takes you, the timeline says so; not taking an adjustment can get you rejected', () => {
+  let ok = 0, rej = 0;
+  for (let seed = 6100; (ok < 2 || rej < 1) && seed < 6100 + 71 * 200; seed += 71) {
+    let first = '', mode = 0;
+    // 冲那一行填最没把握的那所，稳、保照默认；每隔一局，冲那一行报它最热门的专业、不服从调剂
     toGk(seed, (P, n) => {
-      const c = n === 0 && P.d.choices.find((x: any) => x.k.startsWith('u:')), opts = c && P.d.ctx.opts[c.k], o = opts && opts[opts.length - 1];
-      if (!o || o.p > 0.6 || o.apps.length < 2) return null;
-      first = P.d.ctx.cands[o.apps[0].i].name;
-      return `${c.k}|${opts.length - 1}`;
+      const c = P.d.ctx;
+      if (n || !c.d || !c.slots[0].length) return null;
+      const i = c.slots[0][c.slots[0].length - 1];
+      first = c.us[i].name; mode = seed % 2;
+      const ms = E.gkMajors(c.us[i], c.score, c.hi, c.order);
+      return E.gkKey([{ i, major: mode ? ms[0].n : ms[ms.length - 1].n }, c.d[1], c.d[2]], !mode);
     }, 20);
+    if (!first) continue;
     const u = E.S.flags.uni;
-    if (!first || !u || u.name === first) continue;
-    expect(E.S.log.some((e: any) => e.id === 'dec_gaokao' && /^第一志愿.+没够上，被.+录取/.test(e.t))).toBe(true);
-    ok++;
+    if (!mode && u && u.name !== first) { expect(E.S.log.some((e: any) => e.id === 'dec_gaokao' && /^冲的.+没够上，被.+录取/.test(e.t))).toBe(true); ok++; }
+    if (mode && E.S.log.some((e: any) => e.id === 'dec_gaokao' && /被退档了/.test(e.t))) rej++;
   }
-  expect(ok).toBe(2);
+  expect(ok).toBeGreaterThanOrEqual(2);
+  expect(rej).toBeGreaterThan(0);
 });
 
 test('the second try after a repeat year says how it compares with last year', () => {

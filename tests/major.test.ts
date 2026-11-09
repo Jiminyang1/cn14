@@ -63,7 +63,9 @@ test('switch major: each road can be walked again by another you; staying makes 
       // 读着不喜欢的：毕业以后找工作，对口的那一行权重少了
       E.S.edu = 6;
       const w1 = E.jobWeights({ grad: true }); F.mjMeh = undefined; const w0 = E.jobWeights({ grad: true });
-      const top = Object.entries(E.MAJOR_JOBS[F.major!] || {}).sort((a, b) => b[1] - a[1])[0]?.[0];
+      // 想学的那一行里也有的不算（学数学、想学学前教育的：当老师两边都沾）
+      const dj = E.MAJOR_JOBS[F.wantMj!] || {};
+      const top = Object.entries(E.MAJOR_JOBS[F.major!] || {}).filter(([j]) => !(j in dj)).sort((a, b) => b[1] - a[1])[0]?.[0];
       if (top) expect(w1[top]).toBeLessThan(w0[top]);
     }
     if (c.k === 'redo') { expect(E.S.school).toBe('复读'); expect(F.uni).toBeUndefined(); }

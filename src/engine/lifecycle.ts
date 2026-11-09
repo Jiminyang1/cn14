@@ -25,6 +25,7 @@ import { moneyMonth } from './finance';
 import { kinYear } from './kin';
 import { turnsYear } from './turns';
 import { actsMonth, actsYear } from './actions';
+import { cardsMonth, offerCard } from './cards';
 import { plansMonth, plansYear } from './plans';
 import { loveMonth } from './romance';
 import { makeName } from './names';
@@ -174,6 +175,8 @@ export function openDec(id) {
   const d = D.build(); if (!d) return;
   S.done['dec_' + id] = S.age;
   if (S.headless) { resolveDec(id, d, autoPick(d)); return; }
+  // 「今年」的牌（cards.ts）：不弹窗，挂在卡片上等玩家做；勾了自动抉择的、挂满了的，当场顺其自然地定掉
+  if (D.card) { if (S.auto || !offerCard(id, d)) resolveDec(id, d, autoPick(d), true); return; }
   // 能选的只剩一项（比如买房全被银行拒了，只剩「继续租房」）：不是选择，不弹窗，静静按那一项结算
   const live = d.choices.filter(c => !c.off);
   if (live.length === 1) { resolveDec(id, d, live[0].k, true); return; }
@@ -200,8 +203,8 @@ export function autoPick(d) {
 // 结果带 small 的还是岔路口（结局回顾里列、「另一个你」能换一条路），只是这个结果本身不是人生大事：
 // 名单上没有你、Ta 不肯过来、请了护工、怀上了（出生那天才是大事）……见 AGENTS.md「轻重」
 // 记下在这一年的哪个时刻（t）、选的和没选的各是哪个 k：「另一个你」靠这些找到那一次抉择、换成另一条路重走
-// 两步的抉择（高考：先定专业、再定学校，content/gaokao.ts）：k 是「第一步|第二步」，D.base 取出第一步、D.label 说成一句；
-// 没走的路是第一步上别的几项。结果里带 pick 的（「学了临床医学，去了武汉」），岔路口那一行写它
+// 带志愿表的抉择（高考的「学校|专业」，content/gaokao.ts；考研的「kaoyan|学校|专业」）：D.base 取出单子上的那一项、D.label 说成一句；
+// 没走的路是单子上别的几项（填的不是单子上的哪一项的，就是单子上的每一项）。结果里带 pick 的（「学了临床医学，去了武汉」），岔路口那一行写它
 export function resolveDec(id, d, k, quiet = false) {
   const D = DEC[id], k0 = D.base ? D.base(k) : k;
   const c = d.choices.find(x => x.k === k0) || { label: k }, label = D.label ? D.label(k, d) : c.label;
@@ -244,6 +247,7 @@ function endMonth(m: number) {
   funerals(); // 家人这个月走了的，丧事紧跟着去世那一条写
   loveMonth(m);
   actsMonth();
+  cardsMonth();
   if (S.phase !== 'life') return;
   driftMonth(m);
   if (m === MONTHS - 1) S.years.push({ a: S.age, h: Math.round(S.st.h), hl: Math.round(S.st.hl), m: Math.round(S.money), s: statusLabel() });

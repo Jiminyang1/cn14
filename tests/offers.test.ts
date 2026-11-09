@@ -23,7 +23,7 @@ test('graduate offers: facts only (unit type · role · city, package); taking o
     const os = d.choices.filter(c => c.k[0] === 'o');
     for (const c of os) {
       expect(c.label.split(' · ').length).toBe(3);
-      expect(c.sub).toMatch(/^(年包 [\d.]+万|月薪约\d+元)( · 有编制)?$/);
+      expect(c.sub).toMatch(/^(年薪 [\d.]+万|月薪约\d+元)( · 有编制)?$/);
       expect(c.label + c.sub).not.toMatch(REAL);
       expect(c.p).toBeUndefined(); // offer 已经拿在手上，不画几率
     }
@@ -79,31 +79,40 @@ test('outside offers after work: one or two, with a stay option at the current p
     const os = d.choices.filter(c => c.k[0] === 'o');
     expect(os.length).toBeGreaterThanOrEqual(1);
     expect(os.length).toBeLessThanOrEqual(2);
-    expect(d.choices.some(c => c.k === 'stay' && /年包/.test(c.sub || ''))).toBe(true);
+    expect(d.choices.some(c => c.k === 'stay' && /年薪/.test(c.sub || ''))).toBe(true);
     for (const o of d.ctx.os) expect(o.pkg).toBeGreaterThan(0);
     L.pending = null;
   }
   expect(seen).toBeGreaterThan(5);
 });
 
-// 考研是两步：第一张「考研」，第二张考什么——接着读本专业，或者跨考（当年想学的、常有人跨考的几个）；跨考的几率低一截，考上了往后按它算
-test('grad school asks what to sit for: your own major or a cross-major one, with lower odds; passing a cross exam switches the major', () => {
+// 考研是两步：第一张「考研」，第二张一行志愿：考哪所学校（本校，再加几所更好的、难一截的）、考什么（接着读本专业，或者跨考）；
+// 跨考的几率低一截，考上了往后按它算；考上外校的，开学搬过去，往后按好的那一档算
+test('grad school is one row: which school (your own first, better ones are harder) and which major (cross-major is harder); passing moves you and switches the major', () => {
   let n = 0;
-  for (let s = 1; s <= 60 && n < 3; s++) {
-    const L = grad(300 + s, 'ben1', 90, '市场营销');
+  for (let s = 1; s <= 80 && n < 3; s++) {
+    const L = grad(300 + s, 'ben1', 95, '市场营销');
     E.openDec('graduate');
     const d = L.pending?.d; if (!d) continue;
-    const ky = d.choices.find(c => c.k === 'kaoyan')!, nx = d.ctx.next.kaoyan;
+    const ky = d.choices.find(c => c.k === 'kaoyan')!, pr = d.ctx.next.kaoyan.pair;
     expect(ky.p).toBeUndefined();
-    expect(nx.opts[0]).toMatchObject({ k: '市场营销', label: '接着读市场营销' });
-    const cross = nx.opts.slice(1);
+    expect(pr.a.opts[0].label).toMatch(/^本校 · /);
+    expect(pr.a.opts.length).toBeGreaterThanOrEqual(2);
+    for (const o of pr.a.opts.slice(1)) expect(o.p).toBeLessThan(pr.a.opts[0].p);
+    expect(pr.b.opts[0]).toEqual({ k: '市场营销', label: '市场营销（本专业）' });
+    const cross = pr.b.opts.slice(1);
     expect(cross.length).toBeGreaterThanOrEqual(2);
-    for (const o of cross) { expect(o.label).toBe('跨考' + o.k); expect(o.p).toBeLessThan(nx.opts[0].p); expect(['临床医学', '护理']).not.toContain(o.k); }
-    const to = cross.find(o => o.k === '会计')!;
-    E.resolveDec('graduate', d, 'kaoyan|会计');
-    expect(L.log.some(e => e.k === 'choice' && e.t.includes('跨考会计'))).toBe(true);
-    if (L.flags.toSchool?.s === '硕士') { expect(L.flags.major).toBe('会计'); n++; }
-    expect(to).toBeTruthy();
+    for (const o of cross) { expect(o.label).toBe(o.k + '（跨考）'); expect(pr.p[`0|${o.k}`]).toBeLessThan(pr.p['0|市场营销']); expect(['临床医学', '护理']).not.toContain(o.k); }
+    expect(pr.d).toBe('0|市场营销');
+    const u = d.ctx.ky.us[1];
+    E.resolveDec('graduate', d, 'kaoyan|1|会计');
+    expect(L.log.some(e => e.k === 'choice' && e.t === `毕业去向 —— 考${u.name}的研究生，跨考会计`)).toBe(true);
+    if (L.flags.toSchool?.s === '硕士') {
+      expect(L.flags.major).toBe('会计');
+      expect(L.flags.toSchool.loc?.city).toBe(u.city);
+      expect(L.flags.ms?.name).toBe(u.name);
+      n++;
+    }
   }
   expect(n).toBeGreaterThan(0);
 });

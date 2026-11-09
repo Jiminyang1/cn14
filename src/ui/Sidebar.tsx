@@ -5,7 +5,7 @@ import { Head } from './Head';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   AX, AX_NAME, CAUSE, EDU_LV, FAM_HOUSE_N, JOBS, PBY, S, axWord, calMonth, calYear, leOf, partnerPay, partnerTrait, persWords, placeName, shownZ, statusLabel,
-  loanBal, loanArrears, loanPayY, loveWord, parentIncome, parentRetired, custodian, childSupport, closeWord, parClose, kidClose, parentWorkLoc, awayFromHome, ptJobName, Q_WORD, wan, wanM, monthlyPay, inheritedValue, netWorth, anyParent, opinion, heading, ACTS, actState, forksOf, liveTags, hostKid,
+  loanBal, loanArrears, loanPayY, invBal, loveWord, parentIncome, parentRetired, custodian, childSupport, closeWord, parClose, kidClose, parentWorkLoc, awayFromHome, ptJobName, Q_WORD, wan, wanM, monthlyPay, inheritedValue, netWorth, anyParent, opinion, heading, ACTS, actState, forksOf, liveTags, hostKid,
   type Companion, type Doc, type Partner,
 } from '../engine';
 import { ageK, game } from '../game/controller';
@@ -13,8 +13,9 @@ import { LiveScene } from './Photo';
 import { YearProgress } from './Progress';
 import { Ib } from './TipLayer';
 import { dots, sexW } from './util';
-import { cashAmount, cashChange, tierName } from './Finance';
+import { cashAmount, tierName } from './Finance';
 import { openYear } from './Year';
+import { openWant } from './Plan';
 import { loadPast } from '../game/storage';
 
 const neg = (n: boolean) => n ? 'neg' : undefined;
@@ -204,11 +205,12 @@ function Bar({ n, v, c, to, kn }: { n: string; v: number; c: string; to?: number
   const d = to == null ? (kn || 0) * 3 : to - v;
   return <div className="vt"><span>{n}</span><i><u style={{ '--v': v + '%', '--c': `var(${c})` } as React.CSSProperties} />{to != null && <s style={{ left: Math.max(0, Math.min(100, to)) + '%' }} />}</i><b>{Math.round(v)}</b><em className={d > 0 ? 'up' : 'dn'}>{d >= 3 ? '▲' : d <= -3 ? '▼' : ''}</em></div>;
 }
-// 鉴定意见（engine/status.ts 的 opinion）：一段话；能处理的短语可点，打开「这一年」里对应的行动
+// 鉴定意见（engine/status.ts 的 opinion）：一段话；能处理的短语可点，在「三、计划」的「今年」里点开那一件
 function Opinion() {
   const segs = opinion();
   if (!segs.length) return null;
-  const go = (g?: { act?: string }) => !!(g?.act && ACTS[g.act] && actState(g.act).ok);
+  // 只有「今年」里挂着的想办的事（戒烟、买房……）点得开：回家看看这类在「爸妈」那一行，不单独做
+  const go = (g?: { act?: string }) => !!(g?.act && ACTS[g.act]?.want && actState(g.act).ok);
   return <>
     <div className="sub-h">鉴定意见</div>
     <p className="op">{segs.map((g, i) => {
@@ -216,7 +218,7 @@ function Opinion() {
       if (!go(g)) return <span key={i}>{g.t}</span>;
       // 可点的短语和后面的标点不分开，标点不会落到下一行开头
       const p = segs[i + 1] && /^[，；。]$/.test(segs[i + 1].t) ? segs[i + 1].t : '';
-      return <span key={i} className="op-nb"><button type="button" className="op-go" title={ACTS[g.act].n} onClick={() => openYear(ACTS[g.act!].g)}>{g.t}</button>{p}</span>;
+      return <span key={i} className="op-nb"><button type="button" className="op-go" title={ACTS[g.act].n} onClick={() => openWant(g.act!)}>{g.t}</button>{p}</span>;
     })}</p>
   </>;
 }
@@ -334,17 +336,24 @@ export function Econ({ fold = false }: { fold?: boolean }) {
   );
 }
 
-// 「我的家」住在哪里：和每月的房租怎么算（finance.ts）一致。住在自己房子所在的城市不付房租；
-// 住养老院、搬去和子女同住、去子女家带孙辈也不付；在农村住的是自家的房子；其余是租房
-function myHome() {
-  const H = S.house, F = S.flags;
-  const own = H ? H.city + ' · 约' + wan(H.v) : '';
-  if (H && H.city === S.loc.city) return own;
-  const now = F.oldLive === 'home' ? '住养老院' : F.oldLive === 'kid' || F.grandHelp ? (hostKid() ? `住在${hostKid().name}家` : '住在子女家') : S.loc.kind === 'rural' ? '农村自家的房子' : '租房';
-  return H ? `${now}（${own}）` : now;
+// 「住」那一行：住在哪、每月为住花多少（和 finance.ts 每月的房租、房贷怎么算一致）。住在自己房子所在的城市不付房租；
+// 住养老院付养老院的钱（记在房租里，生活开销也包在里面）；搬去和子女同住、去子女家带孙辈不付；在农村住的是自家的房子；其余是租房。
+// 房子值多少写在净资产下面，这里不重复；不住在自己房子里的，小字写那套房在哪
+function myHome(bill?: { rent: number; mortgage: number; mortgageHpf?: number }): { v: string; sub?: string } {
+  const H = S.house, F = S.flags, m = (x: number) => `每月 ${Math.round(x).toLocaleString('zh-CN')}`;
+  const away = H ? `${H.city}的房子${F.oldLive === 'home' || F.oldLive === 'kid' ? '空着' : ''}` : undefined;
+  if (F.oldLive === 'home') return { v: `养老院${bill?.rent ? ' · ' + m(bill.rent) : ''}`, sub: away };
+  if (F.oldLive === 'kid' || F.grandHelp) return { v: hostKid() ? `住在${hostKid().name}家` : '住在子女家', sub: away };
+  // 房贷写全额：现金付的加公积金付的（只写现金那部分的话，公积金扣得多的人看着像只还一两千）
+  const loan = (bill?.mortgage || 0) + (bill?.mortgageHpf || 0);
+  if (H && H.city === S.loc.city) return { v: `自己的房子${loan >= 1 ? ' · 房贷' + m(loan) : ''}` };
+  if (S.loc.kind === 'rural') return { v: '农村自家的房子', sub: away };
+  return { v: `租房${bill?.rent ? ' · ' + m(bill.rent) : ''}`, sub: H ? `${H.city}有一套房` : undefined };
 }
+const w0 = (x: number) => wan(x).replace(/元$/, '');
+const shareWord = (x: number) => Math.abs(x - 0.5) < 0.01 ? '一半' : Math.abs(x - 1 / 3) < 0.01 ? '三分之一' : Math.abs(x - 0.25) < 0.01 ? '四分之一' : `${Math.round(x * 10)}成`;
 
-// ===== 五、经济：常驻只放两个数（现金、月收入）和几行事实；细账、走势、行动都在「这一年」里 =====
+// ===== 五、经济（经济独立以后）：只管家底——一个大数（净资产）、过日子的档位、住在哪、父母家。每月进出在「三、计划」那一行，细账、走势在账本里 =====
 // 经济独立以前：家里的钱就是你的钱，直接写父母家
 export function Account({ m }: { m?: string }) {
   if (S.indep === false) {
@@ -355,20 +364,24 @@ export function Account({ m }: { m?: string }) {
       </Sec>
     );
   }
-  const f = S.fam, pt = f.partner, mate = f.married && pt?.alive ? pt : null;
-  const bill = S.statement, change = bill ? bill.closing - bill.opening : 0;
-  const pay = monthlyPay();
-  const hh = pay.net + ((S.flags.rehire?.inc || 0) + (mate ? partnerPay(mate).net : 0)) / 12;
-  const housing = bill && (bill.rent > 0 || bill.mortgage > 0) ? ` · 每月 ${Math.round(bill.rent + bill.mortgage).toLocaleString('zh-CN')}` : '';
+  const bill = S.statement, nw = netWorth();
+  const save = S.money + invBal(), home = (S.house?.v || 0) + inheritedValue(), owe = loanBal() + (S.debt || 0);
+  const olds = S.inheritedHomes || [], homes = (S.house ? 1 : 0) + olds.length;
+  const parts = [home >= 1 || owe >= 1 ? `存款 ${w0(save)}` : '', home >= 1 ? `房${homes > 1 ? homes + '套' : ''} ${w0(home)}` : '', owe >= 1 ? `欠 ${w0(owe)}` : ''].filter(Boolean).join(' · ');
+  const where = myHome(bill || undefined);
   return (
     <Sec no="五" title="经济" meta={<button type="button" className="sec-link" onClick={() => openYear('book')}>看账本 ›</button>} m={m}>
-      <div className="eco-two">
-        <div><span>现金<Ib k="myMoney" /></span><b className="mono">{wan(S.money)}</b>{S.debt > 0 ? <small className="neg">欠 {wan(S.debt)}</small> : <small>没有欠款</small>}</div>
-        <div><span>{S.job === 'retired' ? '养老金' : '月收入'}<Ib k="myIncome" /></span><b className="mono">{S.job === 'retired' ? wanM(S.pension || 0) : pay.gross ? wan(pay.net) : '—'}</b><small>{mate ? `全家到手 ${wan(hh)}` : S.job === 'retired' ? '每月' : pay.gross ? '到手 · 每月' : '没有工作'}</small></div>
+      <div className="eco-hero">
+        <div className="eco-nw">
+          <b className={'mono' + (nw < 0 ? ' neg' : '')}>{nw < 0 ? '−' : ''}{w0(Math.abs(nw))}</b>
+          <span>净资产<Ib k="myMoney" />{parts && <small>{parts}</small>}</span>
+        </div>
+        {/* 过日子的档位只写字：圆点留给父母家的家境（同一个样子两种意思，看混了） */}
+        {bill && <div className="eco-tier"><b>{tierName(bill.tier)}</b><span>过日子</span></div>}
       </div>
-      <Row k="住" v={myHome() + housing} />
-      {bill && <Row k="过日子" v={`${tierName(bill.tier)} · 每月 ${Math.round(bill.living).toLocaleString('zh-CN')}`} />}
-      {bill && <Row k="上个月" v={<b className={change < 0 ? 'neg' : 'money-up'}>{cashChange(change)}</b>} />}
+      <Row k="住" v={<>{where.v}{where.sub && <small>{where.sub}</small>}</>} />
+      {/* 继承的老房子（household.ts 的 inheritSplit）：值多少是你那一份；和兄弟姐妹分着的写你占几成 */}
+      {olds.map((h, i) => <Row key={i} k={i ? '' : '老房子'} v={<>{h.city} · 约{w0(h.v)}<small>爸妈留下的{h.share < 0.99 ? `，你占${shareWord(h.share)}` : ''}</small></>} />)}
       {loanArrears() > 1 && <p className="account-note neg">房贷逾期 {wan(loanArrears())}</p>}
       {bill?.shortfall > 1 && <p className="account-note neg">上个月缺口 {cashAmount(bill.shortfall)}</p>}
       {anyParent() && <Row k="父母家" v={<button type="button" className="row-link" onClick={() => openYear('par')}><span className="dots">{dots(S.q)}</span> {Q_WORD[S.q]}{S.flags.supportY > 0 ? ' · 在贴补他们' : ''}</button>} />}

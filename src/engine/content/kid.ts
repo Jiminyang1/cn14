@@ -312,6 +312,7 @@ export const KID_DEC = {
     },
   },
   kidShoes: {
+    card: 'itch', cardM: 3, // 「今年」的一张牌（cards.ts）：一季里没理会，按性格顺其自然
     quiet: q('kidShoes'),
     build: () => {
       const w = homeWord() || carer(), boy = S.sex === 'M', price = rural() ? (S.q <= 1 ? 300 : 450) : S.q <= 1 ? 600 : 900;
@@ -539,6 +540,7 @@ export const KID_DEC = {
     },
   },
   kidSign: {
+    card: 'itch', cardM: 3, // 「今年」的一张牌（cards.ts）：一季里没理会，按性格顺其自然
     quiet: q('kidSign'),
     build: () => {
       const lb2 = S.flags.lb === 'both', w = carer(), far = homeWord() || '爸妈', gp = !lb2 && S.fam.gp ? (homeRural() ? '爷爷' : '外公') : null;
@@ -566,6 +568,7 @@ export const KID_DEC = {
     }),
   },
   kidPet: {
+    card: 'itch', cardM: 3, // 「今年」的一张牌（cards.ts）：一季里没理会，按性格顺其自然
     quiet: q('kidPet'),
     build: () => {
       const dog = rural() || chance(0.35), an = dog ? '小狗' : '小猫', w = carer();
@@ -590,6 +593,7 @@ export const KID_DEC = {
     }),
   },
   kidWallet: {
+    card: 'itch', cardM: 3, // 「今年」的一张牌（cards.ts）：一季里没理会，按性格顺其自然
     quiet: q('kidWallet'),
     build: () => ({
       title: '捡到钱包', body: '放学路上，你在路边捡到一个钱包，里面有两百块钱。',
@@ -627,6 +631,7 @@ export const KID_DEC = {
     },
   },
   kidMoney: {
+    card: 'itch', cardM: 3, // 「今年」的一张牌（cards.ts）：一季里没理会，按性格顺其自然
     quiet: q('kidMoney'),
     build: () => {
       const w = carer();
@@ -649,6 +654,7 @@ export const KID_DEC = {
     }),
   },
   kidCopy: {
+    card: 'itch', cardM: 3, // 「今年」的一张牌（cards.ts）：一季里没理会，按性格顺其自然
     quiet: q('kidCopy'),
     build: () => ({
       title: '抄作业', body: '同桌把作业本推过来：「快抄，课代表马上要收了。」',

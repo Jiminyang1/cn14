@@ -20,13 +20,13 @@ test('行情按公历年份确定：两次调用一样，真实年份照搬，�
   for (let y = 1990; y < 2200; y++) {
     expect(E.fundRet(y)).toBe(E.fundRet(y));
     expect(E.wealthRet(y)).toBe(E.wealthRet(y));
-    expect(E.wealthRet(y)).toBeGreaterThanOrEqual(0.016);
-    expect(E.wealthRet(y)).toBeLessThanOrEqual(0.024);
+    expect(E.wealthRet(y)).toBeGreaterThanOrEqual(0.012);
+    expect(E.wealthRet(y)).toBeLessThanOrEqual(0.016);
     const m = E.mktYear(y);
     expect(m).toBeGreaterThanOrEqual(2005); expect(m).toBeLessThanOrEqual(2025);
   }
-  expect(E.fundRet(2012)).toBeCloseTo(0.076, 9);
-  expect(E.fundRet(2007)).toBeCloseTo(1.616 * 0.6, 9); // 极端年份打六折
+  expect(E.fundRet(2012)).toBeCloseTo(0.076 - 0.025, 9); // 扣掉物价上涨
+  expect(E.fundRet(2007)).toBeCloseTo(1.616 * 0.6 - 0.025, 9); // 极端年份打六折
   // 2026 年起每 21 年一轮，一轮里正好把真实的 21 年各走一遍
   for (const s of [2026, 2047, 2068, 2089]) {
     const seen = new Set(Array.from({ length: 21 }, (_, i) => E.mktYear(s + i)));

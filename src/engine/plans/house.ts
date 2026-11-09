@@ -41,7 +41,7 @@ const autoHere = () => {
 const autoHome = () => { const O = houseHome(); return !!O && S.fam.married && S.age >= 32 && !houseHere().plan && ratio(O) <= 0.25; };
 
 defineAct('house', {
-  n: '买房', g: 'life', max: 1, self: true, big: true,
+  n: '买房', g: 'life', max: 1, self: true, big: true, want: true,
   d: () => { const H = houseHere(); return `在${H.L.city}买一套90平米的房子，约${wan(H.price)}`; },
   ok: canTry,
   no: () => noWhy(houseHere()),
@@ -51,7 +51,7 @@ defineAct('house', {
   auto: autoHere,
 });
 defineAct('houseHome', {
-  n: '回老家买房', g: 'life', max: 1, self: true, big: true,
+  n: '回老家买房', g: 'life', max: 1, self: true, big: true, want: true,
   d: () => { const O = houseHome(); return O ? `在${O.L.city}买一套90平米的房子，约${wan(O.price)}，平时空着` : ''; },
   ok: () => canTry() && !!houseHome(),
   no: () => noWhy(houseHome()),
@@ -75,7 +75,7 @@ const upFx = (O: ReturnType<typeof houseUp>, h: number) => {
   return [`旧房卖约${wan(O.sold)}`, loanBal() > 0 ? `先还清房贷${wan(loanBal())}` : '', `首付${wan(p.down)}`, `月供约${wan(p.pay / 12)}`, `${p.parts[0].years}年`, `幸福 +${h}`].filter(Boolean);
 };
 defineAct('houseUp', {
-  n: '换套大房子', g: 'life', max: 1, self: true, big: true,
+  n: '换套大房子', g: 'life', max: 1, self: true, big: true, want: true,
   d: () => { const O = houseUp(); return `卖掉现在的房子，在${O.L.city}换一套${UP_M2}平米的，约${wan(O.price)}`; },
   ok: upOK,
   no: () => upNo(houseUp()),
@@ -88,7 +88,7 @@ defineAct('houseUp', {
 // 房子在别处（多是老家县城）、人在这座城市上班：卖了那边的房子，在这里买一套 90 平米的
 // 自动的人生（估计）：结了婚、二十八到四十岁，月供不超过家里到手收入的两成五，手上还留得下半年的收入
 defineAct('houseMove', {
-  n: '在这里买房', g: 'life', max: 1, self: true, big: true,
+  n: '在这里买房', g: 'life', max: 1, self: true, big: true, want: true,
   d: () => { const O = houseUp(90); return `卖掉${S.house ? houseAt(S.house.city) : ''}的房子，在${O.L.city}买一套90平米的，约${wan(O.price)}`; },
   ok: () => S.indep && isWorking() && !!S.house && S.house.city !== S.loc.city && S.loc.kind !== 'rural' && !S.house.pt && S.age >= 24 && S.age <= 55,
   no: () => upNo(houseUp(90)),

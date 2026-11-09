@@ -12,7 +12,7 @@ import { Curve } from './Sidebar';
 import { DocFolder, DocTimeline } from './Docs';
 import { MonthlyLedger } from './Finance';
 import { dots, fileNo } from './util';
-import { FOCUS_C } from './Life';
+import { FOCUS_C } from './Plan';
 import { cardFork, cardInfo, cardPng } from './card';
 import { useCopy } from './FileNo';
 

@@ -3,7 +3,7 @@ import { expect, test } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import * as E from '../src/engine';
 import { Modal } from '../src/ui/Modal';
-import { ActRows } from '../src/ui/Year';
+import { WantOpen } from '../src/ui/Plan';
 import { oddsDots, oddsPct } from '../src/ui/Odds';
 
 // 写在字里的概率：百分比、「约六成」「六成可能」、把握、胜算、一半一半……（「工资高一成左右」「收入少一成半」是钱，不是几率）
@@ -81,11 +81,11 @@ test('an action with odds shows them in its row the same way, and its effects ca
   expect(E.actState('course').ok).toBe(true);
   const p = E.ACTS.course.p!();
   expect(p).toBeGreaterThan(0); expect(p).toBeLessThan(1);
-  const html = renderToStaticMarkup(<ActRows keys={['course']} />);
+  const html = renderToStaticMarkup(<WantOpen k="course" said={null} onDone={() => {}} />);
   expect(html).toContain(oddsHtml(p));
   for (const t of E.ACTS.course.fx!()) { expect(html).toContain(t); expect(t).not.toMatch(PROB); }
   // 没有几率的行动不画
-  expect(renderToStaticMarkup(<ActRows keys={['hobbyClass']} />)).not.toContain('class="odds"');
+  expect(renderToStaticMarkup(<WantOpen k="car" said={null} onDone={() => {}} />)).not.toContain('class="odds"');
 });
 
 test('odds dots round down: each full 20% of the written number is one dot, at least one, never all five', () => {

@@ -4,7 +4,7 @@ import type { ReactNode } from 'react';
 import {
   EDU_LV, EXP0, EXP0_DESK, EXP5, EXP_BLUE, EXP_PEAK, EXP_PEAK_Y, FAM_REPAY, HPF_JOB, INS_FLEX, INS_RESID, JOBS, LE_TARGET, LOAN_RULES, LT, NAT_URBAN_INC, PARENT_K, PBY,
   PARENT_SD, PARTNER_SD, PEN_MIN_YEARS, PEN_YEARS, RESID_PENSION_JOBS, S, WAGE_G0, WAGE_G_MAX, WAGE_REV, WEALTH0, clamp, expK, famIncome,
-  hpCounty, incomeLuckNow, leOf, loanPayY, matePay, myPay, parentIncome, custodian, childSupport, homeIncome, parentPay, parentRetired, parentWage, parentWorkLoc, partnerHpf, partnerLoc, partnerPay, peek, sibsAlive,
+  hpCounty, incomeLuckNow, inheritedValue, invBal, leOf, loanBal, loanPayY, netWorth, matePay, myPay, parentIncome, custodian, childSupport, homeIncome, parentPay, parentRetired, parentWage, parentWorkLoc, partnerHpf, partnerLoc, partnerPay, peek, sibsAlive,
   eduRel, jobM, orgName, personK, placeHp, placeInc, placeName, socAvg, uiPay, wageBase, wageRate, wan, workExpK,
   type DedRow, type NetPay,
 } from '../engine';
@@ -309,20 +309,16 @@ export const TIPS: Record<string, (arg?: string) => Tip> = {
       src: TAX_SRC,
     };
   },
+  // 净资产：只列几行数（有的才列，负债总是列），欠的写成负数；解释只留一句理财不算现金
   myMoney() {
-    return {
-      title: '现金与欠款', big: wan(S.money),
-      rows: [
-        ['现金', '当前能够使用的存款；欠款、公积金和房产分别记账'],
-        ['基本生活', '根据所在地消费水平、家庭人数和孩子年龄计算'],
-        ['可选消费', '生活习惯随收入逐月调整；资金紧张时先压缩，不按存款比例扣钱'],
-        ['退休以后', '继续按生活预算支出，养老金高于开销时可以存钱'],
-        ['欠款', `${wan(S.debt || 0)}；包括借款和未付账单，按年利率约 4% 计息，有余钱优先偿还`],
-        ['房贷', '公积金和现金实际付了多少才还多少；没有付的记为逾期'],
-        ['利息', '现金存款年利率约 1%；利息到账会列在月度账单里'],
-      ],
-      notes: ['收支账本按年份保留每月记录，点开月份可以查看明细。', '生活预算系数是游戏估计值；没有钱满足基本生活时会影响健康。'],
-    };
+    const home = (S.house?.v || 0) + inheritedValue(), rows: [string, string][] = [['现金', wan(S.money)]];
+    if (invBal() >= 1) rows.push(['投资', wan(invBal())]); // 银行理财、基金（以后有了股票也算在这里）
+    if ((S.hpf || 0) >= 1) rows.push(['公积金', wan(S.hpf || 0)]);
+    if (home >= 1) rows.push(['房子', wan(home)]);
+    // 负债总是列：没有就写 0（不列的话看不出是没有还是没算）；有的话括号里分房贷、欠款
+    const loan = loanBal(), debt = S.debt || 0, owe = loan + debt;
+    rows.push(['负债', owe < 1 ? '0' : '−' + wan(owe) + (loan >= 1 && debt >= 1 ? `（房贷 ${wan(loan)} · 欠款 ${wan(debt)}）` : loan >= 1 ? '（房贷）' : '（欠款）')]);
+    return { title: '净资产', big: wan(netWorth()), rows, notes: invBal() >= 1 ? ['投资不算现金，手头紧了先卖掉补上。'] : [] };
   },
   hpf() {
     if (S.job === 'retired' && !S.hpf) return { title: '住房公积金', big: '已提取', notes: ['退休时公积金销户，余额转进了存款。'] };

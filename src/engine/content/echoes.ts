@@ -13,7 +13,7 @@ import { eff } from '../stats';
 import { wan } from '../format';
 import { placeInc } from '../place';
 import { gkAge, kidsAlive, sibsAlive, sibsWord } from '../family';
-import { moneyAround, nthOf, out, seedFresh, seedPick, seedSay, vary } from '../journal';
+import { moneyAround, nthOf, out, seedFresh, seedPick, seedRoll, seedSay, vary } from '../journal';
 import { nowM } from '../calendar';
 import { WHY_N, makePartner, type Love } from '../romance';
 import { hire, isWorking, quitJob } from '../career';
@@ -42,7 +42,7 @@ export interface Pal {
   vow?: 'gao' | 'city' | 'base' | 'wed' | 'swap'; // 小时候的约定：考同一所高中、一起去大城市、秘密基地、给对方当伴郎伴娘、交换最宝贝的东西
 }
 declare module '../types' {
-  interface Life { ppl?: { pal?: Pal; crush?: Pal; bullied?: Pal; mate?: Mate } } // mate：大学室友（content/campus.ts）
+  interface Life { ppl?: { pal?: Pal; crush?: Pal; bullied?: Pal; mate?: Mate; desk?: Pal } } // mate：大学室友（content/campus.ts）；desk：十几岁时被欺负、你替 Ta 出过头（或者没有）的同桌（content/yearcards.ts）
 }
 
 const ta = (p: Pal) => p.sex === 'M' ? '他' : '她';
@@ -236,7 +236,9 @@ function palWedText(): string | null {
   if (p.fate === 'far' && p.close < 45) return `婚礼前你想给${n}发请帖，翻遍了通讯录，那个号码早就打不通了。${hooked ? '小时候拉过钩的事，你一直记着。' : ''}`;
   if (p.close >= 45) {
     p.close += 5; eff({ h: 2, so: 2 });
-    if (p.fate === 'rich') return `${n}从${p.city}赶回来，` + seedSay('palWedRich', ['开来的那辆车当了婚车的头车，车头扎着一朵大红花。', `随的礼金是全场最多的，你妈拿着礼簿看了好几遍。`,
+    // 那年 Ta 结婚你去当过伴郎伴娘（content/yearcards.ts 的 ycBest）
+    const owe = S.yc?.best?.k === 'go' && P.sex === S.sex ? `那年你给${t}当过${role}，这一回轮到${t}了。` : '';
+    if (p.fate === 'rich') return owe + `${n}从${p.city}赶回来，` + seedSay('palWedRich', ['开来的那辆车当了婚车的头车，车头扎着一朵大红花。', `随的礼金是全场最多的，你妈拿着礼簿看了好几遍。`,
       `当你的${role}。致辞的时候说起你们小时候的事，把一桌老同学都说哭了。`]) + (hooked ? `${t}说小时候拉过钩的，不能不算数。` : '');
     // 你们在不在一座城市：不在的才「特意赶回来」
     const away = home ? awayFromHome() : !!p.city && p.city !== S.loc.city;
@@ -247,7 +249,7 @@ function palWedText(): string | null {
       `${n}${from}当你的${role}。拍合影的时候，${t}非要站在你旁边，说这张照片要洗出来，挂在家里。`,
       `${n}${from}当你的${role}。司仪让${role}说两句，${t}拿着话筒说起你们小时候的事，说着说着自己先红了眼眶。${hooked ? '最后一句是：「小时候拉的钩，我来兑现了。」' : ''}`,
       [S.sex === 'M' && p.sex === S.sex, `${n}${from}当你的${role}。接亲的时候${t}被堵在门外，唱了三首歌、塞了一把红包才进得去。${hooked ? '小时候拉过的钩，' + t + '记着呢。' : ''}`],
-      [S.sex === 'F' && p.sex === S.sex, `${n}${from}当你的${role}。接亲那天，${t}带着几个姐妹把门堵得死死的，红包塞了三回才放人进来。${hooked ? '小时候拉过的钩，' + t + '记着呢。' : ''}`]]);
+      [S.sex === 'F' && p.sex === S.sex, `${n}${from}当你的${role}。接亲那天，${t}带着几个姐妹把门堵得死死的，红包塞了三回才放人进来。${hooked ? '小时候拉过的钩，' + t + '记着呢。' : ''}`]]) + owe;
   }
   eff({ h: -1 }); return seedSay('palWedFar', [`婚礼前给${n}发了请帖。${t}说实在走不开，转了一个大红包，附了一句「一定幸福」。`, `${n}没来，托老同学带来一个红包，信封上写着「百年好合」，字还是小时候那样歪歪扭扭的。`])
     + (hooked ? '小时候拉过钩的事，你没提。' : '');
@@ -401,6 +403,25 @@ function parFuneral(e: { who: 'dad' | 'mom' | 'pt'; c: number; apart?: number; w
       [han, `遗像是你翻遍了手机才找到的一张，${ta}在照片里没有笑。`], [rur, `来了很多你不认识的人。有一个老人拉着你的手说，你小时候，${w}抱着你去过他家。`],
     ]);
     if (d) out.push(d);
+  }
+  // 「今年」的牌里做过的事（content/yearcards.ts）：那年带爸妈出去拍的合影（没去成的，那句「等明年」）、那年托你给孩子找活的那家亲戚
+  const Y = S.yc;
+  if (Y?.trip && !apart && S.age >= 18 && S.done['ycPhoto' + e.who] == null) {
+    const T = Y.trip; S.done['ycPhoto' + e.who] = S.age;
+    if (T.k === 'no') { if (S.done.ycPhotoNo == null) { S.done.ycPhotoNo = S.age; out.push(`${T.at}岁那年说好等明年带${w}出去玩，后来一年拖一年，一直没去成。`); } }
+    else if (T.who.includes(e.who as 'mom' | 'dad')) {
+      const pic = (R === 'han' || R === 'mongol') && S.done.ycPhotoPic == null && !out.some(x => x.includes('遗像'));
+      if (pic) S.done.ycPhotoPic = S.age;
+      out.push(pic ? `遗像用的是那年在${T.place}拍的那张合影，裁掉了你，${ta}${T.pose}。`
+        : seedFresh('ycPhotoAfter', [`收拾${w}的东西，抽屉里压着那年在${T.place}拍的合影。照片背面，${ta}用圆珠笔写了日子。`, `${w}的床头一直摆着那年在${T.place}的合影，相框擦得锃亮。`]));
+    }
+  }
+  if (Y?.kin && S.age >= 30 && S.done.ycKinFun == null) {
+    const K = Y.kin, t = taP(K.sex), stay = R === 'muslim' || tibetan() ? '在灵前站了一会儿' : '上了一炷香';
+    S.done.ycKinFun = S.age;
+    out.push(K.k === 'take' || K.k === 'rent'
+      ? (K.ok ? `老家的${K.rel}一家都来了。${K.name}跑前跑后，帮着招呼来人，一直忙到出殡。临走，${t}把一个白包塞进你手里：「${K.call}，那年要不是你……」` : `老家的${K.rel}一家都来了，${K.name}也来了，跪在后面磕了三个头。`)
+      : `老家的${K.rel}家来了人，${stay}，坐了一会儿就走了。`);
   }
   // 葬在哪：离了婚的不葬在一起；第二场「挨着」上一场的那一位（原来两场都是「火化以后照老家的规矩还是入了棺」）
   const beside = !other.alive && !div;
@@ -860,6 +881,88 @@ export const ECHO_EVENTS: any[] = [
       [kidsAlive().some(k => !k.ex && k.age >= 7 && k.age <= 15), `孩子放学回来，说班上有个同学总被欺负。你张了张嘴，想说「别像我那样」，最后只说了一句：「去告诉老师。」`]]);
   } },
 
+  // ---- 「今年」的牌（content/yearcards.ts）：那几件可做可不做的事，后来都回来了 ----
+  // 替同桌出过头（或者没有）：二三十年后的同学会上
+  { id: 'ycDeskToast', a: [40, 62], once: 1, w: 5, c: () => { const D = S.ppl?.desk; return !!D && D.alive && !!S.yc?.desk && S.age - D.at >= 25; }, run: () => {
+    const D = S.ppl.desk, k = S.yc.desk.k, n = D.name, t = ta(D), y = S.age - D.at;
+    if (k === 'stand') {
+      eff({ h: 4, so: 2 }); D.close += 10;
+      return { t: seedSay('ycDeskToast', [`老同学聚会，好些人${y}年没见了。${n}端着酒杯从那头走过来，当着一桌人说：「那年在车棚后面，要不是你……」话没说完，${t}先干了。`,
+        `同学会上，${n}变了好多，你差点没认出来。${t}给你倒满了酒，说：「这杯我欠了你${y}年。」`]), k: 'good' };
+    }
+    if (k === 'tell') { eff({ h: 2, so: 1 }); return `同学会上，${n}坐到你旁边，说起那年是你跑去找的班主任。「你那天跑得真快。」${t}笑着跟你碰了一下杯。`; }
+    eff({ h: -2 });
+    return seedSay('ycDeskMeetNo', [`同学会上，${n}挨桌敬酒，敬到你这儿，停了一下，碰了碰杯就走了。你一口喝干了，没尝出是什么味道。`,
+      `同学会上有人提起当年班上那几个混混，大家都笑。${n}也在笑。你没笑，低头剥了半天花生。`]);
+  } },
+  // 你自己的孩子在学校里碰上了一样的事
+  { id: 'ycDeskKid', a: [30, 62], once: 1, w: 3, c: () => !!S.yc?.desk && !!S.ppl?.desk && kidsAlive().some(k => !k.ex && !k.away && k.age >= 7 && k.age <= 15), run: () => {
+    const D = S.ppl.desk, Y = S.yc.desk, kd = kidsAlive().find(k => !k.ex && !k.away && k.age >= 7 && k.age <= 15), tk = kd.sex === 'M' ? '他' : '她';
+    if (Y.k === 'stand') { eff({ h: -1 }); return seedSay('ycDeskKidS', [`${kd.name}放学回来，校服上一个脚印，说班上有人欺负${tk}。你蹲下来给${tk}拍掉灰，想起了${D.name}，想起自己${Y.at}岁那年挨的那几拳。第二天，你去了一趟学校。`,
+      `${kd.name}说班上有个同学总被人堵在楼梯口，${tk}上去拦了一回，被叫了家长。去学校的路上你一直绷着脸，进了办公室，先跟老师说的是：「我家孩子没做错。」`]); }
+    if (Y.k === 'tell') return seedSay('ycDeskKidT', [`${kd.name}说班上有人欺负同学，问你该怎么办。你说：「去找老师，跑得快一点。」说完，你自己先笑了。`,
+      `${kd.name}吞吞吐吐地说，班上有人抢${tk}的零花钱。你没急着骂人，先问${tk}：「告诉老师了没有？」${tk}摇摇头。你说，那明天一起去。`]);
+    eff({ h: -2 });
+    return seedSay('ycDeskKidN', [`${kd.name}回来说，班上有个同学天天被人欺负，${tk}不敢管。你张了张嘴，想起车棚后面的${D.name}，半天才说：「下回，你去找老师。」`,
+      `${kd.name}的书包被人扔进了水池，${tk}回来一句话也不说。你给${tk}烘书本烘到半夜，想起了${D.name}那天肿着的眼睛。`]);
+  } },
+  // 暑假打工挣的第一份工钱：工作以后某一年发工资的时候想起来
+  { id: 'ycJobBack', a: [23, 45], once: 1, w: 3, c: () => { const J = S.yc?.job; return !!J && J.k === 'go' && isWorking() && S.indep && S.age - J.at >= 6; }, run: () => {
+    const J = S.yc.job, w = J.who, f = S.fam, alive = w === '爸妈' ? f.mom.alive || f.dad.alive : w === '妈妈' ? f.mom.alive : w === '爸爸' ? f.dad.alive : false, t = w === '爸妈' ? '他们' : w.includes('爸') || w.includes('爷') || w.includes('公') ? '他' : '她';
+    const tail = !alive ? '' : J.gift.includes('羊毛衫') ? `那件羊毛衫，${w}到现在还穿着，袖口都起了毛。` : J.gift.includes('烟') ? `${w}后来说，那是${t}抽过的最舍不得的两条烟。`
+      : J.gift.includes('电风扇') ? '那台电风扇家里还在用，一转起来就咯吱咯吱地响。' : `那${J.gift.slice(1)}，${w}一直用到现在。`;
+    eff({ h: 1 });
+    return `发工资那天，你看着手机上的数字，想起${J.at}岁那年暑假在${J.gig}，一个暑假挣了${wan(J.pay)}，给${w}买了${J.gift}。${tail}`;
+  } },
+  // 发小的婚礼你去没去：Ta 的孩子满月，叫不叫你
+  { id: 'ycBestBaby', a: [23, 42], once: 1, w: 6, c: () => { const B = S.yc?.best; return !!B && !!pal() && S.age - B.at >= 1 && S.age - B.at <= 4; }, run: () => {
+    const B = S.yc.best, p = pal(), n = p.name, t = ta(p), role = S.sex === 'M' ? '伴郎' : '伴娘';
+    if (B.k === 'go') { p.close += 5; eff({ h: 3, so: 1 }); return { t: `${n}的孩子满月，第一个电话打给你：「孩子得认你当${S.sex === 'M' ? '干爹' : '干妈'}。」满月酒上，你抱着孩子一动不敢动，${n}在旁边笑你：「当${role}的时候也没见你这么紧张。」`, k: 'good' }; }
+    if (B.k === 'feast') return `${n}的孩子办满月酒，请了你。你包了一个红包，抱了一下孩子，孩子一到你手里就哭了。`;
+    p.close -= 3; eff({ h: -1 });
+    return `${n}的孩子满月了，你是在朋友圈里看到的。照片里抱着孩子的，是${t}结婚时的那个${role}。你点了个赞，想了想，又转了一个红包过去。`;
+  } },
+  // 托你找活的那个孩子，后来
+  { id: 'ycKinKid', a: [35, 70], once: 1, w: 2.5, c: () => { const K = S.yc?.kin; return !!K && S.age - K.at >= 5; }, run: () => {
+    const K = S.yc.kin, n = K.name, t = taP(K.sex), helped = K.k === 'take' || K.k === 'rent';
+    if (helped && K.ok) { eff({ h: 3, so: 2 }); return { t: seedSay('ycKinUp', [`${n}在城里站住了脚，当上了班组长，${K.sex === 'M' ? '娶了媳妇' : '嫁了人'}。过年提着两箱东西来看你，进门就叫「${K.call}」。`, `${n}自己开了一家小店，开张那天非要请你去。你说你去算什么，${t}说：「那年没有你，我早就回老家了。」`]), k: 'good' }; }
+    if (helped) return `过年回老家，碰见了${n}。${t}在县城开出租，说起那年来城里的三个月，${K.k === 'take' ? '还记得你家那床被子' : '还记得你帮着租的那间屋'}，说那是${t}头一回出远门。`;
+    eff({ so: -1 }); const pw = parentsWord();
+    return `${K.rel}家办酒，请了半个村子，没请你家。${pw ? `${pw}在电话里说：「人家不请就不请吧。」` : ''}`;
+  } },
+  // 孩子小时候学没学琴、上没上补习班：长大以后提起
+  { id: 'ycLessonBack', a: [40, 85], once: 1, w: 5, c: () => { const L = S.yc?.lesson; if (!L) return false; const k = kidsAlive().find(x => x.name === L.kid); return !!k && !k.ex && k.age >= 20 && S.age - L.at >= 8; }, run: () => {
+    const L = S.yc.lesson, k = kidsAlive().find(x => x.name === L.kid), n = k.name, t = taP(k.sex);
+    if (L.what === 'piano') {
+      if (L.k === 'buy' || L.k === 'rent') {
+        if (seedRoll('ycLessonKeep') < (L.k === 'buy' ? 0.45 : 0.25)) {
+          eff({ h: 4 });
+          return { t: L.k === 'buy' ? `过年${n}回来，掀开那台琴的盖子，弹了一首。弹到一半错了一个音，${t}自己先笑了。你在厨房里听着，手里的锅铲停了半天。`
+            : `${n}自己买了一台电钢琴。视频的时候，${t}把手机架在琴上，给你弹了一首。弹完了问你：「还记得星期六上午的琴课吗？」`, k: 'good' };
+        }
+        eff({ h: 1 });
+        return L.k === 'buy' ? `那台琴落了灰，琴盖上堆满了杂物。${n}说：「早就不会弹了，就记得一首《小星星》。」说完，还真掀开盖子弹了两句。`
+          : `${n}说起小时候，最怕的就是星期六上午的琴课。「现在想想，挺对不起你们那些钱的。」`;
+      }
+      eff({ h: -2 });
+      return L.k === 'mute' ? `${n}说小时候想学琴，跟你说了好几回，你总说过阵子。「后来我就不说了。」${t}是笑着说的。` : `饭桌上，${n}说起小时候特别想学琴，你们说太贵了。${t}笑着说的，你听着，没接话。`;
+    }
+    if (L.k === 'go') return `${n}说，那几年的补习班，讲的什么早忘了，就记得下了课，你在门口等着，手里攥着一个烤红薯。`;
+    if (L.k === 'self') { eff({ h: 3 }); return { t: `${n}说小时候最怕的，就是晚上你搬个凳子坐过来。「一道题讲三遍，讲到你自己都急了。」说着，${t}给你倒了一杯酒。`, k: 'good' }; }
+    return `${n}说起上学那会儿，同学周末都去补课，就${t}没去。「也挺好，周末都是自己的。」`;
+  } },
+  // 去孩子那儿住过的那个冬天：孙辈记得
+  { id: 'ycWinterBack', a: [67, 100], once: 1, w: 4, c: () => { const W = S.yc?.winter; return !!W && S.age - W.at >= 3 && kidsAlive().some(x => x.name === W.kid); }, run: () => {
+    const W = S.yc.winter, k = kidsAlive().find(x => x.name === W.kid), n = k.name, t = taP(k.sex), me = S.sex === 'M' ? '爸' : '妈', g = S.late?.gk;
+    if (W.k === 'no') { eff({ h: -2 }); return `${n}后来又说过两回，让你去${kidCity(k)}过冬。你都说明年。后来，${t}就不说了。`; }
+    eff({ h: 4 });
+    if (g && g.of === n && W.at - g.at >= 3 && (nowM() - g.bornM) / 12 >= 8) {
+      const gp = g.ofSex === 'M' ? (S.sex === 'M' ? '爷爷' : '奶奶') : (S.sex === 'M' ? '外公' : '外婆');
+      return { t: `${g.nick}的作文里写到了你：「那年冬天${gp}来我家住，每天早上给我煮一个鸡蛋，剥好了才叫我起床。」${n}拍了照片发给你，你戴上老花镜看了三遍。`, k: 'good' };
+    }
+    return { t: `又入冬了。${n}打来电话说：「${me}，那年你来住的时候，家里天天有热饭吃。」你说，那是你过得最暖和的一个冬天。`, k: 'good' };
+  } },
+
   // ---- 童年的小选择 ----
   { id: 'echoClass', a: [58, 78], once: 1, w: 4, c: () => S.job === 'retired' && ['draw', 'piano', 'swim'].includes(kidPick('kidClass')), run: () => {
     const k = kidPick('kidClass'); eff({ h: 4 });
@@ -958,9 +1061,11 @@ export const ECHO_EVENTS: any[] = [
       const x = Math.round(h.v * 1.25 / 1e3) * 1e3; S.inheritedHomes.splice(i, 1); eff({ money: x });
       return { t: `老小区划进了旧改，爸妈的房子要拆了。你签了字，拿到补偿款${wan(x)}。搬空那天，你在楼道里坐了很久，最后把门牌号拧了下来。`, x: 1 };
     }
-    if (chance(0.5)) {
+    // 修过的老屋（content/yearcards.ts 的 ycRoof）不会塌：等到的是村里来拆
+    const fixed = !!S.yc?.roof && S.yc.roof.k !== 'no';
+    if (chance(0.5) || fixed) {
       const x = Math.round(h.v * 0.8 / 1e3) * 1e3; S.inheritedHomes.splice(i, 1); eff({ money: x, h: -2 });
-      return { t: `村里统一规划，空了多年的老宅要拆了，宅基地收回去复垦，给了${wan(x)}的补偿。推土机进村那天，你没有回去。`, x: 1 };
+      return { t: `村里统一规划，空了多年的老宅要拆了，宅基地收回去复垦，给了${wan(x)}的补偿。${fixed ? '那年换上的瓦，还一片没碎。' : ''}推土机进村那天，你没有回去。`, x: 1 };
     }
     h.v = Math.round(h.v * 0.3 / 1e3) * 1e3; S.flags.oldHome.k = 'fell'; eff({ h: -4 }); // 塌了：地还在名下，不再回去住
     return { t: '一场大雨过后，老房子塌了半边。你赶回去，站在一地瓦砾前面。你小时候睡的那间屋，露着天。', k: 'loss' };

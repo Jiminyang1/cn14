@@ -6,8 +6,8 @@ import type { Choice, Partner } from '../types';
 import { flog, fpow } from '../fmath';
 import { BIG, BIRTH_TOTAL, NATION, PBY } from '../data';
 import { CAUSE } from '../mortality';
-import { EDU_LV, HS_NAME, admit, enroll, pickMajor, gkCandidates, gkLines, gkPool, gkRank, gkResolve, gkScore, gkShock, hsTier, schoolStart, tutorFee } from '../education';
-import { gkAgain, gkApps, gkBase, gkLabel, gkMiss, gkPick, gkSheet } from './gaokao';
+import { EDU_LV, HS_NAME, UNIS, admit, enroll, pickMajor, uniLoc, gkLines, gkPool, gkRank, gkResolve, gkScore, gkShock, hsTier, majorOrder, schoolStart, tutorFee } from '../education';
+import { gkAgain, gkApps, gkBase, gkLabel, gkMiss, gkParse, gkPick, gkSchoolLabel, gkSheet } from './gaokao';
 import { ILL, illSurviveP, oop, reimburse } from '../health';
 import { JOBS, RAISE, RESID_LOW, RESID_PENSION_JOBS, civilP, civilTry, didJob, gig, gradJob, hire, hireInCity, homeJob, isWorking, mjDream, pickJob, pickVocMj, quitJob, raise, retire, workInCity } from '../career';
 import { supportOf } from '../family';
@@ -58,6 +58,7 @@ import { LATE_DEC, lateMonth } from './late';
 import { KID_DEC, kidDecisions } from './kid';
 import { KIDS_DEC, kidsDecisions, withMe } from './kids';
 import { MID_DEC, midDecisions, midMonth } from './mid';
+import { YC_DEC, ycDecisions, ycMonth } from './yearcards';
 import { MAJOR_DEC, mjDue, mjGradLine, mjMark, turnJob } from './major';
 import { autoFocus, domK, setSlot } from '../focus';
 import { autoPick } from '../lifecycle';
@@ -125,6 +126,36 @@ const kaoyanP = () => clamp((KAOYAN[S.flags.tier] || 0.3) + (S.st.kn - 62) / 50,
 // 常有人跨考的几个（法硕非法学、会计专硕、金融专硕、计算机、学科教学）；跨考比本专业难一截，计算机、金融更难
 const KY_CROSS = ['计算机', '会计', '法学', '金融', '师范教育'];
 const crossP = (m: string, own: number) => clamp(own - 0.1 - (m === '计算机' || m === '金融' ? 0.1 : 0), 0.05, 0.9);
+// 考研和高考一样只填一行：考哪所学校、考什么专业（界面上 ui/Modal.tsx 的 PairForm）。学校：本校，再加几所比本校好的
+// （读书那个省、老家那个省的 211、985 各一所，北京上海的一所），没读过省属重点的再加一所老家省城的省属重点。
+// 考比本校高一档的，每高一档少一成二；同一档的外校也比本校难一点（本校有保研名额、熟悉老师）。考上了外校的，往后按好的那一档算（S.flags.tier）
+const KY_RK: Record<string, number> = { top: 4, '211': 3, ben1: 2, ben: 1, zhuan: 0 };
+const kyRk = (u: any) => u.tier === '985' ? (u.pct < 0.003 ? 5 : 4) : u.tier === '211' ? 3 : u.tier === 'ben1' ? 2 : 1;
+const KY_TIER: Record<string, string> = { '985': 'top', '211': '211', ben1: 'ben1' };
+type KyU = { name: string; city: string; prov: string; tier: string; label: string; p: number; own?: 1 };
+function kySheet(own: string | undefined, crosses: string[], kyP: number) {
+  const U = S.flags.uni, me = KY_RK[S.flags.tier] ?? 1, hp = S.home.p, us: KyU[] = [];
+  if (U) us.push({ name: U.name, city: U.city, prov: U.prov, tier: U.tier, label: `本校 · ${gkSchoolLabel(U)}`, p: kyP, own: 1 });
+  const add = (u: any) => {
+    if (!u || us.length >= 5 || us.some(x => x.name === u.name)) return;
+    const gap = kyRk(u) - me;
+    us.push({ name: u.name, city: u.city, prov: u.prov, tier: u.tier, label: gkSchoolLabel(u), p: clamp(kyP - 0.05 - 0.12 * Math.max(0, gap) + 0.04 * Math.max(0, -gap), 0.05, 0.9) });
+  };
+  const up = (u: any) => kyRk(u) > me || (kyRk(u) === me && me >= 3), easy = (xs: any[]) => xs.sort((a, b) => b.pct - a.pct)[0];
+  for (const pv of [...new Set([U?.prov, hp].filter(Boolean))]) for (const t of ['211', '985']) add(easy(UNIS.filter(u => u.prov === pv && u.tier === t && up(u))));
+  add(easy(UNIS.filter(u => (u.city === '北京' || u.city === '上海') && u.tier === '985' && up(u) && u.pct >= 0.002)));
+  if (me < 2) { const cap = PBY[hp].cities[0]; add({ name: `${cap}的一所省属重点大学`, city: cap, prov: hp, tier: 'ben1' }); }
+  const ms = [...(own ? [{ k: own, label: `${own}（本专业）` }] : []), ...crosses.map(m => ({ k: m, label: `${m}（跨考）` }))];
+  const p: Record<string, number> = {};
+  us.forEach((u, i) => { for (const m of ms) p[`${i}|${m.k}`] = m.k === own ? u.p : crossP(m.k, u.p); });
+  return { us, ms, p };
+}
+/** 考研那一行怎么说：「考武汉大学的研究生，跨考会计」 */
+function kyLabel(k: string, ctx: any) {
+  const [, i, m] = k.split('|'), u: KyU | undefined = ctx.ky?.us[+i];
+  if (!u || !m) return null;
+  return `考${u.own ? '本校' : u.name}的研究生，${m === ctx.own ? `接着读${m}` : `跨考${m}`}`;
+}
 const CRISIS_SAME = 0.55; // 「35岁」被裁以后找到类似的工作（估计）
 const HOP_ASK = 0.5;      // 拿着 offer 找领导谈，领导松口（估计）
 const MOVE_BZ = 0.5;      // 结了婚两地：有编制的那一位肯辞了跟过来（估计）
@@ -313,6 +344,7 @@ export function monthDecisions() {
   if (S.indep && a >= 24 && a <= 65 && !S.flags.sibLoan && sibsAlive().some(s => s.age >= 22) && S.money > inc * 0.6 && gapOK('sibloan', 10) && yearly('sibloan', 0.015)) d.push('sibloan'); // 有兄弟姐妹的人一辈子约被借 0.6 次（估计）
   if (lb && !arrears && !(S.debt > 0) && S.money - inc * 1.5 > Math.max(inc * 0.5, lb * 0.2) && gapOK('prepay', 4) && yearly('prepay', 0.3)) d.push('prepay');
   d.push(...midDecisions()); // 人到中年：孩子去哪儿读大学、换一行、体检报告（content/mid.ts）
+  d.push(...ycMonth()); // 「今年」的牌里有季节的两张：暑假打工、去孩子那儿过冬（content/yearcards.ts）
   return d;
 }
 
@@ -460,9 +492,17 @@ export function yearDecisions() {
   if ((S.flags.houseAsk == null || wedAsk) && !S.house && isWorking() && a >= 24 && a <= 50 && (S.fam.married || a >= 28 || wedWait) && canBuy()) d.push('house');
   // 房子买在了老家（多是县城）、人在外面的城市上班：结了婚、第一次在这里够得着的时候问一次，在这里安家还是接着租（以后在「行动」里）
   if (S.flags.homeAsk == null && S.house && S.house.city !== S.loc.city && S.loc.kind !== 'rural' && !S.house.pt && isWorking() && S.fam.married && a >= 26 && a <= 50 && houseUp(90).plan) d.push('homehere');
+  d.push(...ycDecisions()); // 「今年」的牌（content/yearcards.ts）
   return d;
 }
 const canBuy = () => !!houseHere().plan || !!houseHome()?.plan;
+// 老屋修过没有（「今年」的牌 ycRoof）：爸妈走后收拾老房子、兄弟姐妹商量怎么分的时候，看得出来
+const roofLine = (sib = false) => {
+  const R = S.yc?.roof; if (!R) return '';
+  if (R.k === 'full') return sib ? '那年老宅大修，换瓦、通自来水、修卫生间，都是你出的钱。' : `那年你回来大修过一回：瓦是新换的，卫生间里的热水器还是你装的。${S.age - R.at >= 8 ? '这些年下了那么多场雨，一处也没漏。' : ''}`;
+  if (R.k === 'fix') return sib ? `老宅的屋顶，是你${R.at}岁那年回来翻的。` : `屋顶是你${R.at}岁那年回来翻的，堂屋的墙上，还看得出你刷的那一层白。`;
+  return sib ? '' : '屋顶漏雨的那一角，地上还摆着一个接水的盆。';
+};
 
 // 见家长时，对方家里最在意的那一条当面是什么样子
 // 婚礼：在男方老家办。男方是农村的，多半在村里摆流水席（家境好的有一半去县城酒店）；城里的在酒店。
@@ -586,23 +626,27 @@ function gradApply(k: string, ctx: any) {
   S.edu = Math.max(S.edu, ctx.lv); S.school = null; gradDoc(ctx.lv);
   if (k === 'abroad' && ctx.ab) return goAbroad(ctx.ab);
   if (k.startsWith('kaoyan')) {
-    const base = KAOYAN[S.flags.tier] || 0.3;
-    // 考什么：第二张选的，只定了第一张的按 ctx.auto（读着不喜欢的考想学的）
-    const to: string | undefined = k.split('|')[1] || ctx.auto || ctx.own, cross = to && to !== ctx.own ? to : null;
-    const p = cross ? crossP(cross, ctx.kyP ?? kaoyanP()) : ctx.kyP ?? kaoyanP();
+    // 考哪所、考什么：志愿表上填的（「kaoyan|学校|专业」）；只定了「考研」的（自动的人生）考本校，专业按 ctx.auto（读着不喜欢的考想学的）
+    const [, si, mj] = k.split('|'), i = si ? +si : 0, u: KyU | undefined = ctx.ky?.us[i];
+    const to: string | undefined = mj || ctx.auto || ctx.own, cross = to && to !== ctx.own ? to : null;
+    const p = ctx.ky?.p[`${i}|${to}`] ?? (cross ? crossP(cross, ctx.kyP ?? kaoyanP()) : ctx.kyP ?? kaoyanP());
+    const out = u && !u.own ? u : null, base = KAOYAN[S.flags.tier] || 0.3;
     if (chance(p)) {
-      admit('硕士', 3);
+      admit('硕士', 3, out ? uniLoc(out) : undefined);
+      // 考上了外校的：记下读研的学校，往后找工作按好的那一档算
+      if (out) { S.flags.ms = { name: out.name, city: out.city, prov: out.prov, tier: out.tier }; const t = KY_TIER[out.tier]; if (t && (KY_RK[t] ?? 0) > (KY_RK[S.flags.tier] ?? 0)) S.flags.tier = t; }
+      const at = out ? `${out.name}的` : '';
       // 跨专业考上了：往后按它找工作；考的是当年想学的，不再是「读着不喜欢」的那一个
       if (cross) {
         const dream = cross === mjDream();
         S.flags.major = cross; S.flags.mjMeh = undefined; if (dream && S.flags.mjSw) S.flags.mjSw.cross = 1;
-        return { t: dream ? `跨专业考上了${cross}的研究生，当年想学的，终于学上了。` : `跨专业考上了${cross}的研究生。`, k: 'good', pic: 'master' };
+        return { t: dream ? `跨专业考上了${at}${cross}研究生，当年想学的，终于学上了。` : `跨专业考上了${at}${cross}研究生。`, k: 'good', pic: 'master' };
       }
-      return { t: base >= 0.6 && chance(0.5) ? '拿到了保研名额，免试读研。' : '考上了研究生。', k: 'good', pic: 'master' };
+      return { t: out ? `考上了${out.name}的研究生。` : base >= 0.6 && chance(0.5) ? '拿到了保研名额，免试读研。' : '考上了本校的研究生。', k: 'good', pic: 'master' };
     }
     // 没考上的是岔路口，但不是人生大事（small）：什么都没发生，等春招（应届生身份还在）
     quitJob(); S.flags.spring = nowM() + 1;
-    return { t: cross ? `跨考${cross}，差了几分，没上线。秋招已经过了，只能等春招。` : '考研差了几分，没上线。秋招已经过了，只能等春招。', k: 'bad', f: '2026年考研报名343万人，2025年硕士招生123.7万人', small: 1 };
+    return { t: `${out ? `考${out.name}` : '考研'}${cross ? `，跨考${cross}` : ''}，差了几分，没上线。秋招已经过了，只能等春招。`, k: 'bad', f: '2026年考研报名343万人，2025年硕士招生123.7万人', small: 1 };
   }
   if (k === 'civil') { const r = civilTry(); return r.k === 'bad' ? { ...r, small: 1 } : r; }
   // 拿着 offer 去的：去哪座城市、哪类单位、做什么、年包多少，都是 offer 上写的
@@ -681,22 +725,23 @@ export const DEC = {
 
   gaokao: {
     fork: true,
-    // 两张单子（content/gaokao.ts）：先挑学校，再挑专业。k 是「第一张|第二张」，岔路口记在第一张的那一项上
+    // 一张志愿表（content/gaokao.ts）：冲、稳、保三行，每一行自己挑学校、挑专业。k 是「冲;稳;保」（不服从调剂的再加「|x」）；
+    // 单子上是几种有代表性的填法，岔路口记在那一项上（填的不是其中一项的，没走的路就是那几项）
     base: gkBase,
     label: gkLabel,
     build: () => {
       const hp = S.home.p, P = PBY[hp], L = gkLines(hp);
       const rank = gkRank(), score = gkScore(rank, hp);
-      const pool = gkPool(hp, score), cands = gkCandidates(rank, hp, score, pool);
+      const pool = gkPool(hp, score);
       const n = Math.round(NATION.gaokao * P.b / BIRTH_TOTAL), pos = Math.max(1, Math.round(n * rank));
       const line = score >= L.special ? '过了特控线' : score >= L.benke ? '过了本科线' : score >= L.zhuanke ? '只过了专科线' : '没过专科线';
-      // 自动抉择：几所学校合起来的权重和原来那一个「填报志愿」一样（够得着的学校少的，不会因此更多人去复读）
+      // 自动抉择：几种填法合起来的权重（够得着的学校少的，不会因此更多人去复读）
       const redoW = score < L.benke ? 1.5 : 0.4;
-      const sh = gkSheet(score, rank, hp, pool, cands, score >= L.zhuanke ? 6 : 0.5), choices: Choice[] = sh.choices;
-      // 复读完再考的：和去年比多了还是少了几分（两张单子上能去的学校换没换一档，一看就知道）
+      const hi = score >= (L.benke + L.special) / 2, order = majorOrder();
+      const sh = gkSheet(score, hp, pool, order, hi, score >= L.zhuanke ? 6 : 0.5), choices: Choice[] = sh.choices;
+      // 复读完再考的：和去年比多了还是少了几分
       const last = S.school === '复读' ? S.flags.gkLast : null, d = last ? score - last.score : 0;
       const again = !last ? '' : d > 0 ? `，比去年多了${d}分` : d < 0 ? `，比去年少了${-d}分` : '，和去年一分不差';
-      // 两张单子上的选项都不写备注（content/gaokao.ts）
       if (S.school !== '复读') choices.push({ k: 'redo', label: '复读一年', w: redoW, tilt: { c: 0.5 } });
       // 复读了一年、又够得上学校的，很少再不读了
       choices.push({ k: 'work', label: '不读了，去工作', w: score < L.zhuanke ? 3 : S.school === '复读' ? 0.15 : 0.5, tilt: { c: -0.3, r: 0.2 } });
@@ -704,7 +749,7 @@ export const DEC = {
         title: '高考', form: 'zhiyuan',
         body: (gkShock() || '') + `你在${P.n}参加高考，考了${score}分（满分${L.total}）${again}，全省排名约第${pos.toLocaleString('zh-CN')}名（前${(rank * 100).toFixed(rank < 0.01 ? 2 : 1)}%）。今年${P.n}的特控线${L.special}分、本科线${L.benke}分、专科线${L.zhuanke}分。你${line}。`,
         fact: NATION.gaokaoFact || '2026年全国高考报名人数为1290万（教育部）',
-        choices, ctx: { rank, score, cands, opts: sh.opts, head: sh.head, top: sh.top, topRk: sh.topRk, slots: sh.slots },
+        choices, ctx: { rank, score, us: sh.us, slots: sh.slots, d: sh.d, want: sh.want, order, hi, top: sh.top, topRk: sh.topRk },
       };
     },
     apply: (k, ctx) => {
@@ -715,16 +760,14 @@ export const DEC = {
       S.flags.gkLast = { score: ctx.score, top: ctx.top, rk: ctx.topRk };
       if (k === 'redo') { S.school = '复读'; S.schoolEnd = calYear() + 1; eff({ kn: 4, h: -6 }); return '回到高三，又过了一年每天只睡六个小时的日子。'; }
       if (k === 'work') { S.school = null; workInCity(); return `${again}没有再读书，去了${S.loc.city}，${didJob()}。`; }
-      // 填的是哪张志愿表：第二张选的那一所、自己填的那张表，或者只定了专业（自动的人生）按稳妥的填法挑
-      const g = gkApps(k, ctx), first = g.apps[0]?.c;
-      const want = g.want, r = gkResolve(g.apps, ctx.score, g.adjust, S.home.p), pick = gkPick(want, r);
-      // 第一志愿没够上、按后面垫着的学校走了：说一句（「第一志愿贵阳那所公办高职没够上，被宁波的一所民办高职录取」）
+      // 冲、稳、保一行一行投（education.ts 的 gkResolve）
+      const g = gkParse(k), r = gkResolve(gkApps(ctx.us, g.rows), ctx.score, g.adjust), pick = gkPick(r);
       // 想学的、录到的是不是调剂的记下来：大一那年问转专业（content/major.ts）。退档、滑档读了征集志愿的，算调剂
-      mjMark(want, !r.ok || !!r.adjusted);
-      if (r.ok) { const e = enroll(r.c, r.major, r.adjusted); return { ...e, t: again + gkMiss(first, r) + e.t, pick }; }
+      mjMark(r.want ?? null, !r.ok || !!r.adjusted);
+      if (r.ok) { const e = enroll(r.c, r.major, r.adjusted); return { ...e, t: again + gkMiss(ctx.us, g.rows, r) + e.t, pick }; }
       S.flags.slip = { score: ctx.score };
       S.queue.unshift({ at: S.t, type: 'dec', id: 'slip' });
-      return { t: again + (r.rejected ? `${r.rejected.name}投了你的档，但想读的专业没录上，你又没有服从调剂，被退档了。` : '所有志愿都没有录取，滑档了。'), k: 'bad', pick };
+      return { t: again + (r.rejected ? `${r.rejected.name}投了你的档，但想读的专业没录上，你又没有服从调剂，被退档了。` : '冲、稳、保都没有录取，滑档了。'), k: 'bad', pick };
     },
   },
 
@@ -832,9 +875,9 @@ export const DEC = {
   // 自动的人生按性格和家境打分挑一项（offers.ts 的 byScore），不抽签
   graduate: {
     fork: true,
-    // 考研是两步（第一张「考研」，第二张考什么）：k 是「kaoyan|会计」，岔路口记在第一张那一项上
+    // 考研是两步（第一张「考研」，第二张考哪所、考什么）：k 是「kaoyan|学校|专业」，岔路口记在第一张那一项上
     base: k => k.split('|')[0],
-    label: (k, d) => { const [b, t] = k.split('|'), o = t ? d.ctx?.next?.[b]?.opts.find((x: any) => x.k === t) : null; return o ? o.label : d.choices.find(x => x.k === b)?.label || k; },
+    label: (k, d) => (k.startsWith('kaoyan|') && kyLabel(k, d.ctx)) || d.choices.find(x => x.k === k.split('|')[0])?.label || k,
     build: () => {
       const lv = { 大专: 5, 本科: 6, 硕士: 7 }[S.school], ch: Choice[] = [], sc: Record<string, number> = {}, top = ['top', '211'].includes(S.flags.tier);
       const r = pz('r'), c = pz('c'), n = pz('n');
@@ -842,20 +885,20 @@ export const DEC = {
       os.forEach((o, i) => { ch.push(offerChoice(o, 'o' + i)); sc['o' + i] = offerScore(o, 'g' + i); });
       const best = os.length ? Math.max(...os.map((o, i) => sc['o' + i])) : -1;
       // 深造率：中上游 985 约 53%–75%，211 约 50%–64%，地方本科国内读研约 14%（各校就业质量报告、麦可思）
-      // 考研分两步（和高考一样，界面上点了「考研」换成第二张「考什么」，ctx.next）：接着读本专业，或者跨专业考——当年想学的那个（content/major.ts 的 mjDream）、
-      // 再加几个常有人跨考的。跨考的难一些，热门的更难；临床、护理跨不过去。只定了第一步的（自动的人生）：读着不喜欢的考想学的，别的接着读本专业
+      // 考研分两步（界面上点了「考研」换成一张志愿表，ctx.next）：考哪所学校（kySheet）、考什么——接着读本专业，或者跨专业考：当年想学的那个
+      // （content/major.ts 的 mjDream）、再加几个常有人跨考的。跨考的难一些，热门的更难；临床、护理跨不过去。只定了第一步的（自动的人生）：
+      // 考本校，读着不喜欢的考想学的，别的接着读本专业
       const own = S.flags.major as string | undefined, dream0 = mjDream(), kyP = kaoyanP();
       const crossOK = (m: string | null | undefined): m is string => !!m && m !== own && m !== '临床医学' && m !== '护理';
       const dream = lv === 6 && crossOK(dream0) ? dream0 : null;
       const meh = !!dream && !!S.flags.mjMeh && S.flags.mjMeh === own;
-      const next: Record<string, { title: string; body: string; opts: { k: string; label: string; p: number }[] }> = {};
+      const next: Record<string, { title: string; body: string; pair: { a: { label: string; opts: { k: string; label: string; p: number }[] }; b: { label: string; opts: { k: string; label: string }[] }; p: Record<string, number>; d: string } }> = {};
+      let ky: ReturnType<typeof kySheet> | null = null;
       if (lv === 6) {
-        const opts = own ? [{ k: own, label: `接着读${own}`, p: kyP }] : [];
-        for (const m of [dream, ...KY_CROSS].filter(crossOK).filter((m, i, a) => a.indexOf(m) === i).slice(0, 4))
-          opts.push({ k: m, label: `跨考${m}`, p: crossP(m, kyP) });
+        ky = kySheet(own, [dream, ...KY_CROSS].filter(crossOK).filter((m, i, a) => a.indexOf(m) === i).slice(0, 4), kyP);
         const first = top ? '读研（保研或考研）' : '考研';
-        ch.push({ k: 'kaoyan', label: first, sub: '再读三年' + studyNote(), ...(opts.length > 1 ? {} : { p: kyP }) });
-        if (opts.length > 1) next.kaoyan = { title: '考什么', body: `你学的是${own}。`, opts };
+        ch.push({ k: 'kaoyan', label: first, sub: '再读三年' + studyNote() });
+        if (ky.us.length && ky.ms.length) next.kaoyan = { title: '考研', body: `你学的是${own}。`, pair: { a: { label: '学校', opts: ky.us.map((u, i) => ({ k: String(i), label: u.label, p: u.p })) }, b: { label: '专业', opts: ky.ms }, p: ky.p, d: `0|${(meh ? dream : own) || ky.ms[0].k}` } };
         const autoP = meh ? crossP(dream!, kyP) : kyP;
         sc.kaoyan = ({ top: 2.4, '211': 2.1, ben1: 1.3, ben: 1.0 }[S.flags.tier] ?? 1.0) + 0.5 * c + 1.2 * flog(autoP / 0.35) + (meh ? 0.5 : 0) + (os.length ? 0 : 0.8) + noise('ky');
       }
@@ -875,12 +918,15 @@ export const DEC = {
         const U = S.flags.uni;
         if (U && U.prov !== S.home.p && !BIG[U.city]) { ch.push({ k: 'stay', label: `留在${U.city}接着找`, sub: '' }); sc.stay = 0.7 + noise('stay'); }
       }
-      ch.push({ k: 'home', label: awayFromHome() ? '回家乡找份工作' : '留在家乡找份工作', sub: '' });
-      sc.home = 0.3 * pz('a') - 0.3 * r + (S.q >= 4 ? 0.3 : 0) + (os.length ? Math.min(0, -0.5 * best) : 0.9) + noise('home');
+      // 手里已经有老家那座城市的 offer 的，不再列「回家乡找份工作」（回家那条路就是那份 offer）
+      if (!os.some(o => o.L.city === homeCity().city)) {
+        ch.push({ k: 'home', label: awayFromHome() ? '回家乡找份工作' : '留在家乡找份工作', sub: '' });
+        sc.home = 0.3 * pz('a') - 0.3 * r + (S.q >= 4 ? 0.3 : 0) + (os.length ? Math.min(0, -0.5 * best) : 0.9) + noise('home');
+      }
       byScore(ch, sc);
       const head = abroadHead() || `${S.school}毕业了。`;
       const got = os.length ? `秋招投了一圈简历，拿到了${['', '一', '两', '三', '四'][os.length]}个offer。` : '秋招投了一圈简历，没有拿到offer。';
-      return { title: '毕业去向', body: `${head}${S.flags.major ? `你学的是${S.flags.major}。` : ''}${got}`, fact: '2026届全国高校毕业生预计为1270万人', choices: ch, ctx: { lv, ab: ab?.a, kyP, own, auto: meh ? dream : own, next, tj, sold: mjGradLine(), os } };
+      return { title: '毕业去向', body: `${head}${S.flags.major ? `你学的是${S.flags.major}。` : ''}${got}`, fact: '2026届全国高校毕业生预计为1270万人', choices: ch, ctx: { lv, ab: ab?.a, kyP, own, auto: meh ? dream : own, next, ky, tj, sold: mjGradLine(), os } };
     },
     apply: (k, ctx) => {
       // 读着不喜欢的专业，毕业那天单写一句（content/major.ts 的 mjGradLine），不和去向写在一起（「另一个你」说那一步只说去向）
@@ -1086,8 +1132,8 @@ export const DEC = {
         return { t: n > 1 ? '又有人来挖你。你拿着offer去找领导，领导说「再看看」，就没了下文。你也没走。' : '你拿着offer去找领导谈。领导说「我理解，但今年真没有名额」。你没走。', small: 1 };
       }
       // 钱怎么变的：坐办公室的说年包，体力活、护士说月薪（offers.ts 的 payW）
-      const o: Offer = c.os[+k.slice(1)], moved = o.L.city !== S.loc.city, pw = payW(o), mo = pw.startsWith('月薪'), amt = pw.replace(/^年包 |^月薪/, '');
-      const up = `${mo ? '月薪' : '年包'}${o.pkg >= c.cur * 1.05 ? `涨到了${amt}` : o.pkg >= c.cur * 0.97 ? `差不多，${amt}` : `少了一截，${amt}`}`;
+      const o: Offer = c.os[+k.slice(1)], moved = o.L.city !== S.loc.city, pw = payW(o), mo = pw.startsWith('月薪'), amt = pw.replace(/^年薪 |^月薪/, '');
+      const up = `${mo ? '月薪' : '年薪'}${o.pkg >= c.cur * 1.05 ? `涨到了${amt}` : o.pkg >= c.cur * 0.97 ? `差不多，${amt}` : `少了一截，${amt}`}`;
       const same = o.org === S.org; takeOffer(o); if (o.org === 'bigtech' || o.org === 'startup') eff({ hl: -2 });
       const to = `${moved ? `去了${o.L.city}，` : ''}进了${same ? orgName().replace(/^一家/, '另一家') : orgName()}，${roleDo()}`;
       const hn = nth('hop');
@@ -2013,6 +2059,7 @@ export const DEC = {
   // 兄弟姐妹来借钱：一生最多停下来问两回（再往后按性格自己定）。第二回接着第一回写：上回借了没还、上回按时还了、上回你没借；
   // 借钱的事由换一个，金额按这一回的事由、Ta 的年纪和你手上的钱（原来两回一字不差，都是「先借3.7万元」）
   sibloan: {
+    card: 'hit', cardM: 4, ignore: () => 'no', // 「今年」的一张牌：几个月没回话，就是没借
     // 借出去的钱还不还得回来（kin.ts 的 lendSib 判定用的 SIB_REPAY.p）不画成几率：画在「借」上看不出是什么
     quiet: d => askAgain('sibloan', 2, 0) ? false : autoPick(d),
     build: () => {
@@ -2075,7 +2122,7 @@ export const DEC = {
       const rur = S.home.kind === 'rural' && home.city === S.home.city, where = rur ? placeName(S.home) : home.city;
       return {
         title: '老房子',
-        body: `七七过了，你回${where}收拾爸妈的房子。${rur ? '院子里的草长到了膝盖，灶台上还放着妈妈用惯的那口锅。' : '屋里的摆设和你小时候差不多，墙上的挂历还停在爸妈走的那个月。'}房子估价约${wan(home.v)}。`,
+        body: `七七过了，你回${where}收拾爸妈的房子。${rur ? '院子里的草长到了膝盖，灶台上还放着妈妈用惯的那口锅。' : '屋里的摆设和你小时候差不多，墙上的挂历还停在爸妈走的那个月。'}${rur ? roofLine() : ''}房子估价约${wan(home.v)}。`,
         choices: [
           { k: 'sell', label: '卖掉', sub: `到手约${wan(home.v * 0.95)}；以后回去，就没有自己的家了`, w: liquidBalance() < 0 ? 5 : 2, tilt: { c: 0.3 } },
           { k: 'move', label: '搬回去住', sub: '住进去，省下房租', off: !!S.house || home.share < 0.999, w: 1 },
@@ -2146,7 +2193,7 @@ export const DEC = {
       ch.push({ k: 'court', label: '谈不拢，去法院', sub: '按法律平分，但要打官司', w: [0.01, 0.15, 0.5, 1][bad], tilt: { a: -0.6, r: 0.3 } });
       return {
         title: '老房子怎么分',
-        body: `爸妈都走了，留下${H.where}的${rural ? '老宅' : '老房子'}（约${wan(eq.house)}）${eq.cash >= 100 ? `和存款约${wan(eq.cash)}` : '，存款没剩下什么'}。${sibsWord()}坐在一起，商量怎么分。${daughter && rural ? '村里的老规矩是，房子和宅基地留给儿子。' : ''}`,
+        body: `爸妈都走了，留下${H.where}的${rural ? '老宅' : '老房子'}（约${wan(eq.house)}）${eq.cash >= 100 ? `和存款约${wan(eq.cash)}` : '，存款没剩下什么'}。${rural ? roofLine(true) : ''}${sibsWord()}坐在一起，商量怎么分。${daughter && rural ? '村里的老规矩是，房子和宅基地留给儿子。' : ''}`,
         fact: '《民法典》第1126条：继承权男女平等。第1130条：同一顺序继承人继承遗产的份额，一般应当均等；继承人协商同意的，也可以不均等',
         choices: ch, ctx: { n: eq.n, daughter, onlySon, heir },
       };
@@ -2268,4 +2315,6 @@ export const DEC = {
   ...LATE_DEC,
   ...KIDS_DEC,
   ...MID_DEC,
+  // 「今年」的八张牌：同桌、暑假打工、发小结婚、老家来人、学琴、带爸妈出去玩、老屋、去孩子那儿过冬（content/yearcards.ts）
+  ...YC_DEC,
 };

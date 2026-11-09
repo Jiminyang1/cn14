@@ -77,6 +77,7 @@ export interface Act {
   n: string; g: 'kin' | 'life' | 'health' | 'money' | 'study'; d: () => string; max: number; gap?: number; cost: () => number; ok: () => boolean; run: () => string; fx?: () => string[]; p?: () => number;
   no?: () => string; self?: boolean; big?: boolean; auto?: () => boolean;
   keep?: boolean; // 自动的人生替你做的也总要写一句（买车、装修这种改了处境的；见 doAct）
+  want?: boolean; // 「想办的事」：挂在「三、计划」卡片的「今年」一行由玩家自己做（买房、买车、考证……）。别的不给玩家看，按自动的规则做（autoActs）
 }
 
 // ===== 说法 =====
@@ -201,7 +202,7 @@ export const ACTS: Record<string, Act> = {
     },
   },
   abroad: {
-    n: '出国旅行', g: 'life', max: 1, d: () => '出国走走，看看外面',
+    n: '出国旅行', g: 'life', max: 1, gap: 4, want: true, d: () => '出国走走，看看外面',
     cost: () => Math.round(inc() * 0.2 / 1e3) * 1e3, ok: workingAdult,
     fx: () => ['幸福 +6', '学识 +1'],
     run: () => {
@@ -234,7 +235,7 @@ export const ACTS: Record<string, Act> = {
     },
   },
   car: {
-    n: '买车', g: 'life', max: 1, d: () => '买一辆车',
+    n: '买车', g: 'life', max: 1, want: true, d: () => '买一辆车',
     cost: () => Math.round(inc() * 1.0 / 1e3) * 1e3, ok: () => workingAdult() && S.flags.car == null && S.age <= 65,
     fx: () => [`养车每年约${wan(carUpkeepY(true))}`, '幸福 +5'],
     keep: true,
@@ -261,7 +262,7 @@ export const ACTS: Record<string, Act> = {
     n: '装修房子', g: 'life', max: 1, gap: 10, d: () => `把${S.house?.city}的房子翻新一遍`,
     cost: () => Math.round(inc() * 0.8 / 1e3) * 1e3, ok: () => !!S.house && S.indep,
     fx: () => ['幸福 +5'],
-    keep: true,
+    // 不再 keep：装修现在不给玩家看、照自动的规则做（手动局也一样），隔十年一回，一生好几回；总要写一句的话，说法用完了就一字不差地重来
     run: () => {
       eff({ h: 5 });
       const fam = !!(S.fam.married && S.fam.partner?.alive) || kidsAlive().some(k => k.age < 18 && !k.ex);
@@ -283,7 +284,7 @@ export const ACTS: Record<string, Act> = {
     },
   },
   course: {
-    n: '报班考证', g: 'study', max: 1, gap: 5, keep: true, d: () => '周末上课，明年考证，考下来能涨工资',
+    n: '报班考证', g: 'study', max: 1, gap: 5, keep: true, want: true, d: () => '周末上课，明年考证，考下来能涨工资',
     cost: () => Math.round(inc() * 0.3 / 1e3) * 1e3, ok: () => isWorking() && S.age <= 50 && !!JOBS[S.job]?.m && !S.flags.cert,
     fx: () => ['学识 +2', '幸福 −2', '考下来涨工资'],
     p: certP,
@@ -343,19 +344,23 @@ export function actsMonth() {
 
 // ===== 自动的人生：按普通人的习惯做一些（估计） =====
 // 一年回一两次家，偶尔给爸妈钱、出去玩，手头宽裕了买车、装修。生日那个月做（也是亲疏变化的时候）
-export function autoActs() {
+// 回家看看、给爸妈钱、接爸妈来住不在这里：按「爸妈」那一档做（plans/par.ts），手动局、自动的人生都一样。
+// mine：玩家自己玩的局。「想办的事」（want）留给玩家自己点，这里只做不给玩家看的那几样（带家人旅行、贴补孩子、装修、换车……），
+// 原来手动局一样都不跑，不去翻行动单的人一辈子没带家人出去玩过
+export function autoActs(mine = false) {
   if (!S.indep || S.age < 18) return;
   const rich = (k: string, n: number) => liquidBalance() > ACTS[k].cost() * n;
-  if (ACTS.visit.ok()) doAct('visit', true);
-  if (ACTS.giveParents.ok() && rich('giveParents', 6) && chance(S.q <= 2 ? 0.5 : 0.25)) doAct('giveParents', true);
-  if (ACTS.trip.ok() && rich('trip', 8) && chance(0.35)) doAct('trip', true);
-  if (ACTS.car.ok() && rich('car', 2.5) && S.age >= 25 && chance(0.15)) doAct('car', true);
-  if (ACTS.renovate.ok() && rich('renovate', 3) && chance(0.08)) doAct('renovate', true);
-  if (ACTS.giveKid.ok() && rich('giveKid', 4) && chance(0.2)) doAct('giveKid', true);
-  if (ACTS.course.ok() && rich('course', 4) && S.age <= 35 && chance(0.06)) doAct('course', true);
+  const may = (k: string) => !(mine && ACTS[k].want) && ACTS[k].ok();
+  if (may('trip') && rich('trip', 8) && chance(0.35)) doAct('trip', true);
+  if (may('car') && rich('car', 2.5) && S.age >= 25 && chance(0.15)) doAct('car', true);
+  if (may('renovate') && rich('renovate', 3) && chance(0.08)) doAct('renovate', true);
+  if (may('giveKid') && rich('giveKid', 4) && chance(0.2)) doAct('giveKid', true);
+  if (may('course') && rich('course', 4) && S.age <= 35 && chance(0.06)) doAct('course', true);
   // 模块自己定了默认规则的（plans/house.ts 的买房……）：能做、规则说做，就做
-  for (const k of actKeys()) { const A = ACTS[k]; if (A.auto && actState(k).ok && A.auto()) doAct(k, true); }
+  for (const k of actKeys()) { const A = ACTS[k]; if (A.auto && !(mine && A.want) && actState(k).ok && A.auto()) doAct(k, true); }
 }
+/** 「想办的事」：现在挂得出来的（能做的，加上只差钱的） */
+export const wantsShown = () => actKeys().filter(k => ACTS[k].want && ACTS[k].ok());
 
 /** 生日那个月：亲疏变化，自动的人生做这一年的行动 */
 export function actsYear() {
@@ -364,5 +369,5 @@ export function actsYear() {
     S.flags.car = undefined;
     if (S.indep && S.age < CAR_STOP) log('那辆车开了二十年，送去报废了。', 'ev');
   }
-  if (S.headless || S.auto) autoActs();
+  autoActs(!(S.headless || S.auto));
 }
